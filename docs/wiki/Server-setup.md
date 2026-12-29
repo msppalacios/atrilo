@@ -34,7 +34,7 @@ The first number, such as `192.168.1.20`, is your **server's address**. Reserve 
 Put the number of the [latest release](https://github.com/msppalacios/atrilo/releases/latest) in the first line, then run the lines one at a time:
 
 ```sh
-V=0.2.1
+V=0.2.2
 ARCH=$(dpkg --print-architecture)
 sudo apt update && sudo apt upgrade -y
 wget https://github.com/msppalacios/atrilo/releases/download/v$V/atrilo-server-$V-linux-$ARCH.deb
