@@ -10,6 +10,7 @@ require (
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.64.0
+	rsc.io/qr v0.2.0
 	tailscale.com v1.106.8
 )
 

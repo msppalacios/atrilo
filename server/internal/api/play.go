@@ -66,6 +66,18 @@ var downloading sync.Mutex
 // streamWords is about two and a half hours of speech.
 const streamWords = 25000
 
+// soundFile is a soundscape to be heard on its own.
+func (s *Server) soundFile(w http.ResponseWriter, r *http.Request, u *User) error {
+	f, err := audio.SoundFile(r.PathValue("id"))
+	if err != nil {
+		return errNotFound
+	}
+	w.Header().Set("Content-Type", "audio/mpeg")
+	w.Header().Set("Cache-Control", "private, max-age=604800")
+	http.ServeContent(w, r, "", time.Time{}, f)
+	return nil
+}
+
 func (s *Server) voices(w http.ResponseWriter, r *http.Request, u *User) error {
 	out := map[string]any{"sounds": audio.Sounds, "builtin": voice.Voices}
 	problem := func(err error) string {

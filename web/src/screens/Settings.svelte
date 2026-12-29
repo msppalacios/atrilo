@@ -37,7 +37,7 @@
   </label>
   {#if wants.voice}
     <button class="row" onclick={() => go('/voices')}><span class="grow">Voice</span><span class="val">{voice}<ChevronRight size={17} /></span></button>
-    <button class="row" onclick={() => go('/sounds')}><span class="grow">Background sound</span><span class="val">{sound}<ChevronRight size={17} /></span></button>
+    <button class="row" onclick={() => go('/sounds')}><span class="grow">Soundscape</span><span class="val">{sound}<ChevronRight size={17} /></span></button>
   {/if}
   <div class="row">
     <span class="grow">Reading days</span>

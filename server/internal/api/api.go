@@ -36,6 +36,8 @@ type Server struct {
 	BasePath string
 	// Address is where other devices reach this server, once that is known.
 	Address atomic.Pointer[string]
+	// Phone is the address for phones, where this server offers to make one.
+	Phone Phone
 
 	limiter limiter
 	import1 sync.Mutex // one heavy import at a time
@@ -151,6 +153,10 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/voices", s.voices)
 	in("POST /api/voices/download", s.downloadVoice)
 	in("GET /api/voices/download", s.downloadProgress)
+	in("GET /api/sounds/{id}", s.soundFile)
+	owner("GET /api/phone", s.phone)
+	owner("POST /api/phone", s.setPhone)
+	owner("GET /api/phone/qr", s.phoneCode)
 	in("POST /api/play", s.play)
 	in("GET /api/play/{sid}/index.m3u8", s.playlist)
 	in("GET /api/play/{sid}/marks", s.marks)

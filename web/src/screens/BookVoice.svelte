@@ -144,7 +144,7 @@
         <div class="seg">{#each ['0.8', '1', '1.2', '1.5', '2'] as s (s)}<button class:on={(app.settings.speed ?? '1') === s} onclick={() => speed(s)}>{s}×</button>{/each}</div>
       </div>
       <button class="row" onclick={() => go('/sounds')}>
-        <span class="grow">Background sound</span><span class="val">{sound}<ChevronRight size={17} /></span>
+        <span class="grow">Soundscape</span><span class="val">{sound}<ChevronRight size={17} /></span>
       </button>
     {/if}
   </div>

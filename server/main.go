@@ -19,11 +19,10 @@ import (
 	"syscall"
 	"time"
 
-	"tailscale.com/tsnet"
-
 	"atrilo/internal/api"
 	"atrilo/internal/audio"
 	"atrilo/internal/machine"
+	"atrilo/internal/reach"
 	"atrilo/internal/store"
 	"atrilo/internal/voice"
 	"atrilo/internal/web"
@@ -166,6 +165,14 @@ func run() error {
 	}
 	local := srv()
 	errs := make(chan error, 2)
+	phone := reach.New(*data, *name, func(ln net.Listener) error { return srv().Serve(ln) }, func(address string) {
+		if address == "" {
+			s.Address.Store(nil)
+		} else {
+			s.Address.Store(&address)
+		}
+	})
+	s.Phone = phone
 	go func() { errs <- local.Serve(ln) }()
 	if at := ln.Addr().(*net.TCPAddr); at.IP.IsUnspecified() {
 		fmt.Printf("Atrilo %s is listening on port %d. Open http://<this server's address>:%d%s\n", version, at.Port, at.Port, base)
@@ -178,27 +185,10 @@ func run() error {
 	if p := player.Ready(); p != nil {
 		fmt.Println("Note:", p)
 	}
-	if *funnel {
-		ts := &tsnet.Server{Hostname: *name, Dir: filepath.Join(*data, "tailscale"), UserLogf: log.Printf, Logf: func(string, ...any) {}}
-		defer ts.Close()
-		go func() {
-			for ctx.Err() == nil {
-				public, err := ts.ListenFunnel("tcp", ":443")
-				if err == nil {
-					address := "https://" + ts.CertDomains()[0]
-					s.Address.Store(&address)
-					fmt.Println("Atrilo is also at " + address)
-					errs <- srv().Serve(public)
-					return
-				}
-				log.Printf("Tailscale address not ready: %v (see https://tailscale.com/s/https and https://tailscale.com/s/no-funnel)", err)
-				select {
-				case <-ctx.Done():
-				case <-time.After(20 * time.Second):
-				}
-			}
-		}()
-	}
+	// -tailscale turns the phone address on the first time; after that the
+	// owner's choice in Settings stands.
+	phone.Resume(*funnel)
+	defer phone.Close()
 	select {
 	case <-ctx.Done():
 		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)

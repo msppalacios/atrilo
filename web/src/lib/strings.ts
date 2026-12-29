@@ -1,5 +1,15 @@
 // The soundscape picture's drawing: lines like water. The website draws it too.
-export function strings(canvas: HTMLCanvasElement, pal: string[], seconds: number, { rows = 74, swell = 1, ground = '#000', deep = false } = {}) {
+
+/** How each soundscape moves: its light, how close its waves are, their height and pace. */
+export const LOOKS: Record<string, { pal: string[]; freq: number; swell: number; speed: number }> = {
+  shore: { pal: ['', '#146096', '#3caac8', '#ebfff8'], freq: 1, swell: 1, speed: 1 },
+  rain: { pal: ['', '#2c3e78', '#708cd6', '#e8eeff'], freq: 2.3, swell: 0.5, speed: 1.5 },
+  drift: { pal: ['', '#6e265c', '#e26876', '#ffe8d6'], freq: 0.62, swell: 1.35, speed: 0.6 },
+  hush: { pal: ['', '#2e423e', '#769e8e', '#ecf6e8'], freq: 0.42, swell: 0.72, speed: 0.35 },
+  lamp: { pal: ['', '#7a3a0c', '#e89838', '#fff4d6'], freq: 1.45, swell: 0.85, speed: 0.7 },
+}
+
+export function strings(canvas: HTMLCanvasElement, pal: string[], seconds: number, { rows = 74, swell = 1, freq = 1, ground = '#000', deep = false } = {}) {
   const x = canvas.getContext('2d')!
   const TAU = Math.PI * 2
   const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
@@ -17,10 +27,11 @@ export function strings(canvas: HTMLCanvasElement, pal: string[], seconds: numbe
     x.beginPath()
     for (let i = 0; i <= 120; i++) {
       const u = i / 120
+      const w = u * freq
       const wave =
-        Math.sin(TAU * (u * 1.5 + q * 2.1 - t)) * 0.5 +
-        Math.sin(TAU * (u * 2.7 - q * 3.4 + t)) * 0.28 +
-        Math.sin(TAU * (u * 0.7 + q * 1.3 - t)) * 0.5
+        Math.sin(TAU * (w * 1.5 + q * 2.1 - t)) * 0.5 +
+        Math.sin(TAU * (w * 2.7 - q * 3.4 + t)) * 0.28 +
+        Math.sin(TAU * (w * 0.7 + q * 1.3 - t)) * 0.5
       const y = y0 - am * Math.pow((wave + 1.28) / 2.56, 3.2) * 2.3 + am * 0.2 * wave
       if (i) x.lineTo(u * W, y)
       else x.moveTo(0, y)

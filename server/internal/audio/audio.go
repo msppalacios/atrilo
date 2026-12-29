@@ -48,6 +48,15 @@ const ahead = 120.0
 
 const segment = 4
 
+// SoundFile is the recording of a soundscape.
+func SoundFile(id string) (io.ReadSeeker, error) {
+	if !isSound(id) {
+		return nil, errors.New("unknown soundscape")
+	}
+	b, err := soundFiles.ReadFile("sounds/" + id + ".mp3")
+	return bytes.NewReader(b), err
+}
+
 // Voice speaks one sentence as 24 kHz mono samples, with word times if known.
 type Voice interface {
 	// Key names the voice and model, so cached speech is never mixed up.
