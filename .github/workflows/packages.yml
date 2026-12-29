@@ -60,13 +60,6 @@ jobs:
           ! pgrep -fl 'Atrilo.app/Contents'
           # Nothing is set to start by itself.
           ! ls ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons 2>/dev/null | grep -i atrilo
-      - name: Show the windows (temporary)
-        run: |
-          shot() { screencapture -x shot.png && sips -Z 1400 -s format jpeg -s formatOptions 60 shot.png --out shot.jpg >/dev/null && echo "BEGIN-$1" && base64 -i shot.jpg -b 200 && echo "END-$1"; }
-          defaults delete io.github.msppalacios.Atrilo || true
-          open bin/mac/Atrilo.app; sleep 12; shot first; pkill -x Atrilo; sleep 3
-          defaults write io.github.msppalacios.Atrilo place local
-          open bin/mac/Atrilo.app; sleep 15; shot setup; pkill -x Atrilo || true
       - name: Keep the disk image
         uses: actions/upload-artifact@v7
         with:
