@@ -24,6 +24,7 @@
   <canvas class="sky" aria-hidden="true"></canvas>
   <div class="intro">
     <h1>The books <br>you own, <br>wide awake.</h1>
+    <p class="caption" aria-hidden="true">Listen as the page follows.</p>
     <ul class="says">
       <li><button aria-pressed="true">Listen as the page follows.</button></li>
       <li><button aria-pressed="false">Hear every character.</button></li>
@@ -32,14 +33,12 @@
     </ul>
     <div class="act">
       <a class="get-it" href="#download">Get Atrilo<span><svg viewBox="0 0 20 20"><path d="M10 3.5v12M5 11l5 5 5-5"/></svg></span></a>
-      <button class="hear" type="button"><span class="orb"><svg viewBox="0 0 20 20" class="go"><path d="M6 3.5v13l11-6.5z"/></svg><svg viewBox="0 0 20 20" class="pause"><path d="M5 4h3.6v12H5zM11.4 4H15v12h-3.6z"/></svg></span><span class="label">Hear a sample</span><span class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button>
     </div>
     <p class="fine">Free and open source. Runs on your own computer or server.</p>
   </div>
   <div class="show">
     <div class="sc on"><div class="sh"><img src="assets/covers/moby.webp" width="400" height="600" alt=""><p><b>Moby-Dick</b><small>Herman Melville</small></p><span>EPUB</span></div>
-      <p class="lit passing" id="read">Call me Ishmael. Some years ago, never mind how long precisely, having little or no money in my purse, and nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the world.</p>
-      <div class="player"><button class="play" type="button" aria-label="Play the sample"><svg viewBox="0 0 20 20" class="go"><path d="M6 3.5v13l11-6.5z"/></svg><svg viewBox="0 0 20 20" class="pause"><path d="M5 4h3.6v12H5zM11.4 4H15v12h-3.6z"/></svg></button><span class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><p><b>Built-in voice</b><small>No account needed</small></p></div>
+      <p class="lit passing" id="read">Call me Ishmael. Some years ago—never mind how long precisely—having little or no money in my purse, and nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the world. It is a way I have of driving off the spleen and regulating the circulation. Whenever I find myself growing grim about the mouth; whenever it is a damp, drizzly November in my soul; whenever I find myself involuntarily pausing before coffin warehouses, and bringing up the rear of every funeral I meet; and especially whenever my hypos get such an upper hand of me, that it requires a strong moral principle to prevent me from deliberately stepping into the street, and methodically knocking people's hats off—then, I account it high time to get to sea as soon as I can.</p>
     </div>
     <div class="sc cast-of"><div class="sh"><p><b>Pride and Prejudice</b><small>Jane Austen</small></p><span>Character voices</span></div>
       <div class="ln her"><p class="who"><b>Mrs. Bennet</b><span class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p><p class="lit">“My dear Mr. Bennet, have you heard that Netherfield Park is let at last?”</p></div>
@@ -55,8 +54,10 @@
       <p class="need">Needs a chat model. Some are free.</p>
     </div>
     <div class="sc keeping"><div class="sh"><img src="assets/covers/moby.webp" width="400" height="600" alt=""><p><b>Moby-Dick</b><small>Herman Melville</small></p><span>Underline</span></div>
+      <div class="turn">
       <p class="lit passage">Whenever I find myself growing grim about the mouth; <mark>whenever it is a damp, drizzly November in my soul;</mark> then, I account it high time to get to sea.</p>
       <figure><blockquote class="lit">whenever it is a damp, drizzly November in my soul</blockquote><figcaption>Moby-Dick · Herman Melville</figcaption></figure>
+      </div>
     </div>
   </div>
 </section>
@@ -156,10 +157,6 @@
 
 <footer><div class="wrap">
   <div class="links"><a href="wiki/index.html">Guides</a><a href="https://github.com/msppalacios/atrilo">GitHub</a><a href="https://github.com/msppalacios/atrilo/releases">Releases</a><a href="https://github.com/msppalacios/atrilo/blob/main/LICENSE">AGPL-3.0</a></div>
-  <details><summary>Credits</summary>
-    <p>Built-in voice: <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a> (Apache 2.0). Text: Herman Melville, <i>Moby-Dick</i>.</p>
-    <p>Sounds, each trimmed, leveled and looped. Shore: <a href="https://freesound.org/people/jedg/sounds/505813/">Beach atmos gentle waves up close</a> by jedg and <a href="https://freesound.org/people/jackmichaelking/sounds/610326/">Busy gentle waves</a> by jackmichaelking (CC0). Rain: <a href="https://freesound.org/people/kyles/sounds/451154/">rain medium on group with leaves</a> by kyles and <a href="https://freesound.org/people/1888software/sounds/554576/">rain on veranda roof and window glass</a> by 1888software (CC0). Drift: <a href="https://leerosevere.bandcamp.com/album/music-for-podcasts">Featherlight</a> by Lee Rosevere. Hush: <a href="https://chriszabriskie.com/honor/">I Am Running a Marathon…</a> by Chris Zabriskie. Lamplight: <a href="https://chriszabriskie.com/honor/">The Sun Is Scheduled to Come Out Tomorrow</a> by Chris Zabriskie (the last three <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
-  </details>
 </div></footer>
 </body>
 </html>

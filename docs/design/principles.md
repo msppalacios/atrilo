@@ -7,7 +7,7 @@ the app are in [README.md](README.md).
 
 1. **The book comes first.** The interface is black and quiet. Color comes from the book.
 2. **One language.** Every screen and page looks like part of the same thing.
-3. **Show the real thing.** Real screens, real audio, real behavior. Nothing staged that the
+3. **Show the real thing.** Real screens, real behavior. Nothing staged that the
    app does not do.
 4. **Calm motion.** Things move because something is happening: a voice reads, a sound plays,
    a choice changes.

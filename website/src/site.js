@@ -99,7 +99,7 @@ addEventListener('resize', tell)
 tell()
 
 // The hero: the light of the app's setup screens behind four things Atrilo does.
-const hero = $('.hero'), sky = $('.sky'), says = $$('.says button'), scenes = $$('.sc'), hear = $('.hear'), playButtons = [hear, $('.player .play')]
+const hero = $('.hero'), sky = $('.sky'), says = $$('.says button'), scenes = $$('.sc')
 const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e'], ROSE = ['#1b1036', '#46245f', '#d9628f', '#ffb3b0']
 const LONG = [8, 7, 7, 6]
 const split = (el) => {
@@ -113,7 +113,7 @@ const split = (el) => {
   return parts
 }
 const answered = split($('.sc .a'))
-let words = split($('#read'))
+const words = split($('#read'))
 
 function paintSky(seconds) {
   const w = sky.parentElement.clientWidth, h = sky.clientHeight, wide = Math.max(w, h * 1.6)
@@ -130,14 +130,14 @@ function paintSky(seconds) {
   if (drawn) sky.classList.add('drawn')
 }
 
-let scene = 0, clock = 0, before = 0, audio, marks = []
-const playing = () => audio && !audio.paused
+let scene = 0, clock = 0, before = 0
 
 function go(n) {
   scene = n
   clock = 0
   scenes.forEach((el, i) => el.classList.toggle('on', i === n))
   says.forEach((b, i) => (b.setAttribute('aria-pressed', i === n), b.style.removeProperty('--read')))
+  $('.caption').textContent = says[n].textContent
   if (still) show(LONG[n])
   else show(0)
 }
@@ -145,7 +145,7 @@ function go(n) {
 // Draws the current scene as it stands `t` seconds in.
 function show(t) {
   says[scene].style.setProperty('--read', Math.min(1, t / (LONG[scene] - 1.5)))
-  if (scene === 0 && !playing()) {
+  if (scene === 0) {
     const at = still ? -1 : Math.floor(Math.max(0, t - 0.6) * 2.7)
     words.forEach((w, i) => (w.classList.toggle('now', i === at), w.classList.toggle('later', at >= 0 && i > at)))
   }
@@ -159,63 +159,24 @@ function show(t) {
     $('.asking .from').classList.toggle('in', still || t > 5)
   }
   if (scene === 3) {
-    $('.keeping mark').classList.toggle('lined', still || t > 0.6)
-    $('.keeping figure').classList.toggle('in', still || t > 2)
+    // First the line is marked, then it turns into the card. Never both at once.
+    $('.keeping mark').classList.toggle('lined', t > 0.6)
+    $('.turn').classList.toggle('carded', still || t > 2.8)
   }
-}
-
-function follow_along() {
-  const mark = marks.findLast((m) => m[0] <= audio.currentTime)
-  if (!mark) return
-  words.forEach((w, i) => (w.classList.toggle('now', i >= mark[1] && i < mark[2]), w.classList.toggle('later', i >= mark[2])))
-  const box = $('#read'), down = words[mark[1]].offsetTop - words[0].offsetTop - box.clientHeight * 0.5
-  box.scrollTop = Math.max(0, down)
 }
 
 whileSeen(hero, (seconds) => {
   paintSky(seconds)
   const step = Math.min(0.1, seconds - before)
   before = seconds
-  if (playing()) return follow_along()
   if (still) return
   clock += step
   if (clock >= LONG[scene]) go((scene + 1) % LONG.length)
   else show(clock)
 })
 addEventListener('resize', () => paintSky(before))
-says.forEach((b, i) => (b.onclick = () => (audio?.pause(), go(i))))
+says.forEach((b, i) => (b.onclick = () => go(i)))
 go(0)
-
-// The sample: the real voice, following the real words.
-async function load() {
-  audio = new Audio()
-  audio.src = 'assets/audio/moby.mp3'
-  const data = await (await fetch('assets/audio/moby.json')).json()
-  marks = data.marks
-  const box = $('#read')
-  box.textContent = data.words.join(' ')
-  words = split(box)
-  const state = (on) => {
-    hero.classList.toggle('playing', on)
-    $('.label', hear).textContent = on ? 'Pause' : 'Hear a sample'
-    playButtons[1].setAttribute('aria-label', on ? 'Pause' : 'Play the sample')
-  }
-  audio.onplay = () => state(true)
-  audio.onpause = () => (state(false), (clock = 0))
-  audio.onended = () => ((audio.currentTime = 0), ($('#read').scrollTop = 0))
-}
-let loading
-for (const button of playButtons)
-  button.onclick = async () => {
-    await (loading ??= load())
-    if (playing()) return audio.pause()
-    if (scene !== 0) go(0)
-    await audio.play()
-    if (still) {
-      const tick = () => playing() && (follow_along(), requestAnimationFrame(tick))
-      tick()
-    }
-  }
 
 // The bar is bare over the hero and turns to glass once you move on.
 const nav = $('.top nav')
