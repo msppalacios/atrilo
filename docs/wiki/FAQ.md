@@ -27,3 +27,33 @@ There is no Windows app or server. You can open your library from a Windows brow
 ## What language do the built-in voices speak?
 
 English.
+
+## I forgot my password
+
+Make a new one on the computer that holds your books. Put your account name in place of `NAME`.
+
+Linux package:
+
+```sh
+sudo systemctl stop atrilo
+sudo atrilo reset-password -data /var/lib/atrilo NAME
+sudo systemctl start atrilo
+```
+
+Docker:
+
+```sh
+docker compose stop
+docker compose run --rm atrilo reset-password NAME
+docker compose up -d
+```
+
+Mac app: quit Atrilo, then in Terminal:
+
+```sh
+/Applications/Atrilo.app/Contents/Resources/bin/atrilo reset-password -data "$HOME/Library/Application Support/Atrilo" NAME
+```
+
+Linux app: quit Atrilo, then run `atrilo reset-password -data ~/.local/share/atrilo NAME`.
+
+Sign in with the new password and change it in Settings.

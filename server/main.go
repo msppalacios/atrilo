@@ -53,9 +53,35 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
+		if err := resetPassword(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func resetPassword(args []string) error {
+	f := flag.NewFlagSet("reset-password", flag.ExitOnError)
+	data := f.String("data", dataDir(), "library folder")
+	f.Parse(args)
+	if f.NArg() != 1 {
+		return errors.New("usage: atrilo reset-password [-data folder] <name>")
+	}
+	st, err := store.Open(*data)
+	if err != nil {
+		return fmt.Errorf("%w; stop Atrilo first", err)
+	}
+	defer st.Close()
+	pass, err := api.ResetPassword(st, f.Arg(0))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("New password for %s: %s\nSign in with it, then change it in Settings.\n", f.Arg(0), pass)
+	return nil
 }
 
 func dataDir() string {

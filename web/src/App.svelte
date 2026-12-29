@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SettingsNav from './ui/SettingsNav.svelte'
   import { onSignedOut } from './lib/api'
   import { app, boot, signedOut } from './lib/app.svelte'
   import { route } from './lib/router.svelte'
@@ -55,18 +56,23 @@
   <Voices />
 {:else if route.path === '/sounds'}
   <Sounds />
-{:else if route.path === '/settings'}
-  <Settings />
-{:else if route.path === '/settings/profile'}
-  <Profile />
-{:else if route.path === '/settings/phone'}
-  <PhoneSetup />
-{:else if route.path === '/settings/people'}
-  <People />
-{:else if route.path === '/settings/services'}
-  <Services />
-{:else if route.path === '/settings/credits'}
-  <Credits />
+{:else if route.path.startsWith('/settings')}
+  <div class="settings">
+    <SettingsNav />
+    {#if route.path === '/settings/profile'}
+      <Profile />
+    {:else if route.path === '/settings/phone'}
+      <PhoneSetup />
+    {:else if route.path === '/settings/people'}
+      <People />
+    {:else if route.path === '/settings/services'}
+      <Services />
+    {:else if route.path === '/settings/credits'}
+      <Credits />
+    {:else}
+      <Settings />
+    {/if}
+  </div>
 {:else}
   <Library />
 {/if}
