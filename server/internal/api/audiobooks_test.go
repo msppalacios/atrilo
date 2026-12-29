@@ -3,11 +3,11 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -17,7 +17,20 @@ func tone(t *testing.T, seconds int, metadata string) []byte {
 	t.Helper()
 	dir := t.TempDir()
 	out := filepath.Join(dir, "a.m4a")
-	args := []string{"-v", "error", "-f", "lavfi", "-i", "sine=duration=" + strconv.Itoa(seconds)}
+	// Written here: the FFmpeg in the Mac app makes no sounds of its own.
+	wav := filepath.Join(dir, "in.wav")
+	size := 16000 * seconds
+	head := []byte("RIFF\x00\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00")
+	binary.LittleEndian.PutUint32(head[4:], uint32(36+size))
+	binary.LittleEndian.PutUint32(head[40:], uint32(size))
+	samples := make([]byte, size)
+	for i := 0; i < size; i += 2 {
+		binary.LittleEndian.PutUint16(samples[i:], uint16(i*397%8000))
+	}
+	if err := os.WriteFile(wav, append(head, samples...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"-v", "error", "-i", wav}
 	if metadata != "" {
 		meta := filepath.Join(dir, "meta")
 		if err := os.WriteFile(meta, []byte(";FFMETADATA1\n"+metadata), 0o600); err != nil {
