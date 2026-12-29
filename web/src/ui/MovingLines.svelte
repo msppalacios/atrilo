@@ -2,8 +2,8 @@
   // Words as light: text smeared along the line, for the welcome and the voices.
   import { light } from '../lib/light'
 
-  let { lines, pal, size = 66, amp = 0.55, weight = 400, family = 'Literata Variable', height = 300 }: {
-    lines: string[]; pal: string[]; size?: number; amp?: number; weight?: number; family?: string; height?: number
+  let { lines, pal, size = 66, amp = 0.55, weight = 400, family = 'Literata Variable', height = 300, centered = false }: {
+    lines: string[]; pal: string[]; size?: number; amp?: number; weight?: number; family?: string; height?: number; centered?: boolean
   } = $props()
 
   let out: HTMLCanvasElement
@@ -41,7 +41,7 @@
           c.font = `${weight} ${size * fit}px '${family}'`
           c.globalAlpha = alpha
           c.fillStyle = color
-          c.fillText(text, 24, y)
+          c.fillText(text, centered ? (w - c.measureText(text).width) / 2 : 24, y)
           c.globalAlpha = 1
         }
       })
@@ -77,6 +77,9 @@
   div {
     position: relative;
     width: 100%;
+    /* The light runs out softly, never at an edge. */
+    mask-image: linear-gradient(90deg, transparent, #000 14%, #000 62%, transparent), linear-gradient(transparent, #000 18%, #000 92%, transparent);
+    mask-composite: intersect;
   }
   canvas {
     position: absolute;

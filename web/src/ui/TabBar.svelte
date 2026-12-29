@@ -1,7 +1,14 @@
+<script lang="ts" module>
+  // Where the highlight was, so it slides from there on the next screen.
+  let last = -1
+</script>
+
 <script lang="ts">
   import { AudioLines, Bookmark, Library, MessageCircle, Search, SquarePen } from '@lucide/svelte'
   import { go } from '../lib/router.svelte'
   import { wants } from '../lib/app.svelte'
+
+  import { untrack } from 'svelte'
 
   let { on, action }: { on: string; action: () => void } = $props()
   let tabs = $derived(
@@ -12,11 +19,20 @@
       { path: '/voices', name: 'Voices', Icon: AudioLines, show: wants.voice },
     ].filter((t) => t.show),
   )
+  let now = $derived(tabs.findIndex((t) => t.path === on))
+  let shown = $state(untrack(() => (last < 0 ? now : last)))
+  $effect(() => {
+    const to = now
+    // A frame at the old place first, or there is nothing to slide from.
+    requestAnimationFrame(() => requestAnimationFrame(() => (shown = to)))
+    last = to
+  })
 </script>
 
 <div class="fade"></div>
 <nav>
   <div class="gl bar">
+    {#if shown >= 0}<i style="width:calc((100% - 2 * var(--pad)) / {tabs.length});transform:translateX({shown * 100}%)"></i>{/if}
     {#each tabs as { path, name, Icon } (path)}
       <a href={path} class:on={on === path} aria-label={name} aria-current={on === path ? 'page' : undefined} onclick={(e) => { e.preventDefault(); go(path) }}>
         <Icon size={25} strokeWidth={2} />
@@ -40,6 +56,7 @@
     z-index: 8;
   }
   nav {
+    view-transition-name: tabs;
     position: fixed;
     left: 16px;
     right: 16px;
@@ -51,23 +68,34 @@
     margin: 0 auto;
   }
   .bar {
+    --pad: 5px;
+    position: relative;
     flex: 1;
     height: 64px;
     border-radius: 32px;
     display: flex;
-    padding: 5px;
+    padding: var(--pad);
+  }
+  i {
+    position: absolute;
+    top: var(--pad);
+    bottom: var(--pad);
+    left: var(--pad);
+    border-radius: 27px;
+    background: var(--sel);
+    transition: transform 0.28s var(--ease-drawer);
   }
   a {
+    position: relative;
     flex: 1;
     border-radius: 27px;
     display: flex;
     align-items: center;
     justify-content: center;
     color: #c4c1bb;
-    transition: background 0.25s, color 0.25s;
+    transition: color 0.25s;
   }
   a.on {
-    background: var(--sel);
     color: var(--fg);
   }
   .context {
@@ -80,15 +108,15 @@
       display: none;
     }
     nav {
-      top: 22px;
+      top: var(--row);
       bottom: auto;
       width: 320px;
       left: 0;
       right: 0;
     }
     .bar {
+      --pad: 4px;
       height: 48px;
-      padding: 4px;
     }
     .context {
       width: 48px;

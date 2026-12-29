@@ -20,7 +20,7 @@ cp -R "$out/tools/licenses" "$app/Contents/Resources/licenses"
 cp LICENSE "$app/Contents/Resources/licenses/atrilo.txt"
 
 (cd server && GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath \
-  -ldflags "-s -w -X main.version=$version" -o "$bin/atrilo" .)
+  -ldflags "-s -w -X main.version=$version -X main.repository=$(cat ../REPOSITORY)" -o "$bin/atrilo" .)
 swiftc -O -target arm64-apple-macos14.0 mac/Sources/main.swift -o "$app/Contents/MacOS/Atrilo"
 
 sed "s/VERSION/$version/g" mac/Info.plist >"$app/Contents/Info.plist"

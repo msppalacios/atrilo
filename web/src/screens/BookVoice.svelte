@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadVoice, percent, type Amount } from '../lib/download'
   // How one book is read. Anything left alone follows the person's own choices.
   import { ChevronRight } from '@lucide/svelte'
   import { get, post, put } from '../lib/api'
@@ -23,6 +24,7 @@
   let people = $state(0)
   let picking = $state(false)
   let busy = $state('')
+  let amount = $state<Amount>({ done: 0, total: 0 })
   let saving = $state<'' | 'choose' | 'working'>('')
   let step = $state('')
 
@@ -69,7 +71,8 @@
     try {
       if (!remote && data && !data.installed[voice]) {
         busy = voice
-        await post('/voices/download', { voice })
+        amount = { done: 0, total: 0 }
+        await downloadVoice(voice, (a) => (amount = a))
         data = await get<Voices>('/voices')
       }
       await save(remote ? { useService: 'yes', serviceVoice: voice, voice: '' } : { useService: 'no', voice, serviceVoice: '' })
@@ -141,7 +144,7 @@
         <div class="seg">{#each ['0.8', '1', '1.2', '1.5', '2'] as s (s)}<button class:on={(app.settings.speed ?? '1') === s} onclick={() => speed(s)}>{s}×</button>{/each}</div>
       </div>
       <button class="row" onclick={() => go('/sounds')}>
-        <span class="grow">Background sound</span><span class="val">{sound}<ChevronRight size={17} /></span>
+        <span class="grow">Soundscape</span><span class="val">{sound}<ChevronRight size={17} /></span>
       </button>
     {/if}
   </div>
@@ -173,7 +176,7 @@
     {#if !data.builtinProblem}
       {#each data.builtin as v (v.id)}
         <button class="row" disabled={!!busy} onclick={() => pick(v.id, false)}>
-          <span class="grow">{v.name}<br /><small class="mut">{v.about}</small></span><span class="mut">{busy === v.id ? 'Downloading…' : own.voice === v.id ? '✓' : ''}</span>
+          <span class="grow">{v.name}<br /><small class="mut">{v.about}</small></span><span class="mut">{busy === v.id ? `Downloading ${percent(amount)}` : own.voice === v.id ? '✓' : ''}</span>
         </button>
       {/each}
     {/if}
@@ -181,11 +184,12 @@
 {/if}
 
 <style>
+  /* The light is the window's, not the column's. */
   .wash {
     position: absolute;
     top: 0;
-    left: 0;
-    right: 0;
+    left: calc(50% - 50vw);
+    right: calc(50% - 50vw);
     height: 340px;
     mask-image: linear-gradient(#000 45%, transparent);
   }

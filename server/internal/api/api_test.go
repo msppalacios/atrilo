@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"atrilo/internal/audio"
+	"atrilo/internal/reach"
 	"atrilo/internal/store"
 	"atrilo/internal/voice"
 )
@@ -259,6 +260,11 @@ func TestChatAndListen(t *testing.T) {
 		t.Errorf("marks: %s", got)
 	}
 	someone().do("GET", "/api/play/"+played.ID+"/index.m3u8", nil, 401)
+	if n := len(ana.do("GET", "/api/sounds/rain", nil, 200)); n < 1_000_000 {
+		t.Fatal("rain is", n, "bytes")
+	}
+	ana.do("GET", "/api/sounds/none", nil, 404)
+	someone().do("GET", "/api/sounds/rain", nil, 401)
 }
 
 func TestOneKeyForChatAndVoice(t *testing.T) {
@@ -305,4 +311,40 @@ func TestOneKeyForChatAndVoice(t *testing.T) {
 			t.Errorf("chat used %q", k)
 		}
 	}
+}
+
+type fakePhone struct{ on, background bool }
+
+func (f *fakePhone) Background() bool            { return f.background }
+func (f *fakePhone) SetBackground(on bool) error { f.background = on; return nil }
+
+func (f *fakePhone) State() reach.State {
+	if !f.on {
+		return reach.State{Step: "off"}
+	}
+	return reach.State{Step: "ready", Address: "https://atrilo.example.ts.net"}
+}
+
+func (f *fakePhone) Set(on bool) error { f.on = on; return nil }
+
+// Only the owner can see or change the address for phones.
+func TestPhoneAddress(t *testing.T) {
+	s, someone := start(t)
+	s.Phone = &fakePhone{}
+	ana := someone()
+	ana.do("POST", "/api/setup", map[string]any{"code": "ABCD-EFGH", "name": "Ana", "password": "correct horse"}, 204)
+	ana.do("GET", "/api/phone/qr", nil, 404)
+	ana.do("POST", "/api/phone", map[string]any{"on": true}, 200)
+	if got := string(ana.do("GET", "/api/phone", nil, 200)); !strings.Contains(got, "example.ts.net") {
+		t.Fatal(got)
+	}
+	if got := ana.do("GET", "/api/phone/qr", nil, 200); !bytes.HasPrefix(got, []byte("\x89PNG")) {
+		t.Fatal("not a picture")
+	}
+	if got := string(ana.do("POST", "/api/background", map[string]any{"on": true}, 200)); !strings.Contains(got, "true") {
+		t.Fatal(got)
+	}
+	someone().do("POST", "/api/background", map[string]any{"on": false}, 401)
+	someone().do("GET", "/api/phone", nil, 401)
+	someone().do("POST", "/api/phone", map[string]any{"on": false}, 401)
 }

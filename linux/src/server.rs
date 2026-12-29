@@ -17,7 +17,6 @@ pub struct Local {
     data: PathBuf,
     last: Arc<Mutex<String>>,
     pub url: String,
-    pub phone: bool,
 }
 
 /// The server shipped with the app, else one on the path.
@@ -49,6 +48,7 @@ impl Local {
             .arg("-data")
             .arg(&data)
             .arg("-stop-with-stdin")
+            .env("ATRILO_INSTALL", "app")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
@@ -68,8 +68,12 @@ impl Local {
             data,
             last,
             url: format!("http://127.0.0.1:{port}"),
-            phone,
         })
+    }
+
+    /// Whether to stay when closed, as chosen in Settings. Off unless chosen.
+    pub fn keeps_running(&self) -> bool {
+        std::fs::read_to_string(self.data.join("background")).is_ok_and(|s| s.starts_with("on"))
     }
 
     pub fn ready(&mut self) -> bool {

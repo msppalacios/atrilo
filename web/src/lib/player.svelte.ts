@@ -1,5 +1,6 @@
 // One audio element for the whole app, fed by a stream the server makes.
 import Hls from 'hls.js/light'
+import { quiet } from './ambient'
 import { ApiError, get, post, put } from './api'
 import { holding, load, signature } from './offline.svelte'
 import { app } from './app.svelte'
@@ -54,6 +55,7 @@ const chapterAt = (b: FullBook, second: number) => Math.max(0, b.chapters.findLa
 
 // A recording's place is a second; a chapter is a stretch of one file.
 function playRecording(book: FullBook, second: number) {
+  quiet()
   second = Math.max(0, Math.min(second, book.blocks - 1))
   const n = chapterAt(book, second)
   const track = book.tracks![n]
@@ -92,6 +94,7 @@ function followRecording(book: FullBook) {
 
 export async function play(book: FullBook, block: number) {
   if (recorded(book)) return playRecording(book, block)
+  quiet()
   const mine = ++turn
   teardown()
   player.book = book
@@ -99,6 +102,7 @@ export async function play(book: FullBook, block: number) {
   player.block = block
   player.from = player.to = -1
   start = block
+  watchStart()
   // Unlock audio while still inside the tap.
   audio.play().catch(() => {})
   const here = holding(book.id, block)
@@ -127,8 +131,10 @@ export async function play(book: FullBook, block: number) {
     metadata()
   } catch (e) {
     if (mine !== turn) return
-    if (here && e instanceof ApiError && e.status === 0) await playSaved(here.key, block, mine).catch(fail)
-    else fail(e)
+    if (here && e instanceof ApiError && e.status === 0) return await playSaved(here.key, block, mine).catch(fail)
+    const why = session ? await get<{ error?: string }>(`/play/${session}/marks`).then((r) => r.error, () => '') : ''
+    if (mine !== turn) return
+    fail(why ? new Error(why) : e instanceof ApiError ? e : new Error(`Playing did not start. ${e instanceof Error ? e.message : ''}`))
   }
 }
 
@@ -153,6 +159,7 @@ function fail(e: unknown) {
 }
 
 export function stop() {
+  quiet()
   turn++
   teardown()
   audio.pause()
@@ -221,6 +228,14 @@ audio.addEventListener('pause', () => {
   cancelAnimationFrame(frame)
 })
 audio.addEventListener('waiting', () => (player.loading = !!session || !!file))
+// Never a silent wait: if nothing is heard for this long, say so.
+let stall: ReturnType<typeof setTimeout>
+audio.addEventListener('playing', () => clearTimeout(stall))
+export function watchStart() {
+  clearTimeout(stall)
+  const mine = turn
+  stall = setTimeout(() => mine === turn && player.loading && fail(new Error('No sound arrived after two minutes. Try again.')), 120_000)
+}
 // Frames stop when the screen is off; this keeps the place and the timer going.
 audio.addEventListener('timeupdate', () => document.hidden && follow())
 audio.addEventListener('ended', () => {
@@ -238,8 +253,18 @@ audio.addEventListener('ended', () => {
   else stop()
 })
 
+/** Minutes left on the sleep timer, or 0. */
+export const sleepLeft = () => (player.sleep ? Math.max(1, Math.round((player.sleep - Date.now()) / 60000)) : 0)
+
+/** Steps the sleep timer: 15, 30, 45, 60 minutes, off. */
+export function sleeper() {
+  const next = [15, 30, 45, 60].find((m) => m > sleepLeft()) ?? 0
+  player.sleep = next ? Date.now() + next * 60000 : 0
+}
+
 export function toggle() {
   if (audio.paused) {
+    quiet()
     // A stream left for long is gone from the server; start again from the same place.
     if (!session && !file && player.book) play(player.book, player.block)
     else audio.play().catch(() => player.book && play(player.book, player.block))
@@ -255,7 +280,13 @@ export function skip(seconds: number) {
 
 /** Starts the stream again, after the voice or sound changed. */
 export function restart() {
-  if (player.book && (session || file === 'saved') && !recorded(player.book)) play(player.book, Math.max(player.block, 0))
+  if (!player.book || !(session || file === 'saved') || recorded(player.book)) return
+  if (player.playing || player.loading) return void play(player.book, Math.max(player.block, 0))
+  // Paused: stay quiet. The next play makes it again as now chosen.
+  turn++
+  teardown()
+  audio.removeAttribute('src')
+  audio.load()
 }
 
 export function setSpeed(speed: number) {
@@ -280,3 +311,6 @@ function metadata() {
   ]
   for (const [name, f] of actions) navigator.mediaSession.setActionHandler(name, f)
 }
+
+// The desktop app's window was put away but the library stays reachable.
+addEventListener('atrilo-hidden', () => stop())

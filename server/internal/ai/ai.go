@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -60,7 +61,8 @@ var Providers = []Provider{
 	{ID: "openai", Name: "OpenAI", Chat: true, Voice: true, URL: "https://api.openai.com/v1", KeyPage: "https://platform.openai.com/api-keys", TTS: "gpt-4o-mini-tts", Note: "Paid."},
 	{ID: "anthropic", Name: "Anthropic", Chat: true, URL: "https://api.anthropic.com/v1", KeyPage: "https://platform.claude.com/settings/keys", Note: "Paid."},
 	{ID: "elevenlabs", Name: "ElevenLabs", Voice: true, URL: "https://api.elevenlabs.io", KeyPage: "https://elevenlabs.io/app/settings/api-keys", TTS: "eleven_flash_v2_5", Note: "Has a small free allowance."},
-	{ID: "ollama", Name: "Ollama on this computer", Chat: true, URL: "http://127.0.0.1:11434/v1", KeyPage: "https://ollama.com/download", Note: "Free and private. Needs a fairly strong computer."},
+	{ID: "ollama", Name: "Ollama", Chat: true, URL: "http://127.0.0.1:11434/v1", KeyPage: "https://ollama.com/download", Note: "Free and private. Runs on the same computer as your books, and needs a fairly strong one."},
+	{ID: "lmstudio", Name: "LM Studio", Chat: true, URL: "http://127.0.0.1:1234/v1", KeyPage: "https://lmstudio.ai", Note: "Free and private. Runs on the same computer as your books. Start its server first."},
 	{ID: "other", Name: "Another service", Chat: true, Voice: true, Note: "Any service with an OpenAI-style address."},
 }
 
@@ -139,7 +141,11 @@ func (s Service) do(ctx context.Context, method, address string, body any) (*htt
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, fmt.Errorf("could not reach the service: %w", err)
+		log.Printf("%s: %v", s.Provider, err)
+		if errors.Is(err, context.Canceled) {
+			return nil, err
+		}
+		return nil, errors.New("could not reach the service; check the address and the internet connection")
 	}
 	if res.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 2000))

@@ -11,6 +11,7 @@ With the Linux packages, put them in `/etc/atrilo.env` and run `sudo systemctl r
 | `ATRILO_LISTEN` | every address | Address and port together, such as `127.0.0.1:8484`. |
 | `ATRILO_DATA` | `/var/lib/atrilo`, `/data` in Docker | Where your library lives. |
 | `ATRILO_CACHE_MB` | a tenth of free space | Most space for saved speech. |
+| `ATRILO_UPDATE_CHECK` | on | `off` stops Atrilo asking GitHub whether there is a newer version. |
 | `ATRILO_TAILSCALE` | off | `yes` also serves at a Tailscale HTTPS address. |
 | `ATRILO_TAILSCALE_NAME` | `atrilo` | Machine name on Tailscale. It appears in a public certificate log. |
 

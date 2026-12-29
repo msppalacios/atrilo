@@ -41,4 +41,10 @@ done
 [[ $list == *ENDLIST* ]] || { echo "the audio never finished" >&2; exit 1; }
 bytes=$(call "$url/api/play/$play/s00000.ts" | wc -c)
 ((bytes > 1000)) || { echo "the audio is empty" >&2; exit 1; }
+# A second voice, as picked on the Voices screen.
+call -d '{"voice":"af_bella"}' "$url/api/voices/download" >/dev/null
+call -X PUT -d '{"voice":"af_bella"}' "$url/api/settings" >/dev/null
 echo "read aloud: ok ($bytes bytes in the first piece)"
+# Then whatever else should see the running server: SMOKE_THEN=<program>, given
+# the address on this machine and the book.
+[[ -z ${SMOKE_THEN:-} ]] || "$SMOKE_THEN" "http://127.0.0.1:${url##*:}" "$book"
