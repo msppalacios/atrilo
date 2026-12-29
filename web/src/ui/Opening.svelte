@@ -142,7 +142,7 @@
   .small {
     color: #bdbab4;
     font-size: 17px;
-    margin-top: 14px;
+    margin: 14px auto 0;
     max-width: 520px;
     text-wrap: balance;
   }

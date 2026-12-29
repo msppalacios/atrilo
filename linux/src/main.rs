@@ -48,6 +48,10 @@ fn main() -> glib::ExitCode {
 }
 
 fn build(app: &Application) -> Rc<Shell> {
+    // The pages are dark, so the window's buttons are drawn for dark too.
+    if let Some(settings) = gtk4::Settings::default() {
+        settings.set_gtk_application_prefer_dark_theme(true);
+    }
     let view = WebView::new();
     view.set_background_color(&gtk4::gdk::RGBA::BLACK);
     if let Some(settings) = WebViewExt::settings(&view) {
