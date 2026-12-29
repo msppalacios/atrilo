@@ -2,7 +2,9 @@
 :root{--bg:#000;--s1:#111112;--s2:#1b1b1d;--fg:#f1efeb;--mut:#99968f;--line:rgba(255,255,255,.1);--ul:#ffcf6b;--echo:#9cc7ff;--acc:#ff8a63;--btn:#f1efeb;--btnfg:#0b0b0b;--gl:rgba(255,255,255,.085);--glo:rgba(28,28,30,.66);--sel:rgba(255,255,255,.15);
   --top:max(14px,env(safe-area-inset-top));--bot:max(14px,env(safe-area-inset-bottom))}
 :root.desktop-app{--top:42px}
-html{background:#000;color-scheme:dark}
+html{background:#000;color-scheme:dark;overflow-x:clip}
+/* On a wide window the title, the tabs and the buttons share one row. */
+:root{--row:calc(var(--top) + 6px);--ease-out:cubic-bezier(.23,1,.32,1);--ease-in-out:cubic-bezier(.77,0,.175,1);--ease-drawer:cubic-bezier(.32,.72,0,1)}
 body{font-family:'Inter Variable',system-ui,sans-serif;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;letter-spacing:-.012em;font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent}
 button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit;background:none;border:0;outline:none}
 button{cursor:pointer;-webkit-user-select:none;user-select:none}
@@ -38,7 +40,18 @@ h1.title{font-size:36px;line-height:1.05}
 .page.plain{padding-bottom:calc(var(--bot) + 30px)}
 .head{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;margin-bottom:12px}
 .empty{padding:36px 0;color:var(--mut)}
-.in{animation:in .4s cubic-bezier(.2,.7,.2,1) both}
+.in{animation:in .4s var(--ease-out) both}
 @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@media (min-width:900px){.page{padding-top:96px;padding-bottom:60px}}
-@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@keyframes appear{from{opacity:0}}
+/* What arrives after its screen, such as a fetched list, fades in rather than popping. */
+:where(.page,.column,.cols,.voices,.inner,.days,main ul)>*{animation:appear .26s var(--ease-out) backwards}
+canvas,img{animation:appear .3s var(--ease-out) backwards}
+/* One screen crossfades into the next. The tab bar stays where it is. */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.22s;animation-timing-function:var(--ease-out)}
+::view-transition-group(tabs){animation:none;z-index:2}
+::view-transition-old(tabs){display:none}
+::view-transition-new(tabs){animation:none}
+@supports not (view-transition-name:none){main{animation:appear .22s var(--ease-out) backwards}}
+@media (min-width:900px){.page{padding-top:96px;padding-bottom:60px}.page.tabs{max-width:none;padding-top:var(--row);padding-left:56px;padding-right:56px}.page.tabs>.head{min-height:48px;margin-bottom:40px}}
+@media (max-width:899px){.wide{display:none}}
+@media (prefers-reduced-motion:reduce){.in{animation-name:appear}*,*:before,*:after{animation-iteration-count:1!important;transition-property:opacity,color,background-color,border-color!important}}

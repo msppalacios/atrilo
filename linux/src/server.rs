@@ -17,7 +17,6 @@ pub struct Local {
     data: PathBuf,
     last: Arc<Mutex<String>>,
     pub url: String,
-    pub phone: bool,
 }
 
 /// The server shipped with the app, else one on the path.
@@ -68,8 +67,12 @@ impl Local {
             data,
             last,
             url: format!("http://127.0.0.1:{port}"),
-            phone,
         })
+    }
+
+    /// Whether phones can reach the library now, as chosen in Settings.
+    pub fn serves_phone(&self) -> bool {
+        std::fs::read_to_string(self.data.join("phone")).is_ok_and(|s| s.starts_with("on"))
     }
 
     pub fn ready(&mut self) -> bool {

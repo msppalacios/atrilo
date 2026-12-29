@@ -100,6 +100,11 @@ final class LocalServer {
 
     var answers: Bool { process.isRunning && !isFree(port) }
 
+    /// Whether phones can reach the library now, as chosen in Settings.
+    var servesPhone: Bool {
+        (try? String(contentsOf: data.appendingPathComponent("phone"), encoding: .utf8))?.hasPrefix("on") == true
+    }
+
     /// The code that makes the first account, so it need not be typed.
     var setupCode: String? {
         guard let text = try? String(contentsOf: data.appendingPathComponent("setup-code"), encoding: .utf8) else { return nil }
@@ -200,7 +205,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     func applicationWillTerminate(_ note: Notification) { server?.stop() }
 
     // With the library reachable from a phone, closing the window keeps it so.
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { server?.phone != true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { server?.servesPhone != true }
 
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
         show()
@@ -219,7 +224,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         case .local(let phone):
             do {
                 server = try LocalServer(phone: phone)
-                if phone { addStatusItem() }
+                if status == nil { addStatusItem() }
                 wait()
             } catch {
                 choose("The server did not start: \(error.localizedDescription)")

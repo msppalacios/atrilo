@@ -410,8 +410,24 @@
     margin-top: 20px;
   }
   @media (min-width: 900px) {
+    .inner {
+      max-width: none;
+      padding: 0 56px;
+    }
     .head {
-      padding-top: 22px;
+      padding-top: var(--row);
+      min-height: calc(var(--row) + 48px);
+    }
+    .first {
+      margin: 0 auto;
+      min-height: calc(100dvh - var(--row) - 160px);
+      padding-top: 0;
+      align-content: center;
+      justify-items: center;
+      text-align: center;
+    }
+    .first .btn {
+      width: 380px;
     }
     header .head {
       margin-bottom: 40px;

@@ -34,6 +34,7 @@
     <button class:on={kind === id} onclick={() => (kind = id)}>{name}</button>
   {/each}
 </div>
+<div class="cols">
 {#each shown as k (k.kind + k.id)}
   <article class="in">
     <button class="text" onclick={() => ((open = k), (note = k.note))} aria-label="Options for this line">
@@ -49,6 +50,7 @@
 {:else}
   <p class="empty">Lines you underline and answers you keep show up here.</p>
 {/each}
+</div>
 
 {#if open}
   <Sheet close={() => (open = null)}>
@@ -79,7 +81,13 @@
   .kinds button.on {
     color: var(--fg);
   }
+  /* As many columns as fit: one on a phone or beside a book. */
+  .cols {
+    columns: 320px;
+    column-gap: 64px;
+  }
   article {
+    break-inside: avoid;
     padding: 18px 0;
     border-bottom: 1px solid var(--line);
   }

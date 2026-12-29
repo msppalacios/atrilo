@@ -322,8 +322,12 @@
   {#if sheet === 'look'}
     <Sheet close={() => (sheet = '')}>
       <div class="sizes">
-        <button aria-label="Smaller text" onclick={() => step(-1)} style="font-size:15px">A</button>
-        <button aria-label="Larger text" onclick={() => step(1)} style="font-size:23px">A</button>
+        <button aria-label="Smaller text" onclick={() => step(-1)} disabled={size <= 15} style="font-size:15px">A</button>
+        <button class="now" onclick={() => set({ size: '20' }).catch(oops)} disabled={size === 20}>
+          <span aria-live="polite">{Math.round((size / 20) * 100)}%</span>
+          <small>{size === 20 ? 'Text size' : 'Reset'}</small>
+        </button>
+        <button aria-label="Larger text" onclick={() => step(1)} disabled={size >= 32} style="font-size:23px">A</button>
       </div>
       <div class="swatches">
         {#each looks as [key, label] (key)}
@@ -527,6 +531,7 @@
     --fg: #f1efeb;
   }
   .pop {
+    animation: appear 0.16s var(--ease-out) backwards;
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
@@ -607,6 +612,21 @@
   .look-strong {
     --page: #fff;
     --ink: #000;
+  }
+  .look-strong .lit {
+    font-weight: 750;
+  }
+  .sizes .now {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+    opacity: 1;
+  }
+  .sizes .now small {
+    font-size: 12px;
+    color: var(--mut);
   }
   .book.look-strong article {
     font-weight: 650;

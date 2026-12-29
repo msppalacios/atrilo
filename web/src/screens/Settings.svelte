@@ -1,7 +1,9 @@
 <script lang="ts">
   import { ChevronRight } from '@lucide/svelte'
   import { get } from '../lib/api'
+  import type { Phone } from '../lib/types'
   import { app, set, wants } from '../lib/app.svelte'
+  import { hosting } from '../lib/shell'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import Avatar from '../ui/Avatar.svelte'
@@ -9,6 +11,8 @@
   import Toggle from '../ui/Toggle.svelte'
 
   let people = $state(0)
+  let phone = $state('')
+  if (app.user?.owner && hosting) get<Phone>('/phone').then((p) => (phone = p.step === 'ready' ? 'On' : p.step === 'off' ? 'Set up' : 'Finish setup')).catch(() => {})
   if (app.user?.owner) get<unknown[]>('/people').then((p) => (people = p.length)).catch(oops)
 
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
@@ -49,7 +53,13 @@
     <button class="row" onclick={() => go('/settings/people')}><span class="grow">People</span><span class="val">{people || ''}<ChevronRight size={17} /></span></button>
   {/if}
   <button class="row" onclick={() => go('/settings/services')}><span class="grow">Services and usage</span><ChevronRight size={17} /></button>
-  <div class="row"><span class="grow">Address</span><span class="val">{location.host}</span></div>
+  {#if hosting}
+    {#if app.user!.owner}
+      <button class="row" onclick={() => go('/settings/phone')}><span class="grow">Phone</span><span class="val">{phone}<ChevronRight size={17} /></span></button>
+    {/if}
+  {:else}
+    <div class="row"><span class="grow">Address</span><span class="val">{location.host}</span></div>
+  {/if}
 
   <footer>
     <button class="mut" onclick={() => go('/settings/credits')}>Credits</button>

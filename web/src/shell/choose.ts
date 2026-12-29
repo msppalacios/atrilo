@@ -71,11 +71,8 @@ document.querySelector('#server form')!.addEventListener('submit', (e) => {
   location.href = 'atrilo://server?url=' + encodeURIComponent(url.origin + url.pathname.replace(/\/+$/, ''))
 })
 
-document.querySelector('#local form')!.addEventListener('submit', (e) => {
-  e.preventDefault()
-  const phone = document.querySelector<HTMLInputElement>('#phone')!.checked
-  location.href = 'atrilo://local?phone=' + (phone ? '1' : '0')
-})
+// A phone is added later, from the app.
+document.querySelector('#here')!.addEventListener('click', () => (location.href = 'atrilo://local?phone=0'))
 
 // The greeting comes first, once: the app says when this is its first start.
 const opening = document.querySelector<HTMLElement>('#opening')!

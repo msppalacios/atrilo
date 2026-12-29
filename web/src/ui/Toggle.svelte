@@ -22,7 +22,7 @@
     height: 26px;
     border-radius: 13px;
     background: #fff;
-    transition: transform 0.25s;
+    transition: transform 0.25s var(--ease-out);
   }
   .on {
     background: var(--acc);
