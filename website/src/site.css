@@ -86,14 +86,14 @@ section.part{padding:clamp(90px,13vw,180px) 0;position:relative}
 .story{height:380vh}
 .pin{position:sticky;top:0;height:100svh;display:grid;grid-template-columns:1fr auto;gap:clamp(40px,8vw,130px);align-items:center}
 .words{display:grid}
-.words article{grid-area:1/1;align-self:center;opacity:0;transform:translateY(28px);transition:opacity .5s,transform .7s cubic-bezier(.16,1,.3,1)}
-.words article.on{opacity:1;transform:none}
+.words article{grid-area:1/1;align-self:center;opacity:0;transform:translateY(28px);transition:opacity .18s,transform .18s}
+.words article.on{opacity:1;transform:none;transition:opacity .4s .18s,transform .6s .18s cubic-bezier(.16,1,.3,1)}
 .words p{font-size:clamp(18px,2vw,22px);color:#c6c3bd;max-width:24em;margin-top:22px}
 .words .need{font-size:14.5px;color:var(--mut)}
 .pin .phone{width:min(340px,38vh);margin:0}
 .screens{display:grid;aspect-ratio:390/844;border-radius:38px;background:#000;overflow:hidden}
-.scr{grid-area:1/1;min-width:0;padding:13% 7% 0;text-align:left;opacity:0;transition:opacity .45s;font-size:clamp(13px,1.8vh,16px)}
-.scr.on{opacity:1}
+.scr{grid-area:1/1;min-width:0;padding:13% 7% 0;text-align:left;opacity:0;transition:opacity .18s;font-size:clamp(13px,1.8vh,16px)}
+.scr.on{opacity:1;transition:opacity .4s .18s}
 .cast h3{font-size:2.1em}
 .cast ul{list-style:none;margin-top:1.4em}
 .cast li{display:grid;grid-template-columns:1fr auto;align-items:center;padding:1em 0;border-bottom:1px solid var(--line);opacity:.18;transform:translateY(10px);transition:opacity .4s,transform .5s cubic-bezier(.16,1,.3,1)}
