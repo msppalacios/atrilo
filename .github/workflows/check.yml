@@ -1,8 +1,7 @@
 name: check
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches: [main, dev, 'release-*', 'hotfix-*', 'feature/**']
 permissions:
   contents: read
 # No third-party actions: the runners already have git, Go and Rust.

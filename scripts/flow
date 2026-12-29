@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# The two Git Flow merges that need care, because main leaves out development-only files.
+#   scripts/flow to-main <branch> <version>   merge a release or hotfix into main and tag it
+#   scripts/flow to-dev <branch>              merge a hotfix or release back into dev
+# Nothing is pushed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dev_only=(docs/design docs/plan.md)
+
+[[ -z $(git status --porcelain --untracked-files=no) ]] || { echo "commit your changes first" >&2; exit 1; }
+
+unresolved() {
+  local left
+  left=$(git diff --name-only --diff-filter=U)
+  [[ -z $left ]] || { echo "resolve these, then commit: $left" >&2; exit 1; }
+}
+
+case "${1:-}" in
+  to-main)
+    branch=${2:?branch} version=${3:?version}
+    git checkout -q main
+    git merge -q --no-ff --no-commit "$branch" || true
+    git rm -rq --cached --ignore-unmatch "${dev_only[@]}"
+    rm -rf "${dev_only[@]}"
+    unresolved
+    git commit -qm "Release $version"
+    git tag -a "v$version" -m "Atrilo $version"
+    ;;
+  to-dev)
+    branch=${2:?branch}
+    git checkout -q dev
+    git merge -q --no-ff --no-commit "$branch" || true
+    # Coming from main's history must not delete or change what only dev holds.
+    git checkout -q HEAD -- "${dev_only[@]}"
+    unresolved
+    git commit -qm "Merge $branch into dev"
+    ;;
+  *)
+    sed -n '2,5p' "$0" >&2
+    exit 1
+    ;;
+esac

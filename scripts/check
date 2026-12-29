@@ -27,11 +27,11 @@ else
 fi
 
 # The only Rust part is Linux-only.
-if [[ $(uname) == Linux ]]; then
+if [[ $(uname) == Linux && -f linux/Cargo.toml ]]; then
   if command -v cargo >/dev/null && pkg-config --exists gtk4 webkitgtk-6.0; then
-    echo "== rust: spikes/linux-window"
+    echo "== rust: linux"
     (
-      cd spikes/linux-window
+      cd linux
       cargo fmt --check
       cargo clippy --locked --quiet -- -D warnings
     )
