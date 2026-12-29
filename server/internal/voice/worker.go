@@ -135,6 +135,8 @@ func (w *Worker) start() error {
 	}
 	cmd := exec.Command(exe, "voice-worker", "-dir", w.Dir)
 	cmd.Stderr = os.Stderr
+	// ONNX Runtime reports usage to Microsoft unless told not to before it loads.
+	cmd.Env = append(os.Environ(), "ORT_DISABLE_TELEMETRY=1")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

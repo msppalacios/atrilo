@@ -64,6 +64,32 @@ Description: $5
 CONTROL
       dpkg-deb --root-owner-group --build "$1" "$dist/$2-$version-linux-$arch.deb" >/dev/null
     }
+    # Installing the server starts it, as with other self-hosted services.
+    cat >"$work/start.sh" <<'START'
+#!/bin/sh
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  systemctl enable atrilo >/dev/null 2>&1
+  systemctl restart atrilo
+  port=$(sed -n 's/^ATRILO_PORT=//p' /etc/atrilo.env 2>/dev/null)
+  sleep 2
+  if systemctl is-active --quiet atrilo; then
+    echo "Atrilo is running: open http://<this server's address>:${port:-8484}"
+    echo "Setup code: sudo cat /var/lib/atrilo/setup-code"
+  else
+    echo "Atrilo did not start: sudo journalctl -u atrilo"
+  fi
+fi
+START
+    cat >"$work/stop.sh" <<'STOP'
+#!/bin/sh
+if [ -d /run/systemd/system ] && { [ "$1" = remove ] || [ "$1" = 0 ]; }; then
+  systemctl disable --now atrilo >/dev/null 2>&1 || true
+fi
+STOP
+    mkdir -p "$s/DEBIAN"
+    install -m755 "$work/start.sh" "$s/DEBIAN/postinst"
+    install -m755 "$work/stop.sh" "$s/DEBIAN/prerm"
     deb "$s" atrilo-server "ffmpeg, espeak-ng, ca-certificates" "" "Atrilo server, a smart book reader"
     deb "$a" atrilo "libgtk-4-1, libwebkitgtk-6.0-4, ffmpeg, espeak-ng, ca-certificates" \
       "gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav" "Atrilo, a smart book reader"
@@ -90,6 +116,10 @@ cp -a $1/. %{buildroot}/
 %files
 SPEC
         (cd "$1" && find . -type f -o -type l | sed 's/^\.//')
+        if [[ $2 == atrilo-server ]]; then
+          printf '%%post\n'; tail -n +2 "$work/start.sh"
+          printf '%%preun\n'; tail -n +2 "$work/stop.sh"
+        fi
       } >"$work/$2.spec"
       rpmbuild --quiet -bb --define "_topdir $work/rpm" "$work/$2.spec"
       cp "$work/rpm/RPMS/$rpmarch/$2-$version-1.$rpmarch.rpm" "$dist/$2-$version-linux-$arch.rpm"

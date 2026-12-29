@@ -1,3 +1,5 @@
+import { at } from './base'
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message)
@@ -16,7 +18,7 @@ async function request(method: string, path: string, body?: unknown, signal?: Ab
   }
   let res: Response
   try {
-    res = await fetch('/api' + path, init)
+    res = await fetch(at('/api') + path, init)
   } catch (e) {
     if (signal?.aborted) throw e
     throw new ApiError(0, 'Atrilo cannot be reached.')

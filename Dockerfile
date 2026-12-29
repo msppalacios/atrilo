@@ -1,4 +1,4 @@
-# The server alone: docker build -t atrilo . && docker run -p 8484:8484 -v atrilo:/data atrilo
+# The server alone. See compose.yaml.
 # The first start prints a setup code in the log.
 FROM node:24-trixie-slim AS screens
 WORKDIR /src
@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-n
   && rm -rf /var/lib/apt/lists/* && useradd --system --uid 10001 atrilo && install -d -o atrilo /data
 COPY --from=server /atrilo /usr/bin/atrilo
 USER atrilo
-ENV ATRILO_LISTEN=0.0.0.0:8484 ATRILO_DATA=/data
+ENV ATRILO_DATA=/data
 VOLUME /data
 EXPOSE 8484
 ENTRYPOINT ["/usr/bin/atrilo"]

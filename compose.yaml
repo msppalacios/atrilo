@@ -1,0 +1,15 @@
+# docker compose up -d, then open http://<your server>:8484
+# The setup code is in: docker compose logs
+services:
+  atrilo:
+    build: https://github.com/msppalacios/atrilo.git#main
+    image: atrilo
+    container_name: atrilo
+    ports:
+      - "8484:8484" # the first number is the port on your server
+    volumes:
+      - atrilo:/data
+    restart: unless-stopped
+
+volumes:
+  atrilo:

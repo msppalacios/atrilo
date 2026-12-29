@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copy as copyText } from '../lib/copy'
   import { ArrowUp, Check, Copy, Paperclip, Quote } from '@lucide/svelte'
   import { tick } from 'svelte'
   import { get, post, stream } from '../lib/api'
@@ -92,7 +93,7 @@
   }
 
   async function copy(text: string) {
-    await navigator.clipboard?.writeText(text).then(() => say('Copied'), () => say('Could not copy.'))
+    say((await copyText(text)) ? 'Copied' : 'Could not copy.')
   }
 
   const flip = (k: Kept) => (attached = attached.includes(k) ? attached.filter((a) => a !== k) : [...attached, k])

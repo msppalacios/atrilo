@@ -12,7 +12,6 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -33,6 +32,8 @@ type Server struct {
 	// server first cannot take it.
 	SetupCode string
 	Version   string
+	// BasePath is the path the site is under, such as "/atrilo", or empty.
+	BasePath string
 	// Address is where other devices reach this server, once that is known.
 	Address atomic.Pointer[string]
 
@@ -154,7 +155,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /", s.web())
 
 	csrf := http.NewCrossOriginProtection()
-	return headers(csrf.Handler(mux))
+	return s.mounted(headers(csrf.Handler(mux)))
 }
 
 func headers(next http.Handler) http.Handler {
@@ -165,21 +166,6 @@ func headers(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		next.ServeHTTP(w, r)
-	})
-}
-
-// web serves the built app, falling back to it for its own addresses.
-func (s *Server) web() http.Handler {
-	files := http.FileServerFS(s.Web)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimPrefix(r.URL.Path, "/")
-		if _, err := fs.Stat(s.Web, name); err != nil || name == "" {
-			r.URL.Path = "/"
-			w.Header().Set("Cache-Control", "no-cache")
-		} else if strings.HasPrefix(name, "assets/") {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		}
-		files.ServeHTTP(w, r)
 	})
 }
 
