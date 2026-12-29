@@ -74,7 +74,7 @@ nginx: use the configuration below with `location /atrilo/` in place of `locatio
 
 Plain HTTP is not encrypted. On the internet, put a reverse proxy with a certificate in front and
 set `ATRILO_LISTEN=127.0.0.1:8484` (with Docker, publish `"127.0.0.1:8484:8484"`). Phones need
-HTTPS to install the web app.
+HTTPS to install the web app and to save books for offline listening.
 
 Caddy:
 
@@ -98,7 +98,7 @@ nginx:
             proxy_http_version 1.1;
             proxy_buffering off;
             proxy_read_timeout 600s;
-            client_max_body_size 200m;
+            client_max_body_size 2g;
         }
     }
 

@@ -28,12 +28,12 @@ fetch espeak https://codeload.github.com/espeak-ng/espeak-ng/tar.gz/refs/tags/1.
   --disable-ffplay --disable-ffprobe --enable-gpl --enable-version3 --enable-libopus \
   --pkg-config-flags=--static \
   --enable-protocol=pipe,file \
-  --enable-demuxer=pcm_s16le,mp3,ogg,flac,wav,aac,mov \
-  --enable-muxer=pcm_s16le,hls,mpegts,ogg,opus,flac \
-  --enable-decoder=pcm_s16le,mp3float,libopus,opus,flac,aac \
-  --enable-encoder=pcm_s16le,aac,libopus,flac \
-  --enable-parser=mpegaudio,opus,flac,aac,vorbis \
-  --enable-filter=loudnorm,aresample,aformat,volume,amix,anull,abuffer,abuffersink \
+  --enable-demuxer=pcm_s16le,mp3,ogg,flac,wav,aac,mov,ffmetadata \
+  --enable-muxer=pcm_s16le,hls,mpegts,ogg,opus,flac,ffmetadata,image2pipe,ipod \
+  --enable-decoder=pcm_s16le,mp3float,libopus,opus,flac,aac,mjpeg,png \
+  --enable-encoder=pcm_s16le,aac,libopus,flac,mjpeg \
+  --enable-parser=mpegaudio,opus,flac,aac,vorbis,mjpeg,png \
+  --enable-filter=loudnorm,aresample,aformat,volume,amix,anull,abuffer,abuffersink,format,scale,null,buffer,buffersink \
   >/dev/null && make -s -j"$jobs" ffmpeg >/dev/null)
 cp "$work/ffmpeg/ffmpeg" "$out/ffmpeg"
 

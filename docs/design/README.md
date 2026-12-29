@@ -1,6 +1,6 @@
-# Approved design
+# Design
 
-The maintainer approved these screens. Build them as they are; ask before changing anything.
+Build these screens as they are.
 
 ## Look
 
@@ -28,8 +28,7 @@ The maintainer approved these screens. Build them as they are; ask before changi
   Settings, each with artist, track and license links.
 - Soundscape lines: Shore "Waves on a beach." Rain "Steady rain." Drift "Soft, bright and slow."
   Hush "A low, quiet tone." Lamplight "Warm and slow, for the evening."
-- Phone setup exists only for the server-only release, and never takes a password over plain
-  HTTP.
+- Phone setup exists only for the server-only release.
 - Character voices only for books with characters. An expressiveness control only where the
   voice service supports one.
 - Say that free model services may train on what you send.

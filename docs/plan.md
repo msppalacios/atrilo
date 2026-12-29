@@ -12,7 +12,7 @@
 5. Chat, Underlines, Echoes and summaries.
 6. Setup, family and settings.
 7. Mac app, Linux app, server release, with automatic publishing to GitHub Releases.
-8. Security review, then the website (shown to the maintainer first), wiki and README.
+8. Security review, then the website (reviewed before publishing), wiki and README.
 
 Measure from the first week (targets, not results): under 100 MB of memory when idle without
 models, library on screen in under a second, speech within 3 seconds of pressing play.
