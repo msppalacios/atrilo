@@ -260,3 +260,49 @@ func TestChatAndListen(t *testing.T) {
 	}
 	someone().do("GET", "/api/play/"+played.ID+"/index.m3u8", nil, 401)
 }
+
+func TestOneKeyForChatAndVoice(t *testing.T) {
+	_, someone := start(t)
+	var keys []string
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys = append(keys, r.Header.Get("Authorization"))
+		switch r.URL.Path {
+		case "/audio/speech": // this key may chat but not speak
+			w.WriteHeader(http.StatusForbidden)
+		case "/chat/completions":
+			w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\n"))
+		default:
+			w.Write([]byte(`{"data":[{"id":"m1"}]}`))
+		}
+	}))
+	defer model.Close()
+
+	ana := someone()
+	ana.do("POST", "/api/setup", map[string]string{"code": "ABCD-EFGH", "name": "Ana", "password": "password1"}, 204)
+	in := func(key string) map[string]string {
+		return map[string]string{"provider": "other", "url": model.URL, "key": key, "model": "m1", "voice": "v"}
+	}
+	check := func(kind, key string) string {
+		body := in(key)
+		body["kind"] = kind
+		return string(ana.do("POST", "/api/services/check", body, 200))
+	}
+	ana.do("PUT", "/api/services/chat", in("first"), 204)
+	// The second job takes the key already saved for the address.
+	ana.do("PUT", "/api/services/voice", in(""), 204)
+	if got := check("chat", ""); !strings.Contains(got, `"works":true`) {
+		t.Errorf("chat: %s", got)
+	}
+	if got := check("voice", ""); !strings.Contains(got, `"works":false`) || !strings.Contains(got, "not allowed") {
+		t.Errorf("voice: %s", got)
+	}
+	// A new key replaces it for both jobs.
+	ana.do("PUT", "/api/services/voice", in("second"), 204)
+	keys = nil
+	check("chat", "")
+	for _, k := range keys {
+		if k != "Bearer second" {
+			t.Errorf("chat used %q", k)
+		}
+	}
+}

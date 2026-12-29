@@ -188,7 +188,8 @@ function metadata() {
     title: b.chapters.findLast((c) => c.first <= player.block)?.title || b.title,
     artist: b.author,
     album: b.title,
-    artwork: b.cover ? [{ src: `/api/books/${b.id}/cover`, type: 'image/jpeg' }] : [],
+    // Android puts this picture on the lock screen and the notification.
+    artwork: [b.cover ? { src: `/api/books/${b.id}/cover` } : { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }],
   })
   const actions: [MediaSessionAction, () => void][] = [
     ['play', toggle],
