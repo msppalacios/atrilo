@@ -3,14 +3,17 @@ package api
 // How one book is read: its own narrator and manner, and its characters.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -481,7 +484,14 @@ func (s *Server) askSpeakers(ctx context.Context, u *User, bookID int64, chapter
 	for _, p := range got.People {
 		genders[strings.ToLower(p.Name)], about[strings.ToLower(p.Name)] = p.Gender, p.About
 	}
-	for n, name := range got.Lines {
+	// In line order, so the cast lists people as they first speak.
+	lines := slices.SortedFunc(maps.Keys(got.Lines), func(a, b string) int {
+		x, _ := strconv.Atoi(a)
+		y, _ := strconv.Atoi(b)
+		return cmp.Compare(x, y)
+	})
+	for _, n := range lines {
+		name := got.Lines[n]
 		var i int
 		if _, err := fmt.Sscan(n, &i); err != nil {
 			continue
