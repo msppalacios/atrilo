@@ -12,7 +12,7 @@ func TestChatStopsAtTheReadersPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	uid, _ := res.LastInsertId()
-	res, err = s.Store.DB.Exec("INSERT INTO books(user_id, title, author, format, hash, blocks) VALUES (?, 't', 'a', 'epub', 'h', 40)", uid)
+	res, err = s.Store.DB.Exec("INSERT INTO books(user_id, title, author, format, hash, blocks, words) VALUES (?, 't', 'a', 'epub', 'h', 40, 160)", uid)
 	if err != nil {
 		t.Fatal(err)
 	}
