@@ -85,12 +85,15 @@
   }
   .picks {
     display: flex;
-    gap: 21px;
+    flex-wrap: wrap;
+    gap: 2px 21px;
     font-size: 17px;
     color: var(--mut);
-    overflow-x: auto;
     padding: 6px 2px 18px;
     white-space: nowrap;
+  }
+  .picks button {
+    padding: 6px 0;
   }
   .picks button.on {
     color: #fff;

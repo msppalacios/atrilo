@@ -4,6 +4,7 @@ import { quiet } from './ambient'
 import { ApiError, get, post, put } from './api'
 import { holding, load, signature } from './offline.svelte'
 import { app } from './app.svelte'
+import { finish } from './finish'
 import { at } from './base'
 import { oops } from './toast.svelte'
 import type { Block, FullBook, Mark } from './types'
@@ -246,11 +247,17 @@ audio.addEventListener('ended', () => {
     // On to the next file, if there is one.
     const next = book!.tracks!.findIndex((x, i) => i > chapterAt(book!, player.block) && x.file !== file)
     if (next >= 0) playRecording(book!, book!.chapters[next].first)
-    else stop()
+    else {
+      stop()
+      finish(book!.of || book!.id)
+    }
     return
   }
   if (book && last && last.b + 1 < book.blocks && last.b >= start) play(book, last.b + 1)
-  else stop()
+  else {
+    stop()
+    if (book && last && last.b + 1 >= book.blocks) finish(book.of || book.id)
+  }
 })
 
 /** Minutes left on the sleep timer, or 0. */

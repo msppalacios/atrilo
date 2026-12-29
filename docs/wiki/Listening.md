@@ -27,7 +27,7 @@ People appear under **Cast** as you reach them. Tap one to change their voice. I
 
 Choose **+** in the library and pick an MP3, an M4B, or a zip of them, up to 2 GB.
 
-If its title matches one of your books, Atrilo offers to put them together. The book then shows **Your recording** on its narrator screen. The recording and the text each keep their own place.
+If its title matches one of your books, Atrilo offers to put them together. The book then shows **Your recording** on its narrator screen. Stop in one and the other opens at about the same place.
 
 To separate them, hold the book in the library (or right-click it) and choose **Separate the audiobook**.
 

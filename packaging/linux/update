@@ -1,0 +1,10 @@
+#!/bin/sh
+# Installs the newest Atrilo app from its package source. The app runs this
+# through pkexec, which asks for the password.
+set -e
+if [ -f /etc/apt/sources.list.d/atrilo.sources ]; then
+  apt-get update -o Dir::Etc::sourcelist=sources.list.d/atrilo.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade atrilo
+else
+  dnf upgrade -y --refresh atrilo
+fi

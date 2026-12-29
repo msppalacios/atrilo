@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"atrilo/internal/book"
 )
@@ -35,19 +36,21 @@ type bookRow struct {
 	Words    int             `json:"words"`
 	Position int             `json:"position"`
 	Opened   int64           `json:"opened"`
+	Added    int64           `json:"added"`
+	Finished int64           `json:"finished,omitempty"`
 	// Recording is the audiobook put together with this book, and Of the book
 	// this audiobook reads.
 	Recording int64 `json:"recording,omitempty"`
 	Of        int64 `json:"of,omitempty"`
 }
 
-const bookColumns = `id, title, author, format, cover, palette, shelf, fiction, blocks, words, position, opened,
+const bookColumns = `id, title, author, format, cover, palette, shelf, fiction, blocks, words, position, opened, added, finished,
 	coalesce((SELECT audio_id FROM recordings WHERE book_id = books.id), 0),
 	coalesce((SELECT book_id FROM recordings WHERE audio_id = books.id), 0)`
 
 func scanBook(row interface{ Scan(...any) error }) (b bookRow, err error) {
 	var cover, palette string
-	err = row.Scan(&b.ID, &b.Title, &b.Author, &b.Format, &cover, &palette, &b.Shelf, &b.Fiction, &b.Blocks, &b.Words, &b.Position, &b.Opened, &b.Recording, &b.Of)
+	err = row.Scan(&b.ID, &b.Title, &b.Author, &b.Format, &cover, &palette, &b.Shelf, &b.Fiction, &b.Blocks, &b.Words, &b.Position, &b.Opened, &b.Added, &b.Finished, &b.Recording, &b.Of)
 	b.Cover = cover != ""
 	if palette != "" {
 		b.Palette = json.RawMessage(palette)
@@ -296,6 +299,10 @@ func (s *Server) patchBook(w http.ResponseWriter, r *http.Request, u *User) erro
 		if err := set("shelf", *in.Shelf); err != nil {
 			return err
 		}
+		// When it was finished, once, for the year's count.
+		if _, err := s.Store.DB.Exec("UPDATE books SET finished = iif(shelf = 'finished', iif(finished = 0, unixepoch(), finished), 0) WHERE id = ?", b.ID); err != nil {
+			return err
+		}
 	}
 	if in.Fiction != nil {
 		if err := set("fiction", *in.Fiction); err != nil {
@@ -446,7 +453,19 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 	if _, err := s.Store.DB.Exec("UPDATE books SET position = ?, opened = unixepoch(), shelf = iif(shelf = 'want', 'reading', shelf) WHERE id = ?", in.Block, b.ID); err != nil {
 		return err
 	}
-	if _, err := s.Store.DB.Exec("INSERT OR IGNORE INTO reading_days(user_id, day) VALUES (?, ?)", u.ID, today()); err != nil {
+	// Time between two places saved close together was spent reading or listening.
+	now := time.Now()
+	var spent int64
+	if last, ok := s.seen.Swap(u.ID, now); ok {
+		if d := now.Sub(last.(time.Time)); d < 5*time.Minute {
+			spent = int64(d.Round(time.Second).Seconds())
+		}
+	}
+	if _, err := s.Store.DB.Exec(`INSERT INTO reading_days(user_id, day, seconds, book_id) VALUES (?, ?, ?, ?)
+		ON CONFLICT(user_id, day) DO UPDATE SET seconds = seconds + excluded.seconds, book_id = excluded.book_id`, u.ID, today(), spent, b.ID); err != nil {
+		return err
+	}
+	if err := s.follow(u, b, in.Block); err != nil {
 		return err
 	}
 	return ok(w)

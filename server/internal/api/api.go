@@ -37,7 +37,7 @@ type Server struct {
 	// BasePath is the path the site is under, such as "/atrilo", or empty.
 	BasePath string
 	Releases *Releases
-	// Install is how this server was installed: docker, package, repo or app.
+	// Install is how this server was installed: docker, package or app.
 	Install string
 	// Address is where other devices reach this server, once that is known.
 	Address atomic.Pointer[string]
@@ -46,6 +46,7 @@ type Server struct {
 
 	limiter limiter
 	import1 sync.Mutex // one heavy import at a time
+	seen    sync.Map   // when each person's place was last saved
 }
 
 // User is the signed-in person.
@@ -88,6 +89,8 @@ func (s *Server) Handler() http.Handler {
 	public("POST /api/setup", s.setup)
 	public("POST /api/login", s.login)
 	public("POST /api/join", s.join)
+	// A new server takes a backup in place of its setup.
+	public("POST /api/restore", s.restore)
 
 	// Signed in.
 	in := func(pattern string, h handler) {
@@ -115,6 +118,9 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/settings", s.getSettings)
 	in("PUT /api/settings", s.putSettings)
 	in("GET /api/days", s.days)
+	in("GET /api/reading-days", s.readingDays)
+	owner("GET /api/backup", s.backup)
+	owner("POST /api/move", s.move)
 	in("GET /api/updates", s.updates)
 
 	in("GET /api/books", s.books)

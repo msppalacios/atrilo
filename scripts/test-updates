@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Installs a package, publishes a newer one, and upgrades to it from the signed
+# source, with apt and with dnf. Uses a key made for the test, and changes this
+# machine: for build runners. Needs Docker, apt-utils, createrepo-c and rpm.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+port=18600
+keys=$work/keys && mkdir -m 700 "$keys"
+GNUPGHOME=$keys gpg --batch --quiet --passphrase '' --quick-generate-key "Atrilo test" rsa4096 sign never
+LINUX_SIGNING_KEY=$(GNUPGHOME=$keys gpg --armor --export-secret-keys)
+GNUPGHOME=$keys gpgconf --kill all
+export LINUX_SIGNING_KEY
+address=http://127.0.0.1:$port
+export ATRILO_APT_URL=$address/ ATRILO_RPM_URL=$address/
+
+rm -rf dist
+for version in 0.0.1 0.0.2; do
+  scripts/package linux "$version" >/dev/null
+  mkdir "$work/$version" && mv dist/*.deb dist/*.rpm "$work/$version/"
+done
+scripts/repo "$work/0.0.2" "$address/"
+# apt reads the index at the top, dnf under repodata/.
+tar -C "$work/0.0.2" -xzf "$work/0.0.2/rpm-repodata.tar.gz"
+python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$work/0.0.2" >/dev/null 2>&1 &
+server=$!
+trap 'kill $server; sudo apt-get remove -y -qq atrilo atrilo-server >/dev/null 2>&1 || true' EXIT
+
+sudo apt-get install -y -qq "$work"/0.0.1/*.deb >/dev/null
+# What the app's Update button runs.
+sudo /usr/lib/atrilo/update >/dev/null
+[[ $(dpkg-query -W -f '${Version}' atrilo) == 0.0.2 ]]
+echo "apt: the app updated itself to 0.0.2"
+# What the system's software updater runs.
+sudo apt-get update -qq
+sudo apt-get upgrade -y -qq >/dev/null
+[[ $(atrilo -version) == *0.0.2* ]]
+[[ $(dpkg-query -W -f '${Version}' atrilo) == 0.0.2 ]]
+echo "apt: upgraded to 0.0.2"
+sudo apt-get remove -y -qq atrilo >/dev/null
+test -f /etc/apt/sources.list.d/atrilo.sources
+sudo apt-get remove -y -qq atrilo-server >/dev/null
+test ! -e /etc/apt/sources.list.d/atrilo.sources
+
+docker run --rm --network host -v "$work:/work:ro" fedora:42 sh -ec '
+  dnf install -y -q /work/0.0.1/*.rpm >/dev/null
+  /usr/lib/atrilo/update >/dev/null
+  test "$(rpm -q --qf "%{version}" atrilo)" = 0.0.2
+  dnf upgrade -y -q --refresh atrilo-server >/dev/null
+  test "$(rpm -q --qf "%{version} " atrilo atrilo-server)" = "0.0.2 0.0.2 "
+  echo "dnf: upgraded to 0.0.2"'
