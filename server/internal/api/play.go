@@ -56,24 +56,10 @@ func (r remote) Say(ctx context.Context, text string) ([]int16, [][2]float64, er
 	return pcm, sp.Words, err
 }
 
-// fallback uses the built-in voice when a service or key fails, if it can run.
-type fallback struct {
-	audio.Voice
-	backup audio.Voice
-}
-
-func (f fallback) Say(ctx context.Context, text string) ([]int16, [][2]float64, error) {
-	pcm, words, err := f.Voice.Say(ctx, text)
-	if err == nil || ctx.Err() != nil {
-		return pcm, words, err
-	}
-	if p, w, berr := f.backup.Say(ctx, text); berr == nil {
-		return p, w, nil
-	}
-	return nil, nil, err
-}
-
 var downloading sync.Mutex
+
+// streamWords is about two and a half hours of speech.
+const streamWords = 25000
 
 func (s *Server) voices(w http.ResponseWriter, r *http.Request, u *User) error {
 	out := map[string]any{"sounds": audio.Sounds, "builtin": voice.Voices}
@@ -148,7 +134,7 @@ func (s *Server) voiceFor(u *User) (audio.Voice, error) {
 			}
 			v := audio.Voice(remote{s, u, svc, name})
 			if backup != nil {
-				v = fallback{v, backup}
+				v = audio.Fallback{Voice: v, Backup: backup}
 			}
 			return v, nil
 		}
@@ -164,11 +150,9 @@ func (s *Server) voiceFor(u *User) (audio.Voice, error) {
 
 func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 	var in struct {
-		Book    int64
-		Chapter int
-		Block   int
-		Sound   string
-		Short   bool
+		Book  int64
+		Block int
+		Sound string
 	}
 	if err := read(w, r, &in); err != nil {
 		return err
@@ -177,15 +161,15 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
-	blocks, err := s.blocks(b.ID, in.Chapter)
+	// The stream runs on past the chapter, so a locked phone keeps playing
+	// without asking for anything. The page starts another when it ends.
+	blocks, err := s.blocksFrom(b.ID, in.Block, streamWords)
 	if err != nil {
 		return err
 	}
 	var list []audio.Block
 	for _, bl := range blocks {
-		if bl.N >= in.Block && bl.Kind != "img" {
-			list = append(list, audio.Block{N: bl.N, Text: bl.Text})
-		}
+		list = append(list, audio.Block{N: bl.N, Text: bl.Text})
 	}
 	if len(list) == 0 {
 		return bad("there is nothing to read here")

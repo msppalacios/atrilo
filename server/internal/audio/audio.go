@@ -5,10 +5,8 @@ package audio
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"embed"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,8 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
-	"unicode"
 )
 
 //go:embed sounds/*.mp3
@@ -88,6 +86,11 @@ type Player struct {
 	ffmpeg string
 	mu     sync.Mutex
 	jobs   map[string]*Job
+
+	// Limit is the most the kept speech may take, in bytes.
+	Limit atomic.Int64
+	added atomic.Int64 // sentences kept since the start
+	trim  sync.Mutex
 }
 
 // Job is one stream being made.
@@ -136,6 +139,7 @@ func NewPlayer(dir string) (*Player, error) {
 	}
 	p := &Player{dir: dir, jobs: map[string]*Job{}}
 	p.ffmpeg = find("ffmpeg")
+	p.Limit.Store(DefaultCacheBytes)
 	go p.sweep()
 	return p, nil
 }
@@ -351,7 +355,7 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 				case <-time.After(time.Second):
 				}
 			}
-			pcm, words, err := p.speak(ctx, v, s.Text)
+			pcm, words, err := p.speak(ctx, j.Owner, v, s.Text)
 			if err != nil {
 				return err
 			}
@@ -374,42 +378,6 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 		}
 	}
 	return nil
-}
-
-type spoken struct {
-	Words [][2]float64 `json:"words,omitempty"`
-}
-
-// speak makes a sentence once and keeps it.
-func (p *Player) speak(ctx context.Context, v Voice, text string) ([]int16, [][2]float64, error) {
-	if !strings.ContainsFunc(text, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
-		return make([]int16, rate/2), nil, nil // a scene break
-	}
-	h := sha256.Sum256([]byte(v.Key() + "\x00" + text))
-	base := filepath.Join(p.dir, "speech", hex.EncodeToString(h[:]))
-	if raw, err := os.ReadFile(base + ".pcm"); err == nil && len(raw) > 0 {
-		pcm := make([]int16, len(raw)/2)
-		binary.Read(bytes.NewReader(raw), binary.LittleEndian, pcm)
-		var s spoken
-		if meta, err := os.ReadFile(base + ".json"); err == nil {
-			json.Unmarshal(meta, &s)
-		}
-		return pcm, s.Words, nil
-	}
-	pcm, words, err := v.Say(ctx, text)
-	if err != nil {
-		return nil, nil, err
-	}
-	var buf bytes.Buffer
-	binary.Write(&buf, binary.LittleEndian, pcm)
-	meta, _ := json.Marshal(spoken{words})
-	if err := os.WriteFile(base+".json", meta, 0o600); err != nil {
-		return nil, nil, err
-	}
-	if err := os.WriteFile(base+".tmp", buf.Bytes(), 0o600); err != nil {
-		return nil, nil, err
-	}
-	return pcm, words, os.Rename(base+".tmp", base+".pcm")
 }
 
 // Decode turns any audio a service sends into cached-speech samples.

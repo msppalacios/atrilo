@@ -386,5 +386,6 @@ func (s *Server) deletePerson(w http.ResponseWriter, r *http.Request, _ *User) e
 		return err
 	}
 	s.removeBookFiles(books...)
+	s.Player.Forget(uid)
 	return ok(w)
 }

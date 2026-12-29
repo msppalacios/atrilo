@@ -61,3 +61,10 @@ reason written here.
 - The website's wiki and the repository's wiki are mirrors. Proposed: write pages once in
   `docs/wiki/` and have CI copy them to both.
 - README: short and beautiful; the depth lives on the website and wiki.
+
+## Saved speech
+
+A sentence is made once and saved per person as Opus at 24 kbit/s
+([Xiph's setting for mono audiobooks](https://wiki.xiph.org/Opus_Recommended_Settings)), about
+11 MB an hour. The limit is 2 GB (`-cache-mb`); the least recently heard goes first. A stream
+runs past the chapter's end, so a locked phone does not stop there.
