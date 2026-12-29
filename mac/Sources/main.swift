@@ -72,6 +72,7 @@ final class LocalServer {
         data = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Atrilo")
         process.executableURL = Bundle.main.resourceURL?.appendingPathComponent("bin/atrilo")
         process.arguments = ["-listen", "127.0.0.1:\(port)", "-data", data.path, "-stop-with-stdin"] + (phone ? ["-tailscale"] : [])
+        process.environment = ProcessInfo.processInfo.environment.merging(["ATRILO_INSTALL": "app"]) { _, new in new }
         process.standardInput = input
         process.standardOutput = FileHandle.nullDevice
         let errors = Pipe()

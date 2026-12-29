@@ -36,6 +36,9 @@ type Server struct {
 	Version   string
 	// BasePath is the path the site is under, such as "/atrilo", or empty.
 	BasePath string
+	Releases *Releases
+	// Install is how this server was installed: docker, package, repo or app.
+	Install string
 	// Address is where other devices reach this server, once that is known.
 	Address atomic.Pointer[string]
 	// Phone is the address for phones, where this server offers to make one.
@@ -112,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/settings", s.getSettings)
 	in("PUT /api/settings", s.putSettings)
 	in("GET /api/days", s.days)
+	in("GET /api/updates", s.updates)
 
 	in("GET /api/books", s.books)
 	in("POST /api/books", s.addBook)

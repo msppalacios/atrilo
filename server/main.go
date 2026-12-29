@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -29,6 +30,18 @@ import (
 )
 
 var version = "dev"
+
+// repository is where releases are published. Builds set it from REPOSITORY.
+var repository = ""
+
+// latestRelease is where to ask for the newest version, for a released build.
+func latestRelease() string {
+	path, ok := strings.CutPrefix(repository, "https://github.com/")
+	if !ok || version == "dev" || version == "0.0.0" || os.Getenv("ATRILO_UPDATE_CHECK") == "off" {
+		return ""
+	}
+	return "https://api.github.com/repos/" + path + "/releases/latest"
+}
 
 // The machine's own type table can be wrong for these.
 func init() {
@@ -155,7 +168,8 @@ func run() error {
 	worker := &voice.Worker{Dir: voiceDir, Idle: size.Idle}
 	defer worker.Close()
 
-	s := &api.Server{Store: st, Player: player, Worker: worker, VoiceDir: voiceDir, Web: web.Files(), Version: version, BasePath: base}
+	s := &api.Server{Store: st, Player: player, Worker: worker, VoiceDir: voiceDir, Web: web.Files(), Version: version, BasePath: base,
+		Releases: &api.Releases{Latest: latestRelease(), Page: repository + "/releases/latest"}, Install: os.Getenv("ATRILO_INSTALL")}
 	var users int
 	if err := st.DB.QueryRow("SELECT count(*) FROM users").Scan(&users); err != nil {
 		return err

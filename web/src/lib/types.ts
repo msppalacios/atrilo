@@ -1,4 +1,5 @@
 export type User = { id: number; name: string; owner: boolean; mayShare: boolean }
+export type Updates = { latest: string; page?: string; server?: string; install?: string }
 export type State = { setup: boolean; version: string; user?: User }
 export type Book = {
   id: number; title: string; author: string; format: string; cover: boolean; palette?: string[]

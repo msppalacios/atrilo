@@ -48,6 +48,7 @@ impl Local {
             .arg("-data")
             .arg(&data)
             .arg("-stop-with-stdin")
+            .env("ATRILO_INSTALL", "app")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());

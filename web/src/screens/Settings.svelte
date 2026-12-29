@@ -6,6 +6,8 @@
   import { hosting } from '../lib/shell'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
+  import type { Updates } from '../lib/types'
+  import { notices, type Notice } from '../lib/updates'
   import Avatar from '../ui/Avatar.svelte'
   import Head from '../ui/Head.svelte'
   import Toggle from '../ui/Toggle.svelte'
@@ -30,6 +32,9 @@
     sure = false
   }
 
+  let updates = $state<Notice[]>([])
+  get<Updates>('/updates').then((u) => (updates = notices(u))).catch(() => {})
+
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
   let voice = $derived.by(() => {
     if (app.settings.useService === 'yes' && app.settings.serviceVoice) return app.settings.serviceVoice
@@ -46,6 +51,13 @@
     <span class="grow"><strong class="disp">{app.user!.name}</strong><span class="mut">{app.user!.owner ? 'Owner' : 'Member'}</span></span>
     <ChevronRight size={18} />
   </button>
+
+  {#each updates as n (n.title + n.how)}
+    <div class="row">
+      <span class="grow">{n.title}<br /><small class="mut">{n.how}</small></span>
+      {#if n.action}<a class="val" href={n.action.href} target={n.action.href.startsWith("https:") ? "_blank" : undefined} rel="noreferrer noopener">{n.action.label}</a>{/if}
+    </div>
+  {/each}
 
   <h2 class="mut">Reading</h2>
   <label class="row">

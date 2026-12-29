@@ -10,15 +10,17 @@ FROM golang:1.27-trixie AS server
 WORKDIR /src
 COPY server/ server/
 COPY --from=screens /src/server/internal/web/dist server/internal/web/dist
-ARG VERSION=dev
-RUN cd server && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /atrilo .
+COPY REPOSITORY VERSION ./
+ARG VERSION
+RUN cd server && CGO_ENABLED=0 go build -trimpath -o /atrilo \
+  -ldflags "-s -w -X main.version=${VERSION:-$(cat ../VERSION)} -X main.repository=$(cat ../REPOSITORY)" .
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng ca-certificates \
   && rm -rf /var/lib/apt/lists/* && useradd --system --uid 10001 atrilo && install -d -o atrilo /data
 COPY --from=server /atrilo /usr/bin/atrilo
 USER atrilo
-ENV ATRILO_DATA=/data
+ENV ATRILO_DATA=/data ATRILO_INSTALL=docker
 VOLUME /data
 EXPOSE 8484
 ENTRYPOINT ["/usr/bin/atrilo"]
