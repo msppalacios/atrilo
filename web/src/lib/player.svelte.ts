@@ -102,6 +102,7 @@ export async function play(book: FullBook, block: number) {
   player.block = block
   player.from = player.to = -1
   start = block
+  watchStart()
   // Unlock audio while still inside the tap.
   audio.play().catch(() => {})
   const here = holding(book.id, block)
@@ -130,8 +131,10 @@ export async function play(book: FullBook, block: number) {
     metadata()
   } catch (e) {
     if (mine !== turn) return
-    if (here && e instanceof ApiError && e.status === 0) await playSaved(here.key, block, mine).catch(fail)
-    else fail(e)
+    if (here && e instanceof ApiError && e.status === 0) return await playSaved(here.key, block, mine).catch(fail)
+    const why = session ? await get<{ error?: string }>(`/play/${session}/marks`).then((r) => r.error, () => '') : ''
+    if (mine !== turn) return
+    fail(why ? new Error(why) : e instanceof ApiError ? e : new Error(`Playing did not start. ${e instanceof Error ? e.message : ''}`))
   }
 }
 
@@ -225,6 +228,14 @@ audio.addEventListener('pause', () => {
   cancelAnimationFrame(frame)
 })
 audio.addEventListener('waiting', () => (player.loading = !!session || !!file))
+// Never a silent wait: if nothing is heard for this long, say so.
+let stall: ReturnType<typeof setTimeout>
+audio.addEventListener('playing', () => clearTimeout(stall))
+export function watchStart() {
+  clearTimeout(stall)
+  const mine = turn
+  stall = setTimeout(() => mine === turn && player.loading && fail(new Error('No sound arrived after two minutes. Try again.')), 120_000)
+}
 // Frames stop when the screen is off; this keeps the place and the timer going.
 audio.addEventListener('timeupdate', () => document.hidden && follow())
 audio.addEventListener('ended', () => {
@@ -269,7 +280,13 @@ export function skip(seconds: number) {
 
 /** Starts the stream again, after the voice or sound changed. */
 export function restart() {
-  if (player.book && (session || file === 'saved') && !recorded(player.book)) play(player.book, Math.max(player.block, 0))
+  if (!player.book || !(session || file === 'saved') || recorded(player.book)) return
+  if (player.playing || player.loading) return void play(player.book, Math.max(player.block, 0))
+  // Paused: stay quiet. The next play makes it again as now chosen.
+  turn++
+  teardown()
+  audio.removeAttribute('src')
+  audio.load()
 }
 
 export function setSpeed(speed: number) {

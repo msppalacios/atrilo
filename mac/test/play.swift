@@ -34,7 +34,8 @@ const step = async (name, button) => {
 await step('listen', '[aria-label="Listen"]')
 history.pushState({ inApp: true }, '', '/sounds'); dispatchEvent(new PopStateEvent('popstate'))
 await sleep(1)
-await step('soundscape', '.picks button:nth-child(3)')
+await step('soundscape under the voice', '.picks button:nth-child(3)')
+await step('soundscape alone', '.picks button:nth-child(4)')
 return report.join('\\n')
 """
 

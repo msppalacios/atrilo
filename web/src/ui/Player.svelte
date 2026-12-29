@@ -20,6 +20,12 @@
     set({ speed: next }).catch(() => {})
     setSpeed(Number(next))
   }
+  let slow = $state(false)
+  $effect(() => {
+    if (!player.loading) return void (slow = false)
+    const later = setTimeout(() => (slow = true), 8000)
+    return () => clearTimeout(later)
+  })
   // The minutes shown count down while it plays.
   let minutes = $derived((player.block, sleepLeft()))
   let passed = $derived((inside / Math.max(1, chapter.count)) * total)
@@ -39,6 +45,9 @@
 </script>
 
 <div class="gl dock" class:big={mine}>
+  {#if mine && player.loading}
+    <p class="starting" role="status">{slow ? 'Still starting. The first time, the voice takes a little longer.' : 'Starting the voice'}</p>
+  {/if}
   <div class="track">
     {#if mine}<span>{clock(passed)}</span>{/if}
     <input type="range" min="0" max={Math.max(0, chapter.count - 1)} value={inside} onchange={seek} aria-label="Place in the chapter" style="--at:{(inside / Math.max(1, chapter.count - 1)) * 100}%" />
@@ -84,6 +93,12 @@
     align-items: stretch;
     padding: 16px 20px 12px;
     gap: 6px;
+  }
+  .starting {
+    text-align: center;
+    font-size: 13px;
+    color: var(--mut);
+    animation: appear 0.3s var(--ease-out) backwards;
   }
   .track {
     flex: 1;
