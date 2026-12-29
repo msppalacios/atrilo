@@ -33,15 +33,14 @@ are missing are skipped with a warning, except in CI, where that fails).
 
 ## Rules
 
-- Design is approved by the maintainer. Do not restyle. When asked for a tweak, change only that.
-- Show visual changes (screenshots or a clip) and get a yes before applying them.
-- Nothing is published on the website until the maintainer has seen it.
-- Nothing is tuned to one person's machine or habits. Setup measures the machine it runs on.
+- Follow the design. Do not restyle. When asked for a tweak, change only that.
+- Get visual changes approved from screenshots or a clip before applying them.
+- Website changes are reviewed before publishing.
+- Setup measures the machine it runs on.
 - Be smart for the reader, the machine and whoever pays for it. Make a thing once and keep it,
   store it small, cap what can grow and drop the least used, do work only when it will be
   used, stop idle processes, and never send a paid service the same request twice.
-- UI copy is short and plain. Never call the app "it". Say "Mac" only on a Mac. No personal
-  use cases in copy.
+- UI copy is short and plain. Never call the app "it". Say "Mac" only on a Mac. 
 - Never render a book's own HTML or scripts. Parse to plain blocks and draw those.
 - Every route requires sign-in unless listed by exact name. Test that one user cannot read
   another's data.

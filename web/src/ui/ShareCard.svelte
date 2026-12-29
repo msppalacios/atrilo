@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { at } from '../lib/base'
   // A kept line as a picture, always with the book's title and author.
   import { X } from '@lucide/svelte'
   import { paletteOf } from '../lib/format'
@@ -41,7 +42,7 @@
     const text = kept.text
     const run = async () => {
       await Promise.all([document.fonts.load("400 40px 'Literata Variable'"), document.fonts.load("500 40px 'Inter Variable'")])
-      const cover = book?.cover ? await image(`/api/books/${book.id}/cover`) : null
+      const cover = book?.cover ? await image(at(`/api/books/${book.id}/cover`)) : null
       canvas.width = w
       canvas.height = h
       const c = canvas.getContext('2d')!

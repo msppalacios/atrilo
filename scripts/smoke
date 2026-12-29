@@ -2,17 +2,26 @@
 # Starts a built server with an empty library and makes it read a book aloud with
 # the built-in voice. Downloads the voice, so it needs the network.
 # Usage: scripts/smoke <path to atrilo>
+# It is reached over plain HTTP at this machine's network address, as a server is
+# from elsewhere. SMOKE_SERVICE=<address> SMOKE_CODE=<code> tries one already running.
 set -euo pipefail
-atrilo=$1
 dir=$(mktemp -d)
-url=http://127.0.0.1:18484
-"$atrilo" -data "$dir/data" -listen 127.0.0.1:18484 >"$dir/log" 2>&1 &
-server=$!
-trap 'kill $server 2>/dev/null; wait $server 2>/dev/null; cat "$dir/log"; rm -rf "$dir"' EXIT
-for _ in $(seq 50); do curl -fs "$url" >/dev/null && break; sleep 0.2; done
+address=${SMOKE_SERVICE:-$(python3 -I -c 'import socket; s=socket.socket(2,2); s.connect(("192.0.2.1",9)); print(s.getsockname()[0])')}
+if [[ -n ${SMOKE_SERVICE:-} ]]; then
+  url=http://$address:8484
+  code=$SMOKE_CODE
+  trap 'rm -rf "$dir"' EXIT
+else
+  url=http://$address:18484
+  "$1" -data "$dir/data" -listen :18484 >"$dir/log" 2>&1 &
+  server=$!
+  trap 'kill $server 2>/dev/null; wait $server 2>/dev/null; cat "$dir/log"; rm -rf "$dir"' EXIT
+  for _ in $(seq 50); do curl -fs "$url" >/dev/null && break; sleep 0.2; done
+  code=$(cat "$dir/data/setup-code")
+fi
 
 call() { curl -fsS -b "$dir/jar" -c "$dir/jar" "$@"; }
-call -d "{\"code\":\"$(cat "$dir/data/setup-code")\",\"name\":\"Smoke\",\"password\":\"password-123\"}" "$url/api/setup" >/dev/null
+call -d "{\"code\":\"$code\",\"name\":\"Smoke\",\"password\":\"password-123\"}" "$url/api/setup" >/dev/null
 
 python3 -I - "$dir/a.epub" <<'PY'
 import sys, zipfile

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { at as under } from '../lib/base'
   import { ALargeSmall, ChevronLeft, Ellipsis, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { del, get, patch, post, put } from '../lib/api'
@@ -255,7 +256,7 @@
           {:else}
             {#each titled ? blocks.slice(1) : blocks as b (b.n)}
               {#if b.kind === 'img'}
-                <img src="/api/books/{id}/img/{b.src}" alt={b.text} />
+                <img src={under(`/api/books/${id}/img/${b.src}`)} alt={b.text} />
               {:else}
                 <svelte:element this={b.kind === 'h' ? 'h2' : b.kind === 'quote' ? 'blockquote' : 'p'} data-n={b.n} class={b.kind}>
                   <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n).map((u) => u.text)} spoken={speaking === b.n ? { from: player.from, to: player.to } : null} />
