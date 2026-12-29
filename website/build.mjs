@@ -13,7 +13,7 @@ mkdirSync(path('dist/fonts'), { recursive: true })
 cpSync(path('assets'), path('dist/assets'), { recursive: true })
 for (const f of ['index.html', 'site.css', 'site.js']) cpSync(path('src/' + f), path('dist/' + f))
 cpSync(path('../web/public/icon.svg'), path('dist/icon.svg'))
-writeFileSync(path('dist/light.js'), stripTypeScriptTypes(read('../web/src/lib/light.ts')))
+for (const f of ['light', 'strings']) writeFileSync(path(`dist/${f}.js`), stripTypeScriptTypes(read(`../web/src/lib/${f}.ts`)))
 for (const [font, axis] of [['bricolage-grotesque', 'opsz'], ['inter', 'wght'], ['literata', 'wght']])
   cpSync(path(`node_modules/@fontsource-variable/${font}/files/${font}-latin-${axis}-normal.woff2`), path(`dist/fonts/${font}.woff2`))
 

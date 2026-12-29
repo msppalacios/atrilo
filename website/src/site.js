@@ -1,4 +1,5 @@
 import { light, mix } from './light.js'
+import { strings } from './strings.js'
 
 const $ = (s, el = document) => el.querySelector(s)
 const $$ = (s, el = document) => [...el.querySelectorAll(s)]
@@ -24,6 +25,12 @@ function whileSeen(el, draw) {
 // Pictures arrive as you reach them.
 const seen = new IntersectionObserver((all) => all.forEach((e) => e.isIntersecting && (e.target.classList.add('seen'), seen.unobserve(e.target))), { rootMargin: '0px 0px -8% 0px' })
 $$('.reveal').forEach((el) => seen.observe(el))
+
+// The app's soundscape lines, in the sound card.
+const waves = $('.t-sound canvas')
+const lap = (seconds) => strings(waves, ['', '#163c53', '#fe8a60', '#ffbe9e'], seconds, { rows: 22, swell: 2, ground: '#0e0c0b', deep: true })
+whileSeen(waves, lap)
+addEventListener('resize', () => lap(0))
 
 // The hero: the light of the app's setup screens behind four things Atrilo does.
 const hero = $('.hero'), sky = $('.hero .sky'), end = $('footer .sky'), says = $$('.says button'), heads = $$('.head'), scenes = $$('.sc')
@@ -111,6 +118,17 @@ addEventListener('resize', () => (paintSky(sky, before), paintSky(end, before)))
 whileSeen(end, (seconds) => paintSky(end, seconds))
 says.forEach((b, i) => (b.onclick = () => go(i)))
 go(0)
+
+// The share cards carry the same light as the setup screens.
+for (const card of $$('.turn .sky, .t-keep .sky')) whileSeen(card, (seconds) => paintSky(card, seconds))
+// The audiobook card carries Moby-Dick's cover gradient, drawn as the app draws it.
+const wash = $('.t-audio .cover')
+new ResizeObserver(() => {
+  const r = Math.min(devicePixelRatio, 2)
+  wash.width = Math.round(wash.clientWidth * r)
+  wash.height = Math.round(wash.clientHeight * r)
+  if (wash.width && wash.height) light(wash, { pal: ['#080665', '#2842c8', '#e1dacb', '#ded7c8'], seed: 1, cov: 1, shp: [1.4, 1.6, 1, 0.4], dim: 0.95, t: 2 })
+}).observe(wash)
 
 // The bar is bare over the hero and turns to glass once you move on.
 const nav = $('.top nav')
