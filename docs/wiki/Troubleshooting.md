@@ -30,9 +30,13 @@ The code is gone once the first account exists.
 
 The first play downloads the voice, about 100 MB. If you installed from a tarball, check that FFmpeg and espeak-ng are installed.
 
-## A book is refused
+## A file is refused
 
-Only EPUB and PDF files without copy protection work.
+Atrilo takes EPUB and PDF books without copy protection, up to 200 MB, and MP3, M4B or zipped audiobooks, up to 2 GB.
+
+## There is no "Save for offline"
+
+Open Atrilo at an [HTTPS address](Reverse-proxy). Over plain `http://` it only appears on the computer that runs Atrilo.
 
 ## Behind a proxy, chat answers arrive all at once
 

@@ -10,11 +10,15 @@ No. Reading and the built-in voice work without one.
 
 ## Which files can it read?
 
-EPUB and PDF, plus your own audiobooks.
+EPUB and PDF books, and your own audiobooks in MP3, M4B, or a zip of them.
 
 ## Is there a phone app?
 
 Atrilo runs in your phone's browser and can be [added to the home screen](Phones-and-remote-access).
+
+## Can I listen without a connection?
+
+Yes, for chapters you [save for offline](Listening). This needs HTTPS.
 
 ## Does it work on Windows?
 

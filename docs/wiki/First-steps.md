@@ -6,7 +6,7 @@ Voice, chat, both or neither. Change it any time under **Settings**, then **Talk
 
 ## 2. Add a book
 
-Choose **+** in the library and pick an EPUB or PDF, up to 200 MB. Copy-protected files are not supported.
+Choose **+** in the library and pick an EPUB or PDF, up to 200 MB. Copy-protected files are not supported. You can also add [your own audiobooks](Listening).
 
 ## 3. Press play
 
@@ -18,4 +18,4 @@ Under **Settings**, then **Services and usage**, pick a service, follow its butt
 
 ## Your shelf
 
-Books sit under **Reading**, **Want to read** or **Finished**. You can fix a book's title and author. **Reading days** counts the days you read, and can be turned off.
+Books sit under **Reading**, **Want to read** or **Finished**. Hold a book (or right-click it) to change its title, author or shelf. **Reading days** counts the days you read, and can be turned off.

@@ -1,6 +1,6 @@
 # HTTPS and reverse proxies
 
-On the internet, serve Atrilo over HTTPS. Phones also need HTTPS to install it as a web app.
+On the internet, serve Atrilo over HTTPS. Phones also need HTTPS to install it as a web app and to save books for offline listening.
 
 Use the reverse proxy you already run. If you have none, [Caddy](https://caddyserver.com/docs/install) gets and renews certificates for you.
 
@@ -33,7 +33,7 @@ server {
         proxy_http_version 1.1;
         proxy_buffering off;
         proxy_read_timeout 600s;
-        client_max_body_size 200m;
+        client_max_body_size 2g;
     }
 }
 ```

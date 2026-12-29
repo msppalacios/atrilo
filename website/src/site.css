@@ -172,5 +172,4 @@ html:not(.js) .reveal{opacity:1;transform:none}
 .doc th{color:var(--mut);font-weight:600}
 
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition-duration:.01ms!important}.reveal{opacity:1;transform:none}}
-.rail .shot.fit img{object-fit:contain;object-position:center}
 @media (min-width:1100px){.rail{display:grid;grid-template-columns:repeat(5,1fr);gap:20px;max-width:var(--wrap);margin:0 auto;padding-inline:var(--pad)}.rail figure{width:auto}.rail .shot{height:400px;border-width:6px;border-radius:28px}.rail h3{font-size:19px}}
