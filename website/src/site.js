@@ -99,7 +99,7 @@ addEventListener('resize', tell)
 tell()
 
 // The hero: the light of the app's setup screens behind four things Atrilo does.
-const hero = $('.hero'), sky = $('.sky'), says = $$('.says button'), scenes = $$('.sc')
+const hero = $('.hero'), sky = $('.hero .sky'), end = $('footer .sky'), says = $$('.says button'), heads = $$('.head'), scenes = $$('.sc')
 const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e'], ROSE = ['#1b1036', '#46245f', '#d9628f', '#ffb3b0']
 const LONG = [8, 7, 7, 6]
 const split = (el) => {
@@ -115,7 +115,7 @@ const split = (el) => {
 const answered = split($('.sc .a'))
 const words = split($('#read'))
 
-function paintSky(seconds) {
+function paintSky(sky, seconds) {
   const w = sky.parentElement.clientWidth, h = sky.clientHeight, wide = Math.max(w, h * 1.6)
   const scale = Math.min(1, 1440 / wide)
   const cw = Math.round(wide * scale), ch = Math.round(h * scale)
@@ -137,7 +137,12 @@ function go(n) {
   clock = 0
   scenes.forEach((el, i) => el.classList.toggle('on', i === n))
   says.forEach((b, i) => (b.setAttribute('aria-pressed', i === n), b.style.removeProperty('--read')))
-  $('.caption').textContent = says[n].textContent
+  // The headline says what the screen is showing.
+  heads.forEach((el, i) => {
+    el.classList.toggle('gone', el.classList.contains('on') && i !== n)
+    el.classList.toggle('on', i === n)
+    el.setAttribute('aria-hidden', i !== n)
+  })
   if (still) show(LONG[n])
   else show(0)
 }
@@ -166,7 +171,7 @@ function show(t) {
 }
 
 whileSeen(hero, (seconds) => {
-  paintSky(seconds)
+  paintSky(sky, seconds)
   const step = Math.min(0.1, seconds - before)
   before = seconds
   if (still) return
@@ -174,7 +179,9 @@ whileSeen(hero, (seconds) => {
   if (clock >= LONG[scene]) go((scene + 1) % LONG.length)
   else show(clock)
 })
-addEventListener('resize', () => paintSky(before))
+addEventListener('resize', () => (paintSky(sky, before), paintSky(end, before)))
+// The same light closes the page, rising from the bottom.
+whileSeen(end, (seconds) => paintSky(end, seconds))
 says.forEach((b, i) => (b.onclick = () => go(i)))
 go(0)
 
