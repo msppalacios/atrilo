@@ -29,7 +29,7 @@
 
 {#if picking}
   <Sheet close={() => (picking = false)} title="Ask which book?">
-    {#each app.books ?? [] as b (b.id)}
+    {#each (app.books ?? []).filter((b) => b.format !== 'audio') as b (b.id)}
       <button class="row" onclick={() => go(`/book/${b.id}/chat`)}><Cover book={b} width={32} /><span class="grow">{b.title}</span></button>
     {:else}
       <p class="empty">Add a book first.</p>

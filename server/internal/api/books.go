@@ -1,7 +1,9 @@
 package api
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,10 +15,12 @@ import (
 	"strings"
 
 	"github.com/msppalacios/atrilo/server/internal/book"
-	"github.com/msppalacios/atrilo/server/internal/store"
 )
 
-const maxUpload = 200 << 20
+const (
+	maxUpload    = 200 << 20
+	maxAudiobook = 2 << 30
+)
 
 type bookRow struct {
 	ID       int64           `json:"id"`
@@ -31,13 +35,19 @@ type bookRow struct {
 	Words    int             `json:"words"`
 	Position int             `json:"position"`
 	Opened   int64           `json:"opened"`
+	// Recording is the audiobook put together with this book, and Of the book
+	// this audiobook reads.
+	Recording int64 `json:"recording,omitempty"`
+	Of        int64 `json:"of,omitempty"`
 }
 
-const bookColumns = "id, title, author, format, cover, palette, shelf, fiction, blocks, words, position, opened"
+const bookColumns = `id, title, author, format, cover, palette, shelf, fiction, blocks, words, position, opened,
+	coalesce((SELECT audio_id FROM recordings WHERE book_id = books.id), 0),
+	coalesce((SELECT book_id FROM recordings WHERE audio_id = books.id), 0)`
 
 func scanBook(row interface{ Scan(...any) error }) (b bookRow, err error) {
 	var cover, palette string
-	err = row.Scan(&b.ID, &b.Title, &b.Author, &b.Format, &cover, &palette, &b.Shelf, &b.Fiction, &b.Blocks, &b.Words, &b.Position, &b.Opened)
+	err = row.Scan(&b.ID, &b.Title, &b.Author, &b.Format, &cover, &palette, &b.Shelf, &b.Fiction, &b.Blocks, &b.Words, &b.Position, &b.Opened, &b.Recording, &b.Of)
 	b.Cover = cover != ""
 	if palette != "" {
 		b.Palette = json.RawMessage(palette)
@@ -79,14 +89,24 @@ func (s *Server) books(w http.ResponseWriter, _ *http.Request, u *User) error {
 }
 
 func (s *Server) addBook(w http.ResponseWriter, r *http.Request, u *User) error {
-	// The body is the file itself; its name comes in the query.
+	// The body is the file itself; its name comes in the query. It goes to disk
+	// first: an audiobook can be larger than memory.
+	tmp, err := os.CreateTemp(s.Store.Dir, "upload-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+	h := sha256.New()
+	size, err := io.Copy(io.MultiWriter(tmp, h), http.MaxBytesReader(w, r.Body, maxAudiobook))
+	if err != nil {
+		return bad("that file did not arrive whole, or is larger than 2 GB")
+	}
+	hash := hex.EncodeToString(h.Sum(nil))
+	// One heavy import at a time, once the file is here: a slow upload must not
+	// hold up everyone else's.
 	s.import1.Lock()
 	defer s.import1.Unlock()
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxUpload))
-	if err != nil {
-		return bad("that file is too large (the limit is 200 MB)")
-	}
-	hash := store.Hash(string(data))
 	var existing int64
 	if err := s.Store.DB.QueryRow("SELECT id FROM books WHERE user_id = ? AND hash = ?", u.ID, hash).Scan(&existing); err == nil {
 		b, err := s.ownedID(u, existing)
@@ -95,9 +115,23 @@ func (s *Server) addBook(w http.ResponseWriter, r *http.Request, u *User) error 
 		}
 		return reply(w, b)
 	}
-	b, err := book.Parse(r.Context(), data, filepath.Base(r.URL.Query().Get("name")))
+	name := filepath.Base(r.URL.Query().Get("name"))
+	head := make([]byte, 12)
+	n, _ := tmp.ReadAt(head, 0)
+	head = head[:n]
+	if format := audioFormat(head); format != "" || isAudioZip(tmp, size) {
+		return s.addAudio(w, r, u, hash, name, tmp.Name(), format)
+	}
+	if size > maxUpload {
+		return bad("that file is too large (the limit is 200 MB)")
+	}
+	data, err := os.ReadFile(tmp.Name())
+	if err != nil {
+		return err
+	}
+	b, err := book.Parse(r.Context(), data, name)
 	if errors.Is(err, book.ErrNotABook) {
-		return fail{http.StatusUnsupportedMediaType, "Atrilo reads EPUB and PDF books with text in them"}
+		return fail{http.StatusUnsupportedMediaType, "Atrilo reads EPUB and PDF books with text in them, and audiobooks in MP3 or M4B"}
 	}
 	if err != nil {
 		return err
@@ -216,10 +250,15 @@ func (s *Server) getBook(w http.ResponseWriter, r *http.Request, u *User) error 
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	tracks, err := s.tracks(b.ID)
+	if err != nil {
+		return err
+	}
 	return reply(w, struct {
 		bookRow
 		Chapters []chapterRow `json:"chapters"`
-	}{b, chapters})
+		Tracks   []trackRow   `json:"tracks,omitempty"`
+	}{b, chapters, tracks})
 }
 
 func (s *Server) patchBook(w http.ResponseWriter, r *http.Request, u *User) error {

@@ -7,10 +7,12 @@
   import Gate from './screens/Gate.svelte'
   import Onboarding from './screens/Onboarding.svelte'
   import Library from './screens/Library.svelte'
-  import Book from './screens/Book.svelte'
+  import Opened from './screens/Opened.svelte'
   import Chats from './screens/Chats.svelte'
   import Kept from './screens/Kept.svelte'
   import Voices from './screens/Voices.svelte'
+  import BookVoice from './screens/BookVoice.svelte'
+  import Cast from './screens/Cast.svelte'
   import Sounds from './screens/Sounds.svelte'
   import Settings from './screens/Settings.svelte'
   import Profile from './screens/Profile.svelte'
@@ -26,6 +28,7 @@
   })
   boot().catch(() => (offline = true))
 
+  let reading = $derived(/^\/book\/(\d+)\/(voice|cast)$/.exec(route.path))
   let book = $derived(/^\/book\/(\d+)(?:\/(chat|kept))?$/.exec(route.path))
 </script>
 
@@ -37,8 +40,12 @@
   <Gate />
 {:else if !app.settings.onboarded}
   <Onboarding />
+{:else if reading}
+  {#key reading[1]}
+    {#if reading[2] === 'voice'}<BookVoice id={Number(reading[1])} />{:else}<Cast id={Number(reading[1])} />{/if}
+  {/key}
 {:else if book}
-  {#key book[1]}<Book id={Number(book[1])} tab={book[2] ?? 'read'} />{/key}
+  {#key book[1]}<Opened id={Number(book[1])} tab={book[2] ?? 'read'} />{/key}
 {:else if route.path === '/chats'}
   <Chats />
 {:else if route.path === '/kept'}

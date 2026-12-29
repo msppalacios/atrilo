@@ -51,7 +51,7 @@ func TestStreamWithSoundscape(t *testing.T) {
 		t.Skip("no ffmpeg")
 	}
 	calls := 0
-	blocks := []Block{{0, "The first paragraph is here."}, {1, "And the second one follows it."}}
+	blocks := []Block{{N: 0, Text: "The first paragraph is here."}, {N: 1, Text: "And the second one follows it."}}
 	for range 2 {
 		j, err := p.Start(1, "a", blocks, tone{&calls}, "rain")
 		if err != nil {
