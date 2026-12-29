@@ -91,8 +91,6 @@ func (s *Server) books(w http.ResponseWriter, _ *http.Request, u *User) error {
 func (s *Server) addBook(w http.ResponseWriter, r *http.Request, u *User) error {
 	// The body is the file itself; its name comes in the query. It goes to disk
 	// first: an audiobook can be larger than memory.
-	s.import1.Lock()
-	defer s.import1.Unlock()
 	tmp, err := os.CreateTemp(s.Store.Dir, "upload-*")
 	if err != nil {
 		return err
@@ -105,6 +103,10 @@ func (s *Server) addBook(w http.ResponseWriter, r *http.Request, u *User) error 
 		return bad("that file did not arrive whole, or is larger than 2 GB")
 	}
 	hash := hex.EncodeToString(h.Sum(nil))
+	// One heavy import at a time, once the file is here: a slow upload must not
+	// hold up everyone else's.
+	s.import1.Lock()
+	defer s.import1.Unlock()
 	var existing int64
 	if err := s.Store.DB.QueryRow("SELECT id FROM books WHERE user_id = ? AND hash = ?", u.ID, hash).Scan(&existing); err == nil {
 		b, err := s.ownedID(u, existing)
