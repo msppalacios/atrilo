@@ -10,7 +10,7 @@ cd atrilo
 docker compose up -d
 ```
 
-The first start builds Atrilo, which takes a few minutes.
+The first start takes a few minutes.
 
 ## Create your account
 
