@@ -1,4 +1,5 @@
 import { get, put } from './api'
+import { clear } from './offline.svelte'
 import type { Book, Settings, State, User } from './types'
 
 export const app = $state({
@@ -20,6 +21,7 @@ export async function boot() {
 }
 
 export function signedOut() {
+  clear().catch(() => {})
   app.user = null
   app.books = null
   app.settings = {}

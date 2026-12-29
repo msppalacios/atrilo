@@ -59,6 +59,9 @@ type Voice interface {
 type Block struct {
 	N    int
 	Text string
+	// Speaker gives the voice for the q-th quotation, or nil for the narrator's.
+	// Nil when character voices are off.
+	Speaker func(ctx context.Context, q int) Voice
 }
 
 // Mark says when a sentence, or a word of it, is heard. From and To count the
@@ -106,7 +109,8 @@ type Job struct {
 	marks   []Mark
 	err     error
 	done    bool
-	wanted  int // highest segment the player has asked for
+	whole   bool // one file of everything, for keeping on a device
+	wanted  int  // highest segment the player has asked for
 	touched time.Time
 	cancel  context.CancelFunc
 	stopped chan struct{}
@@ -211,6 +215,26 @@ func (p *Player) Close() {
 
 // Start begins a stream of blocks. A listener has one stream at a time.
 func (p *Player) Start(owner int64, id string, blocks []Block, v Voice, sound string) (*Job, error) {
+	return p.start(owner, id, blocks, v, sound, false)
+}
+
+// Save makes one file of the blocks, as fast as the voice can. A listener has
+// one of these at a time, beside their stream.
+func (p *Player) Save(owner int64, id string, blocks []Block, v Voice, sound string) (*Job, error) {
+	return p.start(owner, id, blocks, v, sound, true)
+}
+
+// Saved is the finished file of a Save.
+func (j *Job) Saved() (string, bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.touched = time.Now()
+	return filepath.Join(j.dir, savedName), j.whole && j.done && j.err == nil
+}
+
+const savedName = "save.m4a"
+
+func (p *Player) start(owner int64, id string, blocks []Block, v Voice, sound string, whole bool) (*Job, error) {
 	if err := p.Ready(); err != nil {
 		return nil, err
 	}
@@ -219,10 +243,13 @@ func (p *Player) Start(owner int64, id string, blocks []Block, v Voice, sound st
 	}
 	dir := filepath.Join(p.dir, "play", id)
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &Job{ID: id, Owner: owner, dir: dir, touched: time.Now(), cancel: cancel, stopped: make(chan struct{})}
+	j := &Job{ID: id, Owner: owner, dir: dir, touched: time.Now(), cancel: cancel, stopped: make(chan struct{}), whole: whole}
+	if whole {
+		j.wanted = 1 << 30
+	}
 	p.mu.Lock()
 	for other, o := range p.jobs {
-		if o.Owner == owner {
+		if o.Owner == owner && o.whole == whole {
 			p.drop(other)
 		}
 	}
@@ -316,9 +343,13 @@ func (p *Player) run(ctx context.Context, j *Job, blocks []Block, v Voice, sound
 		// The files sit at -20 LUFS; this puts them 16 dB under the voice.
 		filter += "[v];[1:a]aresample=44100,volume=-13.6dB[b];[v][b]amix=inputs=2:duration=first:normalize=0"
 	}
-	args = append(args, "-filter_complex", filter+"[out]", "-map", "[out]", "-c:a", "aac", "-b:a", bitrate,
-		"-f", "hls", "-hls_time", strconv.Itoa(segment), "-hls_playlist_type", "event", "-hls_flags", "temp_file",
-		"-hls_segment_filename", filepath.Join(j.dir, "s%05d.ts"), filepath.Join(j.dir, "index.m3u8"))
+	args = append(args, "-filter_complex", filter+"[out]", "-map", "[out]", "-c:a", "aac", "-b:a", bitrate)
+	out := []string{"-f", "hls", "-hls_time", strconv.Itoa(segment), "-hls_playlist_type", "event", "-hls_flags", "temp_file",
+		"-hls_segment_filename", filepath.Join(j.dir, "s%05d.ts"), filepath.Join(j.dir, "index.m3u8")}
+	if j.whole {
+		out = []string{"-movflags", "+faststart", "-f", "ipod", filepath.Join(j.dir, savedName)}
+	}
+	args = append(args, out...)
 	cmd := exec.CommandContext(ctx, p.ffmpeg, args...)
 	var errOut bytes.Buffer
 	cmd.Stderr = &errOut
@@ -345,7 +376,19 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 		return binary.Write(out, binary.LittleEndian, pcm)
 	}
 	for _, b := range blocks {
+		var quotes []int
+		if b.Speaker != nil {
+			quotes = Quotes(b.Text)
+		}
+		var pieces []piece
 		for _, s := range Sentences(b.Text) {
+			if quotes == nil {
+				pieces = append(pieces, piece{Sentence: s})
+			} else {
+				pieces = append(pieces, parts(s, quotes)...)
+			}
+		}
+		for _, s := range pieces {
 			// Wait until the listener is close enough to need more.
 			for {
 				j.mu.Lock()
@@ -360,7 +403,13 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 				case <-time.After(time.Second):
 				}
 			}
-			pcm, words, err := p.speak(ctx, j.Owner, v, s.Text)
+			reader := v
+			if s.Quote > 0 {
+				if other := b.Speaker(ctx, s.Quote); other != nil {
+					reader = other
+				}
+			}
+			pcm, words, err := p.speak(ctx, j.Owner, reader, s.Text)
 			if err != nil {
 				return err
 			}

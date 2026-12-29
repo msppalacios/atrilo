@@ -1,12 +1,22 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { post } from '../lib/api'
+  import { post, put } from '../lib/api'
+  import { loadBooks } from '../lib/app.svelte'
+  import Sheet from './Sheet.svelte'
   import { oops, say } from '../lib/toast.svelte'
   import type { Book } from '../lib/types'
 
   let { done, children }: { done: (b: Book) => void; children: Snippet<[() => void, boolean]> } = $props()
   let input: HTMLInputElement
   let busy = $state(false)
+  let match = $state<{ audio: number; id: number; title: string } | null>(null)
+
+  async function join() {
+    if (!match) return
+    await put(`/books/${match.id}/recording`, { audio: match.audio }).catch(oops)
+    match = null
+    await loadBooks().catch(oops)
+  }
 
   async function add() {
     const files = [...(input.files ?? [])]
@@ -14,12 +24,14 @@
     let last: Book | undefined
     busy = true
     for (const file of files) {
-      if (!/\.(epub|pdf)$/i.test(file.name)) {
-        say('Atrilo reads EPUB and PDF books.')
+      if (!/\.(epub|pdf|mp3|m4a|m4b|zip)$/i.test(file.name)) {
+        say('Atrilo reads EPUB and PDF books, and MP3 or M4B audiobooks.')
         continue
       }
       try {
-        last = await post<Book>('/books?name=' + encodeURIComponent(file.name), file)
+        const added = await post<Book & { match?: { id: number; title: string } }>('/books?name=' + encodeURIComponent(file.name), file)
+        last = added
+        if (added.match) match = { audio: added.id, ...added.match }
       } catch (e) {
         oops(e)
       }
@@ -29,5 +41,13 @@
   }
 </script>
 
-<input bind:this={input} type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden onchange={add} />
+<input bind:this={input} type="file" accept=".epub,.pdf,.mp3,.m4a,.m4b,.zip,application/epub+zip,application/pdf,audio/mpeg,audio/mp4" multiple hidden onchange={add} />
 {@render children(() => input.click(), busy)}
+
+{#if match}
+  <Sheet close={() => (match = null)} title="This is the audiobook of {match.title}">
+    <p class="mut" style="margin-bottom:18px">Put them together to find the recording with the book.</p>
+    <button class="btn" style="width:100%" onclick={join}>Put them together</button>
+    <button class="btn g" style="width:100%;margin-top:10px" onclick={() => (match = null)}>Keep them separate</button>
+  </Sheet>
+{/if}

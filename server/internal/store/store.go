@@ -46,6 +46,12 @@ func Open(dir string) (*Store, error) {
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return nil, fmt.Errorf("another copy of Atrilo is already using %s", dir)
 	}
+	// Uploads cut off by a crash. Only one process holds the folder, so none is in use.
+	if cut, err := filepath.Glob(filepath.Join(dir, "upload-*")); err == nil {
+		for _, f := range cut {
+			os.Remove(f)
+		}
+	}
 	key, err := loadKey(filepath.Join(dir, "secret.key"))
 	if err != nil {
 		return nil, err

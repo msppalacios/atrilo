@@ -1,9 +1,9 @@
 <script lang="ts">
   // The dock under the page: full while something plays, small while reading.
   import { Pause, Play, RotateCcw, RotateCw, Waves } from '@lucide/svelte'
-  import { app } from '../lib/app.svelte'
+  import { app, set } from '../lib/app.svelte'
   import { clock, WPM } from '../lib/format'
-  import { play, player, skip, toggle } from '../lib/player.svelte'
+  import { play, player, setSpeed, skip, toggle } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import type { Chapter, FullBook } from '../lib/types'
 
@@ -12,7 +12,14 @@
   let mine = $derived(player.book?.id === book.id && (player.playing || player.loading || player.block >= 0))
   let at = $derived(mine && player.block >= 0 ? player.block : block)
   let inside = $derived(Math.max(0, Math.min(chapter.count - 1, at - chapter.first)))
-  let total = $derived((chapter.words / WPM) * 60)
+  let recording = $derived(book.format === 'audio')
+  let total = $derived(recording ? chapter.count : (chapter.words / WPM) * 60)
+  const speeds = ['1', '1.2', '1.5', '2', '0.8']
+  function faster() {
+    const next = speeds[(speeds.indexOf(app.settings.speed ?? '1') + 1) % speeds.length]
+    set({ speed: next }).catch(() => {})
+    setSpeed(Number(next))
+  }
   let passed = $derived((inside / Math.max(1, chapter.count)) * total)
   let voice = $derived.by(() => {
     if (app.settings.useService === 'yes' && app.settings.serviceVoice) return app.settings.serviceVoice
@@ -37,7 +44,11 @@
   </div>
   <div class="keys">
     {#if mine}
-      <button class="voice" onclick={() => go('/voices')}>{voice}</button>
+      {#if recording}
+        <button class="voice" aria-label="Speed" onclick={faster}>{app.settings.speed ?? '1'}×</button>
+      {:else}
+        <button class="voice" onclick={() => go(`/book/${book.id}/voice`)}>{voice}</button>
+      {/if}
       <div class="mid">
         <button aria-label="Back 15 seconds" onclick={() => skip(-15)}><RotateCcw size={24} /></button>
         <button class="rnd main" aria-label={player.playing ? 'Pause' : 'Play'} onclick={toggle} class:loading={player.loading}>
@@ -46,7 +57,7 @@
         <button aria-label="Forward 15 seconds" onclick={() => skip(15)}><RotateCw size={24} /></button>
       </div>
     {/if}
-    <button class="sounds" aria-label="Background sound" onclick={() => go('/sounds')}><Waves size={22} /></button>
+    {#if !recording}<button class="sounds" aria-label="Background sound" onclick={() => go('/sounds')}><Waves size={22} /></button>{/if}
     {#if !mine}<button class="rnd main" aria-label="Listen" onclick={start}><Play size={22} fill="currentColor" /></button>{/if}
   </div>
 </div>

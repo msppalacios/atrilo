@@ -29,6 +29,13 @@ type Service struct {
 	Model    string
 	// Local allows addresses on this computer or network. Only the owner may.
 	Local bool
+	// Manner is "subtle" or "expressive"; empty reads as the service does by itself.
+	Manner string
+}
+
+// Expressive reports whether the service can be told how lively to read.
+func (s Service) Expressive() bool {
+	return s.Provider == "elevenlabs" || s.Provider == "openai" && !strings.HasPrefix(s.Model, "tts-1")
 }
 
 // Provider describes a preset for the setup screens.
@@ -333,7 +340,11 @@ func (s Service) Speak(ctx context.Context, text, voice string) (Speech, error) 
 		}
 		return s.audio(ctx, strings.TrimSuffix(s.base(), "/v1")+"/run/"+model, map[string]any{"text": text, "speaker": voice, "encoding": "mp3"})
 	default:
-		return s.audio(ctx, s.base()+"/audio/speech", map[string]any{"model": s.Model, "input": text, "voice": voice, "response_format": "mp3"})
+		body := map[string]any{"model": s.Model, "input": text, "voice": voice, "response_format": "mp3"}
+		if how := manners[s.Manner]; how != "" && s.Expressive() {
+			body["instructions"] = how
+		}
+		return s.audio(ctx, s.base()+"/audio/speech", body)
 	}
 }
 
@@ -357,7 +368,7 @@ func (s Service) audio(ctx context.Context, address string, body any) (Speech, e
 
 func (s Service) speakEleven(ctx context.Context, text, voice string) (Speech, error) {
 	res, err := s.do(ctx, "POST", s.base()+"/v1/text-to-speech/"+url.PathEscape(voice)+"/with-timestamps?output_format=mp3_44100_128",
-		map[string]any{"text": text, "model_id": s.Model})
+		s.eleven(text))
 	if err != nil {
 		return Speech{}, err
 	}
@@ -378,6 +389,23 @@ func (s Service) speakEleven(ctx context.Context, text, voice string) (Speech, e
 		return Speech{}, err
 	}
 	return Speech{Data: data, Words: wordTimes(out.Alignment.Chars, out.Alignment.Start, out.Alignment.End)}, nil
+}
+
+var manners = map[string]string{
+	"subtle":     "Read calmly and evenly, with very little dramatization.",
+	"expressive": "Read with feeling, bringing out the mood of the passage, as a good audiobook narrator does.",
+}
+
+// eleven is ElevenLabs' request. Lower stability reads with more feeling.
+func (s Service) eleven(text string) map[string]any {
+	body := map[string]any{"text": text, "model_id": s.Model}
+	switch s.Manner {
+	case "subtle":
+		body["voice_settings"] = map[string]any{"stability": 0.8}
+	case "expressive":
+		body["voice_settings"] = map[string]any{"stability": 0.3}
+	}
+	return body
 }
 
 // wordTimes turns per-character times into per-word times.
