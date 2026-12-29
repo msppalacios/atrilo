@@ -21,7 +21,7 @@ import (
 
 const (
 	modelRepo = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped/resolve/dd4401a9add81ac692d20e240d22ec9dda82cc29/"
-	ortRepo   = "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/"
+	ortRepo   = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/"
 )
 
 // Voice is one built-in voice.
@@ -58,9 +58,9 @@ type file struct{ url, sum, name string }
 type runtimeFile struct{ archive, sum, lib string }
 
 var runtimes = map[string]runtimeFile{
-	"linux/amd64":  {"onnxruntime-linux-x64-1.23.2.tgz", "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b", "libonnxruntime.so"},
-	"linux/arm64":  {"onnxruntime-linux-aarch64-1.23.2.tgz", "7c63c73560ed76b1fac6cff8204ffe34fe180e70d6582b5332ec094810241e5c", "libonnxruntime.so"},
-	"darwin/arm64": {"onnxruntime-osx-arm64-1.23.2.tgz", "b4d513ab2b26f088c66891dbbc1408166708773d7cc4163de7bdca0e9bbb7856", "libonnxruntime.dylib"},
+	"linux/amd64":  {"onnxruntime-linux-x64-1.32.0.tgz", "bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503", "libonnxruntime-1.32.so"},
+	"linux/arm64":  {"onnxruntime-linux-aarch64-1.32.0.tgz", "81a46251dd90da4122f4b9ceb4433f836fbc79ee1eddffca7c09033af81a1939", "libonnxruntime-1.32.so"},
+	"darwin/arm64": {"onnxruntime-osx-arm64-1.32.0.tgz", "8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043", "libonnxruntime-1.32.dylib"},
 }
 
 func platform() runtimeFile { return runtimes[runtime.GOOS+"/"+runtime.GOARCH] }

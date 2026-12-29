@@ -46,7 +46,7 @@ const rate = 24000 // cached speech: mono 16-bit
 // for, unless the Player's Ahead says otherwise.
 const ahead = 120.0
 
-const segment = 6
+const segment = 4
 
 // Voice speaks one sentence as 24 kHz mono samples, with word times if known.
 type Voice interface {
@@ -307,7 +307,7 @@ func (j *Job) Segment(name string) (string, bool) {
 }
 
 func (p *Player) run(ctx context.Context, j *Job, blocks []Block, v Voice, sound string) error {
-	args := []string{"-v", "error", "-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "-i", "pipe:0"}
+	args := []string{"-v", "error", "-probesize", "32", "-analyzeduration", "0", "-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "-i", "pipe:0"}
 	// A voice alone needs one channel and half the data of a voice over a soundscape.
 	filter, bitrate := "[0:a]loudnorm=I=-18:TP=-2,aresample=44100", "64k"
 	if sound != "" {

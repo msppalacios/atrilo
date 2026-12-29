@@ -76,6 +76,8 @@
   }
 
   let chapter = $derived(book?.chapters.find((c) => c.n === n))
+  // A heading that only repeats the chapter's title is shown once, as the title.
+  let titled = $derived(blocks[0]?.kind === 'h' && blocks[0].text === chapter?.title ? blocks[0] : null)
   let underlines = $derived(kept.filter((k) => k.book === id && k.kind === 'underline'))
   let speaking = $derived(player.book?.id === id && player.block >= 0 && player.to >= 0 ? player.block : -1)
 
@@ -234,7 +236,11 @@
       {#if tab === 'read' || wide}
         <article bind:this={article} class="lit in" style="font-size:{size}px;line-height:1.65">
           {#if chapter}
-            <h1 class="disp">{chapter.title || book.title}</h1>
+            {#if !short && titled}
+              <h1 class="disp" data-n={titled.n}><Passage text={titled.text} underlines={[]} spoken={speaking === titled.n ? { from: player.from, to: player.to } : null} /></h1>
+            {:else}
+              <h1 class="disp">{chapter.title || book.title}</h1>
+            {/if}
             {#if !book.fiction && wants.chat}
               <div class="length"><button class:on={!short} onclick={() => shorten(false)}>Full</button><button class:on={short} onclick={() => shorten(true)}>In short</button></div>
             {/if}
@@ -247,11 +253,8 @@
               <p class="mut lossy">Shortening this chapter…</p>
             {/if}
           {:else}
-            {#each blocks as b, i (b.n)}
-              {#if i === 0 && b.kind === 'h' && b.text === chapter?.title}
-                <!-- the chapter's own heading is shown above; keep its place for the voice -->
-                <span data-n={b.n}></span>
-              {:else if b.kind === 'img'}
+            {#each titled ? blocks.slice(1) : blocks as b (b.n)}
+              {#if b.kind === 'img'}
                 <img src="/api/books/{id}/img/{b.src}" alt={b.text} />
               {:else}
                 <svelte:element this={b.kind === 'h' ? 'h2' : b.kind === 'quote' ? 'blockquote' : 'p'} data-n={b.n} class={b.kind}>

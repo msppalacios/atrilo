@@ -70,5 +70,5 @@ A sentence is made once and saved per person as Opus at 24 kbit/s
 runs past the chapter's end, so a locked phone does not stop there.
 
 Atrilo measures the machine at start. More processors make more speech ahead (2 to 30 minutes),
-more memory keeps the voice loaded longer (3 minutes to an hour). The voice uses half the
-processors.
+more memory keeps the voice loaded longer (3 minutes to an hour). The voice uses all the
+processors but one.
