@@ -83,7 +83,7 @@ section.part{padding:clamp(90px,13vw,180px) 0;position:relative}
 .after{margin-top:40px;color:var(--mut);max-width:26em;font-size:19px}
 
 /* The story: one phone that changes as you scroll. */
-.story{height:380vh}
+.story{height:520vh}
 .pin{position:sticky;top:0;height:100svh;display:grid;grid-template-columns:1fr auto;gap:clamp(40px,8vw,130px);align-items:center}
 .words{display:grid}
 .words article{grid-area:1/1;align-self:center;opacity:0;transform:translateY(28px);transition:opacity .18s,transform .18s}

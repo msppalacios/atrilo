@@ -40,7 +40,6 @@ for (const canvas of $$('canvas.light')) {
 const seen = new IntersectionObserver((all) => all.forEach((e) => e.isIntersecting && (e.target.classList.add('seen'), seen.unobserve(e.target))), { rootMargin: '0px 0px -8% 0px' })
 $$('.reveal').forEach((el) => seen.observe(el))
 
-// The page is read as you scroll it.
 const follow = $('.follow')
 const said = follow.textContent.trim().split(/\s+/).map((word) => {
   const span = document.createElement('span')
@@ -49,17 +48,18 @@ const said = follow.textContent.trim().split(/\s+/).map((word) => {
   return span
 })
 follow.replaceChildren(...said.flatMap((s) => [s, ' ']))
-let queued = false
-function sweep() {
-  queued = false
-  const box = follow.getBoundingClientRect()
-  const done = Math.max(0, Math.min(1, (innerHeight * 0.82 - box.top) / (box.height + innerHeight * 0.3)))
-  const at = Math.floor(done * said.length)
-  said.forEach((w, i) => (w.classList.toggle('now', i === at), w.classList.toggle('later', i > at)))
-}
+// The paragraph is read at a speaking pace for as long as it is on screen.
+let at = 0, reading = 0
+const mark = () => said.forEach((w, i) => (w.classList.toggle('now', i === at), w.classList.toggle('later', i > at)))
 if (!still) {
-  addEventListener('scroll', () => queued || ((queued = true), requestAnimationFrame(sweep)), { passive: true })
-  sweep()
+  mark()
+  new IntersectionObserver(
+    ([entry]) => {
+      clearInterval(reading)
+      if (entry.isIntersecting) reading = setInterval(() => (at < said.length ? (at++, mark()) : clearInterval(reading)), 420)
+    },
+    { rootMargin: '0px 0px -25% 0px' },
+  ).observe(follow)
 }
 
 // The story: how far down it you are picks the screen and moves it along.
@@ -71,6 +71,16 @@ const spoken = answer.textContent.split(' ').map((word) => {
   return span
 })
 answer.replaceChildren(...spoken)
+// The answer arrives at reading pace, not at the pace of the scroll.
+let shown = 0, answering = 0
+function speak(step) {
+  if (step !== 1) {
+    clearInterval(answering)
+    answering = 0
+    shown = step > 1 ? spoken.length : 0
+  } else if (!answering) answering = setInterval(() => spoken[shown++]?.classList.add('on'), 260)
+  spoken.forEach((el, i) => el.classList.toggle('on', still || i < shown))
+}
 let told = false
 function tell() {
   told = false
@@ -79,8 +89,8 @@ function tell() {
   const step = Math.floor(p), in_ = still ? 1 : p - step
   words_.forEach((el, i) => el.classList.toggle('on', i === step))
   screens.forEach((el, i) => el.classList.toggle('on', i === step))
-  people.forEach((el, i) => el.classList.toggle('on', step > 0 || still || in_ * 4 >= i))
-  spoken.forEach((el, i) => el.classList.toggle('on', step > 1 || still || (step === 1 && i < (in_ / 0.75) * spoken.length)))
+  people.forEach((el, i) => el.classList.toggle('on', step > 0 || still || in_ * 5 >= i))
+  speak(step)
   keep.classList.toggle('lined', step === 2 && in_ > 0.12)
   keep.classList.toggle('sent', step === 2 && in_ > 0.45)
 }
