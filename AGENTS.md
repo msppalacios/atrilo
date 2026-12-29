@@ -62,7 +62,8 @@ called `dev`. Every merge is `--no-ff`.
 | `hotfix-<version>` | `main` | `main` and `dev` | Urgent fixes to a release. |
 
 - Merge when the checks pass.
-- A `v<version>` tag on `main` is a release. Binaries are published from it, never from `dev`.
+- A push to `main` publishes the version in `VERSION` as the release `v<version>`, once. Raise
+  `VERSION` on the release branch. Binaries are published from `main`, never from `dev`.
 - Throwaway tests stay on a branch that is never merged.
 - `main` leaves out development-only material. Use `scripts/flow` for merges into `main` and for
   merging a hotfix back into `dev`; it keeps those paths off `main` and safe on `dev`.
