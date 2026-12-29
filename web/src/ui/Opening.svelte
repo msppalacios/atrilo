@@ -22,9 +22,10 @@
   let n = $state(0)
   let step = $state(still ? 2 : 0)
   let width = $state(0)
+  let height = $state(0)
   let book = $derived(books[n])
   let lines = $derived(step < 2 ? book.read : book.answer)
-  let size = $derived(Math.round(Math.min(108, Math.max(40, width / 11))))
+  let size = $derived(Math.round(Math.max(30, Math.min(108, width / 11, height / 12))))
 
   $effect(() => {
     if (still) return
@@ -36,6 +37,8 @@
   })
 </script>
 
+<svelte:window bind:innerHeight={height} />
+
 <div class="opening" bind:clientWidth={width}>
   <div class="scene" class:gone={step === 3}>
     {#key n}
@@ -43,7 +46,7 @@
     {/key}
     <p class="ask" class:on={step === 1 || step === 2}>{book.ask}</p>
     <div class="art" class:dim={step === 1}>
-      {#if width}<MovingLines {lines} pal={book.pal} {size} height={Math.round(size * 3.3)} centered />{/if}
+      {#if width && height}<MovingLines {lines} pal={book.pal} {size} height={Math.round(size * 3.3)} centered />{/if}
     </div>
   </div>
   <div class="welcome">
