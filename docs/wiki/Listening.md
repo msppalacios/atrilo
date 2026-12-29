@@ -8,7 +8,7 @@ Seven English voices are built in. Choose one under **Voices**, and set the spee
 
 To use an online voice instead, add a voice service under **Services and usage** ([Models](Models)).
 
-To change how one book is read, open it and tap the narrator's name in the player. There you can give that book its own narrator.
+To give one book its own narrator, open it and tap the narrator's name in the player.
 
 ## Expressiveness
 
@@ -42,4 +42,4 @@ Save chapters to your phone or computer and listen without a connection. Chat st
 1. Open the book and tap the narrator's name in the player.
 2. Choose **Save for offline**, then the next chapters or the whole book.
 
-This needs an [HTTPS address](Reverse-proxy), or a browser on the computer that runs Atrilo. Your own audiobooks cannot be saved offline.
+This needs a secure ([HTTPS](Reverse-proxy)) address, or a browser on the computer that runs Atrilo. Your own audiobooks cannot be saved offline.

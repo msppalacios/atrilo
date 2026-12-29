@@ -6,7 +6,7 @@ Yes. It is open source under AGPL-3.0. Some model services you can add are paid.
 
 ## Do I need an AI model?
 
-No. Reading and the built-in voice work without one.
+No.
 
 ## Which files can it read?
 
@@ -24,6 +24,6 @@ Yes, for chapters you [save for offline](Listening). This needs HTTPS.
 
 There is no Windows app or server. You can open your library from a Windows browser.
 
-## Which languages do the built-in voices speak?
+## What language do the built-in voices speak?
 
 English.
