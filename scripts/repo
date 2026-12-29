@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Signs the package indexes for the packages in a folder, with LINUX_SIGNING_KEY.
+#   scripts/repo <folder> <address the .rpm files are downloaded from>
+# Adds to the folder the apt index (Packages, Release, InRelease) and
+# rpm-repodata.tar.gz, which the website serves as rpm/repodata.
+set -euo pipefail
+dir=$(cd "${1:?usage: scripts/repo <folder> <rpm download address>}" && pwd)
+base=${2:?rpm download address}
+work=$(mktemp -d)
+export GNUPGHOME=$work/gnupg
+mkdir -m 700 "$GNUPGHOME"
+trap 'gpgconf --kill all; rm -rf "$work"' EXIT
+gpg --batch --quiet --import <<<"${LINUX_SIGNING_KEY:?}"
+
+(cd "$dir" && apt-ftparchive packages . >"$work/Packages")
+gzip -9kn "$work/Packages"
+(cd "$work" && apt-ftparchive release . >"$work/release")
+sed -i '/ release$/d' "$work/release"
+cp "$work/Packages" "$work/Packages.gz" "$dir/"
+cp "$work/release" "$dir/Release"
+gpg --batch --clearsign -o "$dir/InRelease" "$dir/Release"
+gpg --batch --armor --detach-sign -o "$dir/Release.gpg" "$dir/Release"
+
+createrepo_c --quiet --baseurl "$base" -o "$work/rpm" "$dir"
+gpg --batch --armor --detach-sign "$work/rpm/repodata/repomd.xml"
+tar -C "$work/rpm" -czf "$dir/rpm-repodata.tar.gz" repodata

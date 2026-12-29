@@ -37,7 +37,12 @@ docker compose start
 
 ## Server packages
 
-Update by installing the new package over the old one. Atrilo restarts by itself.
+The package adds Atrilo's package source, so your system updates it:
+
+```sh
+sudo apt update && sudo apt upgrade   # Debian, Ubuntu
+sudo dnf upgrade                      # Fedora
+```
 
 ```sh
 sudo systemctl stop atrilo       # back up
@@ -51,7 +56,9 @@ Remove with `sudo apt remove atrilo-server` or `sudo dnf remove atrilo-server`. 
 
 ## Apps
 
-Update by installing the new version over the old one. Your library is in:
+When a new version is out, **Settings** shows **Update**. On a Mac, Atrilo also offers it by itself. On Linux, enter your password when asked.
+
+Your library stays where it is:
 
 - **Mac:** `~/Library/Application Support/Atrilo`
 - **Linux:** `~/.local/share/atrilo`

@@ -2,6 +2,7 @@
 // or keeps the library on this Mac by running one inside the app.
 
 import Cocoa
+import Sparkle
 import WebKit
 
 /// Where the books are, remembered between starts.
@@ -162,15 +163,20 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     private var server: LocalServer?
     private var waiting: Timer?
     private var status: NSStatusItem?
+    /// Installs new releases. Nil in a build that has no update key.
+    private var updater: SPUStandardUpdaterController?
     /// The address whose pages belong in this window. Nil on the first screen.
     private var origin: URL?
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        if Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil {
+            updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        }
         NSApp.mainMenu = menus()
         let settings = WKWebViewConfiguration()
         settings.mediaTypesRequiringUserActionForPlayback = []
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        settings.applicationNameForUserAgent = "AtriloApp/\(version) (mac)"
+        settings.applicationNameForUserAgent = "AtriloApp/\(version) (mac)" + (updater == nil ? "" : " AtriloUpdates")
         view = WKWebView(frame: .zero, configuration: settings)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -308,6 +314,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if url.scheme == "atrilo" {
             decisionHandler(.cancel)
+            // Settings offers the update; Sparkle asks before installing.
+            if url.host == "update" {
+                if origin != nil && action.sourceFrame.isMainFrame { updater?.checkForUpdates(nil) }
+                return
+            }
             // Only the first screen may change where the books are.
             if origin == nil, let place = Place.from(url) {
                 place.save()
@@ -369,6 +380,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         choose()
     }
 
+    @objc private func checkForUpdates() { updater?.checkForUpdates(nil) }
+
     private func menus() -> NSMenu {
         let bar = NSMenu()
         func menu(_ title: String, _ items: [(String, Selector?, String)]) {
@@ -379,14 +392,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                     sub.addItem(.separator())
                 } else {
                     let item = sub.addItem(withTitle: name, action: action, keyEquivalent: key)
-                    if action == #selector(reload) || action == #selector(startOver) || action == #selector(quit) { item.target = self }
+                    if action == #selector(reload) || action == #selector(startOver) || action == #selector(quit) || action == #selector(checkForUpdates) { item.target = self }
+                    if action == #selector(checkForUpdates) { item.isHidden = updater == nil }
                 }
             }
             holder.submenu = sub
             bar.addItem(holder)
         }
         menu("Atrilo", [
-            ("About Atrilo", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("", nil, ""),
+            ("About Atrilo", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+            ("Check for Updates…", #selector(checkForUpdates), ""), ("", nil, ""),
             ("Change Where Books Are…", #selector(startOver), ""), ("", nil, ""),
             ("Hide Atrilo", #selector(NSApplication.hide(_:)), "h"),
             ("Quit Atrilo", #selector(quit), "q"),

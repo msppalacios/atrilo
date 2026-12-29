@@ -31,7 +31,10 @@ jobs:
           command -v pkg-config || brew install --quiet pkg-config
           command -v pnpm || npm install --global --silent pnpm@10.28.0
       - name: Build
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
+          [ -n "$SPARKLE_PRIVATE_KEY" ] || echo "::warning::No SPARKLE_PRIVATE_KEY secret: this Mac app cannot update itself."
           scripts/build "$VERSION"
           mac/build.sh "$VERSION"
       - name: Try the bundled tools
@@ -60,11 +63,15 @@ jobs:
           ! pgrep -fl 'Atrilo.app/Contents'
           # Nothing is set to start by itself.
           ! ls ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons 2>/dev/null | grep -i atrilo
+      - name: Update the app from a feed
+        run: mac/test/update.sh
       - name: Keep the disk image
         uses: actions/upload-artifact@v7
         with:
           name: mac
-          path: bin/mac/*.dmg
+          path: |
+            bin/mac/*.dmg
+            bin/mac/appcast.xml
       - name: Keep the screenshot
         uses: actions/upload-artifact@v7
         with:
@@ -84,10 +91,18 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev rpm
+          sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev rpm apt-utils createrepo-c
           command -v pnpm || npm install --global --silent pnpm@10.28.0
-      - name: Build
+      - name: Update from a package source
         run: |
+          scripts/build "$VERSION"
+          scripts/test-updates
+          rm -rf dist
+      - name: Build
+        env:
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          [ -n "$LINUX_SIGNING_KEY" ] || echo "::warning::No LINUX_SIGNING_KEY secret: these packages add no package source."
           scripts/build "$VERSION"
           scripts/package linux "$VERSION"
       - name: Install the packages
@@ -145,7 +160,10 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
       - name: Gather
         uses: actions/download-artifact@v8
         with:
@@ -155,12 +173,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.server.outputs.version }}
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
         run: |
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "v$VERSION is already published"
             exit 0
           fi
-          cd files && rm -f mac-app.png
+          rm -f files/mac-app.png
+          if [ -n "$LINUX_SIGNING_KEY" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils createrepo-c
+            scripts/repo files "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION/"
+          fi
+          cd files
           sha256sum * >SHA256SUMS
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Atrilo $VERSION" --generate-notes *
+          # The website serves the .rpm index of the newest release.
+          gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main

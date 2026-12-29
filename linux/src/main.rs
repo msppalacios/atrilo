@@ -4,7 +4,7 @@
 mod config;
 mod server;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use config::Config;
@@ -22,6 +22,7 @@ struct Shell {
     server: RefCell<Option<server::Local>>,
     /// The address whose pages belong in this window.
     origin: RefCell<String>,
+    updating: Cell<bool>,
 }
 
 fn main() -> glib::ExitCode {
@@ -55,9 +56,12 @@ fn build(app: &Application) -> Rc<Shell> {
     let view = WebView::new();
     view.set_background_color(&gtk4::gdk::RGBA::BLACK);
     if let Some(settings) = WebViewExt::settings(&view) {
+        // Installed with the package source, the app can update itself.
+        let sources = ["/etc/apt/sources.list.d/atrilo.sources", "/etc/yum.repos.d/atrilo.repo"];
+        let updates = if sources.iter().any(|f| std::path::Path::new(f).exists()) { " AtriloUpdates" } else { "" };
         let agent = settings.user_agent().unwrap_or_default();
         let version = env!("CARGO_PKG_VERSION");
-        settings.set_user_agent(Some(&format!("{agent} AtriloApp/{version} (linux)")));
+        settings.set_user_agent(Some(&format!("{agent} AtriloApp/{version} (linux){updates}")));
     }
     let window = ApplicationWindow::builder()
         .application(app)
@@ -75,6 +79,7 @@ fn build(app: &Application) -> Rc<Shell> {
         view,
         server: RefCell::default(),
         origin: RefCell::default(),
+        updating: Cell::default(),
     });
 
     links(&shell);
@@ -212,6 +217,13 @@ fn links(shell: &Rc<Shell>) {
             .unwrap_or_default();
         if let Some(wanted) = uri.strip_prefix("atrilo://") {
             decision.ignore();
+            // Settings offers the update; the system asks for the password.
+            if wanted.starts_with("update") {
+                if !held.origin.borrow().is_empty() {
+                    update(&held);
+                }
+                return true;
+            }
             // Only the first screen may change where the books are.
             if held.origin.borrow().is_empty() {
                 chosen(&held, wanted);
@@ -242,6 +254,54 @@ fn chosen(shell: &Rc<Shell>, wanted: &str) {
         eprintln!("atrilo: the choice was not saved: {problem}");
     }
     start(shell, config);
+}
+
+/// Installs the new version, then starts it.
+fn update(shell: &Rc<Shell>) {
+    if shell.updating.replace(true) {
+        return;
+    }
+    let run = ["pkexec", "/usr/lib/atrilo/update"].map(std::ffi::OsStr::new);
+    let process = match gio::Subprocess::newv(&run, gio::SubprocessFlags::NONE) {
+        Ok(process) => process,
+        Err(problem) => {
+            shell.updating.set(false);
+            return failed(shell, &problem.to_string());
+        }
+    };
+    let shell = shell.clone();
+    process.clone().wait_check_async(gio::Cancellable::NONE, move |done| {
+        shell.updating.set(false);
+        match done {
+            Ok(()) => restart(&shell),
+            // 126: the password prompt was closed.
+            Err(_) if process.has_exited() && process.exit_status() == 126 => {}
+            Err(problem) => failed(&shell, &problem.to_string()),
+        }
+    });
+}
+
+fn failed(shell: &Shell, problem: &str) {
+    eprintln!("atrilo: the update did not install: {problem}");
+    gtk4::AlertDialog::builder()
+        .message("The update did not install")
+        .detail("Install it with your software updater.")
+        .build()
+        .show(Some(&shell.window));
+}
+
+fn restart(shell: &Rc<Shell>) {
+    shell.server.borrow_mut().take();
+    // After this one has gone, so the new one does not just raise its window.
+    if let Err(problem) = std::process::Command::new("sh")
+        .args(["-c", "sleep 2; exec /usr/lib/atrilo/atrilo-app"])
+        .spawn()
+    {
+        eprintln!("atrilo: could not start again: {problem}");
+    }
+    if let Some(app) = shell.window.application() {
+        app.quit();
+    }
 }
 
 /// Saves what the page offers for download, such as a share card.

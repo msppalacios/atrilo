@@ -18,11 +18,14 @@ export function notices(u: Updates): Notice[] {
   if (u.server && u.install !== 'app' && newer(u.latest, u.server)) {
     const title = `Atrilo ${u.latest} is available`
     if (u.install === 'docker') out.push({ title, how: 'On the server, run git pull, then docker compose up -d --build.' })
+    else if (u.install === 'package') out.push({ title, how: 'On the server, update with your package manager.' })
     else out.push({ title, how: 'Install the new version on the server.', action: download })
   }
   if (shell && newer(u.latest, shell.version)) {
     const title = `Atrilo ${u.latest} is ready for this ${shell.mac ? 'Mac' : 'computer'}`
-    out.push({ title, how: 'Your books and settings stay.', action: download })
+    const stays = 'Your books and settings stay.'
+    if (!shell.updates) out.push({ title, how: stays, action: download })
+    else out.push({ title, how: shell.mac ? stays : `Atrilo restarts when it is done. ${stays}`, action: { label: 'Update', href: 'atrilo://update' } })
   }
   return out
 }

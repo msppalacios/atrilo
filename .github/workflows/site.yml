@@ -32,6 +32,15 @@ jobs:
         run: |
           command -v pnpm || npm install --global --silent pnpm@10.28.0
           cd website && pnpm install --frozen-lockfile --silent && node build.mjs
+      - name: Add the package index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Releases signed for Linux carry the index dnf reads.
+          if gh release download --repo "$GITHUB_REPOSITORY" --pattern rpm-repodata.tar.gz --dir "$RUNNER_TEMP" 2>/dev/null; then
+            mkdir -p website/dist/rpm
+            tar -C website/dist/rpm -xzf "$RUNNER_TEMP/rpm-repodata.tar.gz"
+          fi
       - name: Pack
         uses: actions/upload-pages-artifact@v5
         with:
