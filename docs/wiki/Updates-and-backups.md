@@ -20,13 +20,15 @@ docker compose start
 
 ## Server packages
 
-Update by installing the new package over the old one.
+Update by installing the new package over the old one. Atrilo restarts by itself.
 
 ```sh
 sudo systemctl stop atrilo       # back up
 sudo tar -czf atrilo-backup.tgz -C /var/lib/private --exclude=atrilo/cache --exclude=atrilo/voice atrilo
 sudo systemctl start atrilo
 ```
+
+To restore, stop Atrilo, run `sudo tar -C /var/lib/private -xzf atrilo-backup.tgz` and start it again.
 
 Remove with `sudo apt remove atrilo-server` or `sudo dnf remove atrilo-server`. Your library stays in `/var/lib/private/atrilo`.
 
