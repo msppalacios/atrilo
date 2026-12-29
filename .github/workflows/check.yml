@@ -19,6 +19,9 @@ jobs:
           git init -q .
           git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"
           git checkout -q FETCH_HEAD
+      - name: Go
+        if: runner.os == 'macOS'
+        run: command -v go || brew install --quiet go
       - name: Linux libraries
         if: runner.os == 'Linux'
         run: |
