@@ -21,6 +21,7 @@ cp "$work/release" "$dir/Release"
 gpg --batch --clearsign -o "$dir/InRelease" "$dir/Release"
 gpg --batch --armor --detach-sign -o "$dir/Release.gpg" "$dir/Release"
 
+mkdir "$work/rpm"
 createrepo_c --quiet --baseurl "$base" -o "$work/rpm" "$dir"
 gpg --batch --armor --detach-sign "$work/rpm/repodata/repomd.xml"
 tar -C "$work/rpm" -czf "$dir/rpm-repodata.tar.gz" repodata
