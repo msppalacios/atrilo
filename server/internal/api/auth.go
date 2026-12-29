@@ -362,7 +362,11 @@ func (s *Server) invite(w http.ResponseWriter, _ *http.Request, _ *User) error {
 	if _, err := s.Store.DB.Exec("INSERT INTO invites(hash, expires) VALUES (?, unixepoch() + 3*86400)", store.Hash(token)); err != nil {
 		return err
 	}
-	return reply(w, map[string]string{"invite": token})
+	out := map[string]string{"invite": token}
+	if a := s.Address.Load(); a != nil {
+		out["address"] = *a
+	}
+	return reply(w, out)
 }
 
 func (s *Server) patchPerson(w http.ResponseWriter, r *http.Request, _ *User) error {

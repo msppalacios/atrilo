@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Makes the files a release carries, into dist/.
+#   scripts/package server <version>   server tarballs: Linux x86-64 and ARM, Apple silicon
+#   scripts/package linux <version>    .deb and .rpm, app and server, for this machine
+# The Mac app is made by mac/build.sh. Build the screens first (scripts/build).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+what=${1:?usage: scripts/package server|linux <version>}
+version=${2:?version}
+dist=$PWD/dist
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$dist"
+
+server() { # os arch out
+  (cd server && GOOS=$1 GOARCH=$2 CGO_ENABLED=0 go build -trimpath \
+    -ldflags "-s -w -X main.version=$version" -o "$3" .)
+}
+
+case $what in
+  server)
+    for target in linux-amd64 linux-arm64 darwin-arm64; do
+      dir=$work/atrilo-$version
+      rm -rf "$dir" && mkdir -p "$dir"
+      server "${target%-*}" "${target#*-}" "$dir/atrilo"
+      cp LICENSE README.md packaging/atrilo.service "$dir/"
+      tar -C "$work" -czf "$dist/atrilo-server-$version-${target/darwin/mac}.tar.gz" "atrilo-$version"
+    done
+    ;;
+  linux)
+    [[ -f web/dist-shell/choose.html ]] || { echo "build the screens first" >&2; exit 1; }
+    arch=$(dpkg --print-architecture) # amd64 or arm64
+    rpmarch=$(uname -m)
+    (cd linux && cargo build --release --locked)
+    server linux "$arch" "$work/atrilo"
+
+    # The server package.
+    s=$work/atrilo-server
+    install -Dm755 "$work/atrilo" "$s/usr/bin/atrilo"
+    install -Dm644 packaging/atrilo.service "$s/usr/lib/systemd/system/atrilo.service"
+    install -Dm644 LICENSE "$s/usr/share/doc/atrilo-server/copyright"
+
+    # The desktop package keeps its own copy of the server beside the app.
+    a=$work/atrilo-app
+    install -Dm755 linux/target/release/atrilo-app "$a/usr/lib/atrilo/atrilo-app"
+    install -Dm755 "$work/atrilo" "$a/usr/lib/atrilo/atrilo"
+    mkdir -p "$a/usr/bin" && ln -s ../lib/atrilo/atrilo-app "$a/usr/bin/atrilo-app"
+    id=io.github.msppalacios.Atrilo
+    install -Dm644 linux/data/$id.desktop "$a/usr/share/applications/$id.desktop"
+    install -Dm644 linux/data/$id.png "$a/usr/share/icons/hicolor/512x512/apps/$id.png"
+    install -Dm644 LICENSE "$a/usr/share/doc/atrilo/copyright"
+
+    deb() { # dir name depends recommends description
+      mkdir -p "$1/DEBIAN"
+      cat >"$1/DEBIAN/control" <<CONTROL
+Package: $2
+Version: $version
+Architecture: $arch
+Maintainer: Atrilo <noreply@github.com>
+Depends: $3
+Recommends: $4
+Homepage: https://github.com/msppalacios/atrilo
+Description: $5
+CONTROL
+      dpkg-deb --root-owner-group --build "$1" "$dist/$2-$version-linux-$arch.deb" >/dev/null
+    }
+    deb "$s" atrilo-server "ffmpeg, espeak-ng, ca-certificates" "" "Atrilo server, a smart book reader"
+    deb "$a" atrilo "libgtk-4-1, libwebkitgtk-6.0-4, ffmpeg, espeak-ng, ca-certificates" \
+      "gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav" "Atrilo, a smart book reader"
+    rm -rf "$s/DEBIAN" "$a/DEBIAN"
+
+    rpm_package() { # dir name requires recommends summary
+      {
+        cat <<SPEC
+Name: $2
+Version: $version
+Release: 1
+Summary: $5
+License: AGPL-3.0-only
+URL: https://github.com/msppalacios/atrilo
+Requires: $3
+${4:+Recommends: $4}
+%global __strip /bin/true
+%global debug_package %{nil}
+%global _build_id_links none
+%description
+$5.
+%install
+cp -a $1/. %{buildroot}/
+%files
+SPEC
+        (cd "$1" && find . -type f -o -type l | sed 's/^\.//')
+      } >"$work/$2.spec"
+      rpmbuild --quiet -bb --define "_topdir $work/rpm" "$work/$2.spec"
+      cp "$work/rpm/RPMS/$rpmarch/$2-$version-1.$rpmarch.rpm" "$dist/$2-$version-linux-$arch.rpm"
+    }
+    rpm_package "$s" atrilo-server "/usr/bin/ffmpeg, /usr/bin/espeak-ng, ca-certificates" "" "Atrilo server, a smart book reader"
+    rpm_package "$a" atrilo "/usr/bin/ffmpeg, /usr/bin/espeak-ng, ca-certificates, gtk4, webkitgtk6.0" \
+      "gstreamer1-plugins-good, gstreamer1-plugins-bad-free, gstreamer1-plugin-libav" "Atrilo, a smart book reader"
+    ;;
+  *)
+    echo "usage: scripts/package server|linux <version>" >&2
+    exit 1
+    ;;
+esac
+ls -l "$dist"

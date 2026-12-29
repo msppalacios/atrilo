@@ -20,12 +20,28 @@ func espeak() (string, error) {
 			return p, nil
 		}
 	}
+	if p := shipped(); p != "" {
+		return p, nil
+	}
 	for _, p := range []string{"espeak-ng", "/opt/homebrew/bin/espeak-ng", "/usr/local/bin/espeak-ng"} {
 		if found, err := exec.LookPath(p); err == nil {
 			return found, nil
 		}
 	}
 	return "", errors.New("the built-in voice needs espeak-ng (Linux: install the espeak-ng package; Mac: brew install espeak-ng)")
+}
+
+// shipped is the espeak-ng that came next to the program, with its data.
+func shipped() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	p := filepath.Join(filepath.Dir(exe), "espeak-ng")
+	if s, err := os.Stat(p); err != nil || s.IsDir() {
+		return ""
+	}
+	return p
 }
 
 // runEspeak turns each line (which must hold no punctuation) into one line of IPA.
@@ -36,6 +52,9 @@ func runEspeak(ctx context.Context, lines []string, lang string) ([]string, erro
 	}
 	cmd := exec.CommandContext(ctx, bin, "-q", "--ipa", "-v", lang)
 	cmd.Stdin = strings.NewReader(strings.Join(lines, "\n") + "\n")
+	if bin == shipped() {
+		cmd.Env = append(os.Environ(), "ESPEAK_DATA_PATH="+filepath.Dir(bin))
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("espeak-ng: %w", err)

@@ -1,0 +1,255 @@
+//! Atrilo for Linux: a window around the system web view. It signs in to a
+//! server, or keeps the library on this computer by running one beside it.
+
+mod config;
+mod server;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use config::Config;
+use gtk4::prelude::*;
+use gtk4::{Application, ApplicationWindow, gio, glib};
+use webkit6::prelude::*;
+use webkit6::{NavigationPolicyDecision, PolicyDecisionType, WebView};
+
+const ID: &str = "io.github.msppalacios.Atrilo";
+const CHOOSE: &str = include_str!("../../web/dist-shell/choose.html");
+
+struct Shell {
+    window: ApplicationWindow,
+    view: WebView,
+    server: RefCell<Option<server::Local>>,
+    /// The address whose pages belong in this window.
+    origin: RefCell<String>,
+}
+
+fn main() -> glib::ExitCode {
+    // WebKitGTK ships with HLS, the streaming format Atrilo uses, turned off.
+    // SAFETY: nothing else is running yet, so no other thread reads the environment.
+    unsafe { std::env::set_var("WEBKIT_GST_ENABLE_HLS_SUPPORT", "1") };
+
+    let app = Application::builder().application_id(ID).build();
+    let shell: Rc<RefCell<Option<Rc<Shell>>>> = Rc::default();
+    let held = shell.clone();
+    app.connect_activate(move |app| {
+        let existing = held.borrow().clone();
+        match existing {
+            // Opening Atrilo again shows the window that is already there.
+            Some(shell) => shell.window.present(),
+            None => *held.borrow_mut() = Some(build(app)),
+        }
+    });
+    let code = app.run();
+    if let Some(shell) = shell.borrow().as_ref() {
+        shell.server.borrow_mut().take(); // stops the server
+    }
+    code
+}
+
+fn build(app: &Application) -> Rc<Shell> {
+    let view = WebView::new();
+    view.set_background_color(&gtk4::gdk::RGBA::BLACK);
+    let window = ApplicationWindow::builder()
+        .application(app)
+        .title("Atrilo")
+        .default_width(1180)
+        .default_height(780)
+        .child(&view)
+        .build();
+    let shell = Rc::new(Shell {
+        window,
+        view,
+        server: RefCell::default(),
+        origin: RefCell::default(),
+    });
+
+    links(&shell);
+    downloads(&shell);
+    actions(app, &shell);
+
+    // With the library reachable from a phone, closing the window keeps it so.
+    let held = shell.clone();
+    shell.window.connect_close_request(move |window| {
+        let serving = held.server.borrow().as_ref().is_some_and(|s| s.phone);
+        if serving {
+            window.set_visible(false);
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+
+    start(&shell, Config::load());
+    shell.window.present();
+    shell
+}
+
+fn start(shell: &Rc<Shell>, config: Config) {
+    match config {
+        Config::Unset => choose(shell, ""),
+        Config::Server(url) => open(shell, &url, &url),
+        Config::Local { phone } => match server::Local::start(phone) {
+            Ok(local) => {
+                let url = local.url.clone();
+                *shell.server.borrow_mut() = Some(local);
+                wait(shell, url);
+            }
+            Err(problem) => choose(shell, &problem),
+        },
+    }
+}
+
+/// Loads the first screen, with what went wrong if something did.
+fn choose(shell: &Shell, problem: &str) {
+    let note = format!(
+        "<p class=\"problem\" role=\"alert\">{}</p>",
+        glib::markup_escape_text(problem)
+    );
+    shell.origin.borrow_mut().clear();
+    shell
+        .view
+        .load_html(&CHOOSE.replacen("<!--problem-->", &note, 1), None);
+}
+
+fn open(shell: &Shell, origin: &str, url: &str) {
+    *shell.origin.borrow_mut() = origin.to_string();
+    shell.view.load_uri(url);
+}
+
+/// Waits for the local server to answer, without freezing the window.
+fn wait(shell: &Rc<Shell>, url: String) {
+    let shell = shell.clone();
+    let mut tries = 0;
+    glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+        tries += 1;
+        let mut server = shell.server.borrow_mut();
+        let Some(local) = server.as_mut() else {
+            return glib::ControlFlow::Break;
+        };
+        if local.ready() {
+            let page = match local.setup_code() {
+                Some(code) => format!("{url}/#code={code}"),
+                None => url.clone(),
+            };
+            drop(server);
+            open(&shell, &url, &page);
+        } else if local.stopped() || tries > 200 {
+            let problem = local.problem();
+            server.take();
+            drop(server);
+            choose(&shell, &problem);
+        } else {
+            return glib::ControlFlow::Continue;
+        }
+        glib::ControlFlow::Break
+    });
+}
+
+/// Keeps Atrilo's pages in the window and sends every other link to the browser.
+fn links(shell: &Rc<Shell>) {
+    let held = shell.clone();
+    shell.view.connect_decide_policy(move |_, decision, kind| {
+        if !matches!(
+            kind,
+            PolicyDecisionType::NavigationAction | PolicyDecisionType::NewWindowAction
+        ) {
+            return false;
+        }
+        let Some(navigation) = decision.downcast_ref::<NavigationPolicyDecision>() else {
+            return false;
+        };
+        let uri = navigation
+            .navigation_action()
+            .and_then(|a| a.request())
+            .and_then(|r| r.uri())
+            .unwrap_or_default();
+        if let Some(wanted) = uri.strip_prefix("atrilo://") {
+            decision.ignore();
+            // Only the first screen may change where the books are.
+            if held.origin.borrow().is_empty() {
+                chosen(&held, wanted);
+            }
+            return true;
+        }
+        let origin = held.origin.borrow().clone();
+        let ours = !origin.is_empty() && (uri == origin || uri.starts_with(&format!("{origin}/")));
+        if ours && kind == PolicyDecisionType::NavigationAction {
+            return false;
+        }
+        if uri.starts_with("about:") || uri.starts_with("blob:") || uri.starts_with("data:") {
+            return false;
+        }
+        decision.ignore();
+        if uri.starts_with("https://") || uri.starts_with("http://") {
+            gtk4::UriLauncher::new(&uri).launch(Some(&held.window), gio::Cancellable::NONE, |_| {});
+        }
+        true
+    });
+}
+
+fn chosen(shell: &Rc<Shell>, wanted: &str) {
+    let Some(config) = Config::from_link(wanted) else {
+        return;
+    };
+    if let Err(problem) = config.save() {
+        eprintln!("atrilo: the choice was not saved: {problem}");
+    }
+    start(shell, config);
+}
+
+/// Saves what the page offers for download, such as a share card.
+fn downloads(shell: &Rc<Shell>) {
+    let Some(session) = shell.view.network_session() else {
+        return;
+    };
+    session.connect_download_started(|_, download| {
+        download.connect_decide_destination(|download, suggested| {
+            let dir = glib::user_special_dir(glib::UserDirectory::Downloads)
+                .unwrap_or_else(glib::home_dir);
+            let name = std::path::Path::new(suggested)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "atrilo".into());
+            let mut path = dir.join(&name);
+            let mut n = 2;
+            while path.exists() {
+                path = dir.join(format!("{n}-{name}"));
+                n += 1;
+            }
+            download.set_destination(&path.to_string_lossy());
+            true
+        });
+    });
+}
+
+type Action = Box<dyn Fn(&Rc<Shell>)>;
+
+fn actions(app: &Application, shell: &Rc<Shell>) {
+    let add = |name: &str, key: &str, run: Action| {
+        let action = gio::SimpleAction::new(name, None);
+        let held = shell.clone();
+        action.connect_activate(move |_, _| run(&held));
+        app.add_action(&action);
+        app.set_accels_for_action(&format!("app.{name}"), &[key]);
+    };
+    add(
+        "quit",
+        "<Control>q",
+        Box::new(|s| {
+            if let Some(app) = s.window.application() {
+                app.quit();
+            }
+        }),
+    );
+    add("reload", "<Control>r", Box::new(|s| s.view.reload()));
+    // Start over, to move from one place for the books to another.
+    add(
+        "choose",
+        "<Control><Shift>o",
+        Box::new(|s| {
+            s.server.borrow_mut().take();
+            choose(s, "");
+        }),
+    );
+}

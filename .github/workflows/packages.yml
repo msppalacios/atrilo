@@ -1,0 +1,135 @@
+name: packages
+# Builds everything a release carries and tries it. A v* tag on main publishes it.
+on:
+  push:
+    branches: [dev, 'release-*', 'hotfix-*', 'feature/**']
+    tags: ['v*']
+permissions:
+  contents: read
+# Only GitHub's own actions.
+env:
+  CHECKOUT: |
+    git init -q .
+    git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"
+    git checkout -q FETCH_HEAD
+    if [[ $GITHUB_REF == refs/tags/v* ]]; then echo "VERSION=${GITHUB_REF#refs/tags/v}"; else echo "VERSION=0.0.0"; fi >>"$GITHUB_ENV"
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Tools
+        run: |
+          command -v go || brew install --quiet go
+          command -v cmake || brew install --quiet cmake
+          command -v pkg-config || brew install --quiet pkg-config
+          command -v pnpm || npm install --global --silent pnpm@10.28.0
+      - name: Build
+        run: |
+          scripts/build "$VERSION"
+          mac/build.sh "$VERSION"
+      - name: Try the bundled tools
+        run: |
+          bin=$PWD/bin/mac/Atrilo.app/Contents/Resources/bin
+          "$bin/atrilo" -version
+          echo "hello there" | ESPEAK_DATA_PATH=$bin "$bin/espeak-ng" -q --ipa -v en-us
+          # Nothing from Homebrew may be needed to run them.
+          ! otool -L "$bin/ffmpeg" "$bin/espeak-ng" | grep -E "/opt/homebrew|/usr/local"
+          (cd server && PATH=$bin:$PATH ESPEAK_DATA_PATH=$bin go test -count=1 ./internal/audio ./internal/api ./internal/voice)
+      - name: Start the app
+        run: |
+          defaults write io.github.msppalacios.Atrilo place local
+          open bin/mac/Atrilo.app
+          for i in $(seq 40); do curl -fs http://127.0.0.1:8484 >/dev/null && break; sleep 1; done
+          curl -fs http://127.0.0.1:8484 >/dev/null
+          sleep 5
+          screencapture -x mac-app.png || true
+          pkill -x Atrilo
+          sleep 5
+          ! pgrep -x atrilo
+      - name: Keep the disk image
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: bin/mac/*.dmg
+      - name: Keep the screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-screenshot
+          path: mac-app.png
+          if-no-files-found: ignore
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev rpm
+          command -v pnpm || npm install --global --silent pnpm@10.28.0
+      - name: Build
+        run: |
+          scripts/build "$VERSION"
+          scripts/package linux "$VERSION"
+      - name: Install the packages
+        run: |
+          sudo apt-get install -y -qq ./dist/atrilo-*.deb
+          atrilo -version
+          test -x /usr/lib/atrilo/atrilo-app
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:42 sh -c 'dnf install -y -q /dist/*.rpm && atrilo -version'
+      - name: Keep the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.os }}
+          path: dist/*
+
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Build
+        run: |
+          command -v pnpm || npm install --global --silent pnpm@10.28.0
+          scripts/build "$VERSION"
+          scripts/package server "$VERSION"
+      - name: Try the container
+        run: |
+          docker build -q --build-arg "VERSION=$VERSION" -t atrilo .
+          docker run -d --name atrilo -p 8484:8484 atrilo
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8484 >/dev/null && break; sleep 1; done
+          curl -fs http://127.0.0.1:8484 >/dev/null
+          docker logs atrilo
+      - name: Keep the tarballs
+        uses: actions/upload-artifact@v7
+        with:
+          name: server
+          path: dist/*
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, linux, server]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Gather
+        uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd files && rm -f mac-app.png
+          sha256sum * >SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Atrilo ${GITHUB_REF_NAME#v}" --generate-notes *

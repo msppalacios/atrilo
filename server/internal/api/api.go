@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/msppalacios/atrilo/server/internal/audio"
@@ -32,6 +33,8 @@ type Server struct {
 	// server first cannot take it.
 	SetupCode string
 	Version   string
+	// Address is where other devices reach this server, once that is known.
+	Address atomic.Pointer[string]
 
 	limiter limiter
 	import1 sync.Mutex // one heavy import at a time

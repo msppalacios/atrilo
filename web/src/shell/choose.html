@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atrilo</title>
+<style>
+/*fonts*/
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:#f1efeb;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.012em;min-height:100vh;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+main{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 10vw}
+section{width:100%;max-width:380px;animation:in .4s cubic-bezier(.2,.7,.2,1) both}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h1{font-family:Bricolage,system-ui,sans-serif;font-size:42px;line-height:1.05;letter-spacing:-.035em;margin-bottom:28px}
+button,input{font:inherit;color:inherit;background:none;border:0;outline:none}
+button{cursor:pointer}
+:focus-visible{outline:2px solid #f1efeb;outline-offset:2px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;text-align:left;padding:18px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+.row strong{display:block;font-family:Bricolage,system-ui,sans-serif;font-size:21px;letter-spacing:-.03em}
+.sub{display:block;color:rgba(255,255,255,.64);font-size:14.5px;margin-top:5px}
+label.field{display:block;border-bottom:1px solid rgba(255,255,255,.2);padding:8px 0}
+label.field:focus-within{border-color:#f1efeb}
+label.field span{display:block;font-size:13px;color:#99968f}
+input[type=url],input[type=text]{width:100%;font-size:17px;padding-top:6px}
+label.check{display:flex;gap:12px;align-items:flex-start;margin:4px 0 6px}
+label.check input{margin-top:3px;accent-color:#ff8a63;width:18px;height:18px}
+.actions{display:flex;gap:10px;margin-top:22px}
+.btn{height:44px;border-radius:22px;padding:0 22px;font-weight:600;background:#f1efeb;color:#0b0b0b}
+.btn.g{background:none;color:#f1efeb;box-shadow:inset 0 0 0 1px rgba(255,255,255,.26)}
+.problem{color:#ffb4a0;margin-top:12px;min-height:1.4em}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<main>
+  <section id="where">
+    <h1>Where are<br>your books?</h1>
+    <!--problem-->
+    <button class="row" data-show="server"><span><strong>On an Atrilo server</strong><span class="sub">Sign in with the address and account you already have.</span></span><span aria-hidden="true">→</span></button>
+    <button class="row" data-show="local"><span><strong>On this computer</strong><span class="sub">Keep your library here. Nothing else to install.</span></span><span aria-hidden="true">→</span></button>
+  </section>
+  <section id="server" hidden>
+    <h1>Sign in</h1>
+    <form>
+      <label class="field"><span>Server address</span><input id="address" type="text" inputmode="url" required autocapitalize="off" spellcheck="false" placeholder="books.example.com"></label>
+      <p id="problem" class="problem" role="alert"></p>
+      <div class="actions"><button class="btn">Continue</button><button type="button" class="btn g" data-show="where">Back</button></div>
+    </form>
+  </section>
+  <section id="local" hidden>
+    <h1>On this<br>computer</h1>
+    <form>
+      <label class="check"><input id="phone" type="checkbox"><span>Also reach it from your phone<span class="sub">Uses a free Tailscale account. Your browser opens once to sign in. The address is public, and only your accounts can get in.</span></span></label>
+      <div class="actions"><button class="btn">Continue</button><button type="button" class="btn g" data-show="where">Back</button></div>
+    </form>
+  </section>
+</main>
+<script>/*script*/</script>
+</body>
+</html>

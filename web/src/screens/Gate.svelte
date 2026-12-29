@@ -16,6 +16,8 @@
   ]
 
   const invite = route.path === '/join' ? route.hash.slice(1) : ''
+  // The desktop apps pass the setup code along, so nobody has to copy it.
+  const given = /^#code=([A-Z0-9-]+)$/.exec(route.hash)?.[1] ?? ''
   // Never send a password over plain HTTP to another machine.
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
@@ -23,7 +25,7 @@
   let n = $state(0)
   let name = $state('')
   let password = $state('')
-  let code = $state('')
+  let code = $state(given)
   let shown = $state(false)
   let error = $state('')
   let busy = $state(false)
@@ -83,7 +85,7 @@
       {#if !secure}
         <p class="warn">This page is not encrypted, so a password typed here could be read on the way. Open Atrilo over https.</p>
       {/if}
-      {#if app.setup}
+      {#if app.setup && !given}
         <label class="field"><span>Setup code, printed when the server started</span><input bind:value={code} required autocapitalize="characters" autocomplete="off" spellcheck="false" /></label>
       {/if}
       <label class="field"><span>Name</span><input bind:value={name} required maxlength="40" autocomplete="username" /></label>
