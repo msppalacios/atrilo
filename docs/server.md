@@ -16,6 +16,40 @@ Environment variables. With the Linux package, put them in `/etc/atrilo.env` and
 | `ATRILO_DATA` | `/var/lib/atrilo`, `/data` in Docker | Where the library lives. Back up this folder. |
 | `ATRILO_CACHE_MB` | a tenth of free space | Most space for saved speech. |
 
+## Update
+
+Docker:
+
+    docker compose up -d --build
+
+Linux package: install the newer package the same way. The service restarts by itself.
+
+## Back up and restore
+
+The library is one folder. Stop Atrilo before copying it.
+
+Linux package:
+
+    sudo systemctl stop atrilo
+    sudo tar -C /var/lib/private -czf atrilo-backup.tar.gz --exclude=atrilo/cache --exclude=atrilo/voice atrilo
+    sudo systemctl start atrilo
+
+To restore, stop Atrilo, run `sudo tar -C /var/lib/private -xzf atrilo-backup.tar.gz` and start it.
+
+Docker:
+
+    docker compose stop
+    docker compose cp atrilo:/data ./atrilo-backup
+    docker compose start
+
+The backup holds the key to your saved service keys. Keep it private.
+
+## Remove
+
+`sudo apt remove atrilo-server` or `sudo dnf remove atrilo-server`. The library stays in
+`/var/lib/private/atrilo`. With Docker, `docker compose down` keeps it and
+`docker compose down -v` deletes it.
+
 ## Other apps on the same server
 
 Each app needs its own port. If 8484 is taken, set `ATRILO_PORT`; the log says so when it is.
