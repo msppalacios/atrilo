@@ -78,7 +78,7 @@
     position: relative;
     width: 100%;
     /* The light runs out softly, never at an edge. */
-    mask-image: linear-gradient(90deg, transparent, #000 14%, #000 62%, transparent), linear-gradient(transparent, #000 18%, #000 92%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 24px, #000 62%, transparent), linear-gradient(transparent, #000 18%, #000 92%, transparent);
     mask-composite: intersect;
   }
   canvas {

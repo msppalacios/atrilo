@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { at as under } from '../lib/base'
   // Signed out: the opening, then setup, sign in or join.
   import { ChevronLeft, Eye, EyeOff } from '@lucide/svelte'
   import { post } from '../lib/api'
@@ -41,6 +42,25 @@
       busy = false
     }
   }
+
+  let restoring = $state(false)
+  async function restore(e: Event) {
+    const input = e.currentTarget as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    error = ''
+    if (!code) return void (error = 'Enter the setup code first.')
+    restoring = true
+    try {
+      const res = await fetch(under('/api/restore'), { method: 'POST', body: file, headers: { 'X-Setup-Code': code } })
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'That backup could not be restored.')
+      location.reload()
+    } catch (e) {
+      error = (e as Error).message
+      restoring = false
+    }
+  }
 </script>
 
 {#if app.setup && !started}
@@ -74,11 +94,21 @@
       {#if app.setup || invite}<p class="hint">At least 8 characters. Save it somewhere safe: nobody can email you a reset link.</p>{/if}
       {#if error}<p class="warn" role="alert">{error}</p>{/if}
       <button class="btn go" disabled={busy}>{app.setup || invite ? 'Continue' : 'Sign in'}</button>
+      {#if app.setup}
+        <label class="restore">{restoring ? 'Restoring your library…' : 'Or restore a backup'}<input type="file" accept=".zip,application/zip" onchange={restore} disabled={restoring} hidden /></label>
+      {/if}
     </form>
   </div>
 {/if}
 
 <style>
+  .restore {
+    display: block;
+    text-align: center;
+    color: var(--mut);
+    padding: 12px;
+    cursor: pointer;
+  }
   .form {
     min-height: 100dvh;
     position: relative;

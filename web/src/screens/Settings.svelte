@@ -86,6 +86,9 @@
     </div>
   {/if}
   <button class="row" onclick={() => go('/settings/services')}><span class="grow">Services and usage</span><ChevronRight size={17} /></button>
+  {#if app.user!.owner}
+    <button class="row" onclick={() => go('/settings/backup')}><span class="grow">Backup and moving</span><ChevronRight size={17} /></button>
+  {/if}
   {#if hosting}
     {#if app.user!.owner}
       <button class="row" onclick={() => go('/settings/phone')}><span class="grow">Phone</span><span class="val">{phone}<ChevronRight size={17} /></span></button>

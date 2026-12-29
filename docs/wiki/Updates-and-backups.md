@@ -4,6 +4,20 @@ Everything is in one folder: books, accounts, notes and the key that protects yo
 
 **Settings** says when a newer version is out.
 
+## Back up from Atrilo
+
+The owner chooses **Settings > Backup and moving > Download a backup**. The file holds every account, book and key, so keep it private.
+
+To restore, start a new Atrilo, and on its first screen enter the setup code, then choose **Or restore a backup**. Behind nginx, `client_max_body_size` must be larger than the backup.
+
+## Move to a server
+
+1. [Install Atrilo on the server](Server-setup) and do not create an account there.
+2. On the Atrilo you have, choose **Settings > Backup and moving**.
+3. Enter the server's address and setup code, then choose **Move my library**.
+
+The old copy stays until you remove it. A server on the internet needs [HTTPS](Reverse-proxy).
+
 ## Docker
 
 Run these from the `atrilo` folder.

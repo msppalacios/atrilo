@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
   import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
@@ -292,7 +293,8 @@
             {/each}
             <div class="turn">
               {#if n > 0}<button class="btn g s" onclick={() => open(n - 1).catch(oops)}>Previous chapter</button>{/if}
-              {#if n < book.chapters.length - 1}<button class="btn g s" onclick={() => open(n + 1).catch(oops)}>Next chapter</button>{/if}
+              {#if n < book.chapters.length - 1}<button class="btn g s" onclick={() => open(n + 1).catch(oops)}>Next chapter</button>
+              {:else}<button class="btn s" onclick={() => finish(book!.id)}>I finished it</button>{/if}
             </div>
           {/if}
         </article>
