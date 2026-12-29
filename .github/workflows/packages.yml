@@ -42,8 +42,10 @@ jobs:
           # Nothing from Homebrew may be needed to run them.
           ! otool -L "$bin/ffmpeg" "$bin/espeak-ng" | grep -E "/opt/homebrew|/usr/local"
           (cd server && PATH=$bin:$PATH ESPEAK_DATA_PATH=$bin go test -count=1 ./internal/audio ./internal/api ./internal/voice)
-      - name: Read a book aloud
-        run: scripts/smoke "$PWD/bin/mac/Atrilo.app/Contents/Resources/bin/atrilo"
+      - name: Read a book aloud, and hear it in the app's web view
+        run: |
+          swiftc -O mac/test/play.swift -o bin/mac/play
+          SMOKE_THEN=$PWD/bin/mac/play scripts/smoke "$PWD/bin/mac/Atrilo.app/Contents/Resources/bin/atrilo"
       - name: Start the app
         run: |
           defaults write io.github.msppalacios.Atrilo place local
