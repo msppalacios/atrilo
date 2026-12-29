@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Backup from './screens/Backup.svelte'
+  import Days from './screens/Days.svelte'
+  import Finished from './screens/Finished.svelte'
   import SettingsNav from './ui/SettingsNav.svelte'
   import { onSignedOut } from './lib/api'
   import { app, boot, signedOut } from './lib/app.svelte'
@@ -31,6 +34,7 @@
   boot().catch(() => (offline = true))
 
   let reading = $derived(/^\/book\/(\d+)\/(voice|cast)$/.exec(route.path))
+  let finished = $derived(/^\/book\/(\d+)\/finished$/.exec(route.path))
   let book = $derived(/^\/book\/(\d+)(?:\/(chat|kept))?$/.exec(route.path))
 </script>
 
@@ -42,6 +46,10 @@
   <Gate />
 {:else if !app.settings.onboarded}
   <Onboarding />
+{:else if finished}
+  {#key finished[1]}<Finished id={Number(finished[1])} />{/key}
+{:else if route.path === '/days'}
+  <Days />
 {:else if reading}
   {#key reading[1]}
     {#if reading[2] === 'voice'}<BookVoice id={Number(reading[1])} />{:else}<Cast id={Number(reading[1])} />{/if}
@@ -67,6 +75,8 @@
       <People />
     {:else if route.path === '/settings/services'}
       <Services />
+    {:else if route.path === '/settings/backup'}
+      <Backup />
     {:else if route.path === '/settings/credits'}
       <Credits />
     {:else}

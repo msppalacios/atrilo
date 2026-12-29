@@ -12,6 +12,7 @@
         ['/settings/services', 'Voice and chat', true],
         ['/settings/people', 'People', !!app.user?.owner],
         ['/settings/phone', 'Phone', hosting && !!app.user?.owner],
+        ['/settings/backup', 'Backup', !!app.user?.owner],
         ['/settings/credits', 'Credits', true],
       ] as const
     ).filter((p) => p[2]),

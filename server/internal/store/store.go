@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	_ "modernc.org/sqlite"
@@ -76,6 +77,16 @@ func Open(dir string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, fmt.Errorf("preparing database: %w", err)
 	}
+	// Columns added since the first release. A library that has them says so.
+	for _, c := range []string{
+		"books ADD COLUMN finished INTEGER NOT NULL DEFAULT 0",
+		"reading_days ADD COLUMN seconds INTEGER NOT NULL DEFAULT 0",
+		"reading_days ADD COLUMN book_id INTEGER NOT NULL DEFAULT 0",
+	} {
+		if _, err := db.Exec("ALTER TABLE " + c); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			return nil, fmt.Errorf("updating database: %w", err)
+		}
+	}
 	return &Store{DB: db, Dir: dir, aead: aead, lock: lock, id: Hash("library\x00" + string(key))[:8]}, nil
 }
 
@@ -135,4 +146,24 @@ func Token() string {
 func Hash(token string) string {
 	h := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(h[:])
+}
+
+// Key is the secret service keys are encrypted with.
+func (s *Store) Key() ([]byte, error) { return loadKey(filepath.Join(s.Dir, "secret.key")) }
+
+// SetKey replaces that secret, when a backup brings its own.
+func (s *Store) SetKey(key []byte) error {
+	block, err := aes.NewCipher(key)
+	if err != nil || len(key) != 32 {
+		return errors.New("the key in the backup is damaged")
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(s.Dir, "secret.key"), key, 0o600); err != nil {
+		return err
+	}
+	s.aead, s.id = aead, Hash("library\x00" + string(key))[:8]
+	return nil
 }

@@ -18,4 +18,6 @@ Under **Settings**, then **Services and usage**, pick a service, follow its butt
 
 ## Your shelf
 
-Books sit under **Reading**, **Want to read** or **Finished**. Hold a book (or right-click it) to change its title, author or shelf. **Reading days** counts the days you read, and can be turned off.
+Books sit under **Reading**, **Want to read** or **Finished**. Hold a book (or right-click it) to change its title, author or shelf. **Reading days** shows how long you read each day; **Hide this** turns it off.
+
+At the end of a book, choose **I finished it**, or let the voice or your audiobook reach the end.

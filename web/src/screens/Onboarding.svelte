@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { duration, WPM } from '../lib/format'
+  import { play } from '../lib/player.svelte'
+  import { go } from '../lib/router.svelte'
+  import type { Book, FullBook } from '../lib/types'
+  import Cover from '../ui/Cover.svelte'
   import { fade } from 'svelte/transition'
   // First visit of an account: what Atrilo does, what to do with books, then the
   // voice, a model for chat, a book, and the phone.
@@ -25,7 +30,7 @@
     ['chat', 'Ask', 'Read yourself, and chat about the book.', MessageCircle],
     ['neither', 'Just read', 'No voices or chat. Nothing to set up.', BookOpen],
   ] as const
-  let step = $state<'tour' | 'ways' | 'voice' | 'model' | 'book' | 'phone'>('tour')
+  let step = $state<'tour' | 'ways' | 'voice' | 'model' | 'book' | 'phone' | 'ready'>('tour')
   let providers = $state<Provider[]>([])
   let adding = $state('')
   // Programs listed above their provider rows, which then drop out.
@@ -76,14 +81,29 @@
   // The computer keeping the library is where a phone is added.
   const keeper = hosting && !!app.user?.owner
 
-  async function added() {
+  // The book just added, to start from once setup is done.
+  let first = $state<FullBook | null>(null)
+  async function added(b: Book) {
     await loadBooks().catch(oops)
+    first = await get<FullBook>(`/books/${b.id}`).catch(() => null)
     if (keeper) step = 'phone'
+    else await ready()
+  }
+  async function ready() {
+    if (first && (wants.voice || wants.chat || first.format === 'audio')) step = 'ready'
     else await finish()
+  }
+  async function start(how: 'listen' | 'ask' | 'read') {
+    const b = first!
+    go(how === 'ask' ? `/book/${b.id}/chat` : `/book/${b.id}`, true)
+    if (how === 'listen') play(b, b.position)
+    await finish()
   }
 
   // The steps this person will pass through, for the marks at the top.
   let order = $derived(['ways', 'voice', 'model', 'book', ...(keeper ? ['phone'] : [])])
+
+  const length = (b: FullBook) => duration(b.format === 'audio' ? (b.blocks / 60) * WPM : b.words)
 
   async function finish() {
     await set({ onboarded: 'yes' }).catch(oops)
@@ -98,7 +118,7 @@
     {#if step === 'tour'}
       <Tour done={() => (step = 'ways')} />
     {:else}
-      <div class="steps">{#each order as id, i (id)}<i class:done={i <= order.indexOf(step)}></i>{/each}</div>
+      <div class="steps">{#each order as id, i (id)}<i class:done={step === 'ready' || i <= order.indexOf(step)}></i>{/each}</div>
     {/if}
     {#if step === 'ways'}
       <section class="in">
@@ -146,8 +166,16 @@
         <AddBook done={added}>{#snippet children(pick, busy, status)}<button class="btn" onclick={pick} disabled={busy}>{busy ? status : 'Choose a file'}</button>{/snippet}</AddBook>
         <button class="btn g" onclick={() => (keeper ? (step = 'phone') : finish())}>Later</button>
       </section>
+    {:else if step === 'ready' && first}
+      <section class="in">
+        <div class="cover"><Cover book={first} width={130} /></div>
+        <h1 class="disp">Where do you<br />want to start?</h1>
+        <p class="sub">{first.title} is ready. {first.chapters.length} {first.chapters.length === 1 ? 'chapter' : 'chapters'}, about {length(first)}.</p>
+        {#if wants.voice || first.format === 'audio'}<button class="btn" onclick={() => start('listen')}>{first.format === 'audio' ? 'Listen' : 'Read to me'}</button>{:else}<button class="btn" onclick={() => start('read')}>Start reading</button>{/if}
+        {#if wants.chat && first.format !== 'audio'}<button class="btn g" onclick={() => start('ask')}>Ask a question</button>{/if}
+      </section>
     {:else if step === 'phone'}
-      <section class="in"><PhoneAccess done={finish} /></section>
+      <section class="in"><PhoneAccess done={ready} /></section>
     {/if}
   </div>
 </div>
@@ -217,6 +245,11 @@
     display: block;
     color: rgba(255, 255, 255, 0.66);
     font-size: 15px;
+  }
+  .cover {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 8px;
   }
   .note {
     margin-top: 8px;
