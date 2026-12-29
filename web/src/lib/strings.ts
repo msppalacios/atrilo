@@ -24,7 +24,7 @@ export function strings(canvas: HTMLCanvasElement, pal: string[], seconds: numbe
     const q = r / (rows - 1)
     const y0 = H * (0.17 + 0.62 * Math.pow(q, 1.35))
     const am = (14 + 106 * q) * (H / 2556) * swell
-    x.beginPath()
+    const line = new Path2D()
     for (let i = 0; i <= 120; i++) {
       const u = i / 120
       const w = u * freq
@@ -33,15 +33,17 @@ export function strings(canvas: HTMLCanvasElement, pal: string[], seconds: numbe
         Math.sin(TAU * (w * 2.7 - q * 3.4 + t)) * 0.28 +
         Math.sin(TAU * (w * 0.7 + q * 1.3 - t)) * 0.5
       const y = y0 - am * Math.pow((wave + 1.28) / 2.56, 3.2) * 2.3 + am * 0.2 * wave
-      if (i) x.lineTo(u * W, y)
-      else x.moveTo(0, y)
+      if (i) line.lineTo(u * W, y)
+      else line.moveTo(0, y)
     }
     const floor = deep ? H + 4 : y0 + 200
-    x.lineTo(W, floor)
-    x.lineTo(0, floor)
-    x.closePath()
+    // The ground under a line hides the ones behind it; only the line itself is drawn.
+    const under = new Path2D(line)
+    under.lineTo(W, floor)
+    under.lineTo(0, floor)
+    under.closePath()
     x.fillStyle = ground
-    x.fill()
+    x.fill(under)
     const g = x.createLinearGradient(0, 0, W, 0)
     const a = 0.55 + 0.45 * q
     const m = 0.5 + 0.32 * Math.sin(TAU * (q * 0.8 - t))
@@ -52,6 +54,6 @@ export function strings(canvas: HTMLCanvasElement, pal: string[], seconds: numbe
     g.addColorStop(1, rgba(a0, a * 0.8))
     x.strokeStyle = g
     x.lineWidth = 0.9 + q
-    x.stroke()
+    x.stroke(line)
   }
 }
