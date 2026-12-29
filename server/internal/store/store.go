@@ -1,0 +1,128 @@
+// Package store keeps the whole library in one folder: a SQLite database, book
+// files and a key. Copying the folder moves the library.
+package store
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	_ "embed"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"syscall"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed schema.sql
+var schema string
+
+type Store struct {
+	DB   *sql.DB
+	Dir  string
+	aead cipher.AEAD
+	lock *os.File
+}
+
+// Open opens (or creates) the library in dir. Only one process may hold it.
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(filepath.Join(dir, "books"), 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return nil, fmt.Errorf("another copy of Atrilo is already using %s", dir)
+	}
+	key, err := loadKey(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{}
+	for _, p := range []string{"busy_timeout(5000)", "journal_mode(WAL)", "foreign_keys(ON)", "synchronous(NORMAL)"} {
+		q.Add("_pragma", p)
+	}
+	q.Set("_txlock", "immediate")
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "atrilo.db")+"?"+q.Encode())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(schema); err != nil {
+		return nil, fmt.Errorf("preparing database: %w", err)
+	}
+	return &Store{DB: db, Dir: dir, aead: aead, lock: lock}, nil
+}
+
+func (s *Store) Close() error { return errors.Join(s.DB.Close(), s.lock.Close()) }
+
+// BookDir is where one book's files live.
+func (s *Store) BookDir(id int64) string {
+	return filepath.Join(s.Dir, "books", fmt.Sprint(id))
+}
+
+func loadKey(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if err == nil {
+		if len(b) != 32 {
+			return nil, fmt.Errorf("%s is damaged", path)
+		}
+		return b, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	b = make([]byte, 32)
+	rand.Read(b)
+	return b, os.WriteFile(path, b, 0o600)
+}
+
+// Seal encrypts a service key for storage.
+func (s *Store) Seal(plain string) []byte {
+	if plain == "" {
+		return nil
+	}
+	nonce := make([]byte, s.aead.NonceSize())
+	rand.Read(nonce)
+	return s.aead.Seal(nonce, nonce, []byte(plain), nil)
+}
+
+// Unseal reverses Seal.
+func (s *Store) Unseal(b []byte) (string, error) {
+	if len(b) == 0 {
+		return "", nil
+	}
+	n := s.aead.NonceSize()
+	if len(b) < n {
+		return "", errors.New("stored key is damaged")
+	}
+	out, err := s.aead.Open(nil, b[:n], b[n:], nil)
+	return string(out), err
+}
+
+// Token returns a new random secret and Hash its stored form.
+func Token() string {
+	b := make([]byte, 24)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func Hash(token string) string {
+	h := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(h[:])
+}

@@ -1,0 +1,254 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/msppalacios/atrilo/server/internal/ai"
+	"github.com/msppalacios/atrilo/server/internal/audio"
+	"github.com/msppalacios/atrilo/server/internal/store"
+	"github.com/msppalacios/atrilo/server/internal/voice"
+)
+
+type builtin struct {
+	w  *voice.Worker
+	id string
+}
+
+func (b builtin) Key() string { return "kokoro:" + b.id }
+
+func (b builtin) Say(ctx context.Context, text string) ([]int16, [][2]float64, error) {
+	pcm, words, err := b.w.Say(ctx, text, b.id, 1)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := make([][2]float64, len(words))
+	for i, w := range words {
+		out[i] = [2]float64{w.Start, w.End}
+	}
+	return pcm, out, nil
+}
+
+type remote struct {
+	s     *Server
+	u     *User
+	svc   ai.Service
+	voice string
+}
+
+func (r remote) Key() string {
+	return r.svc.Provider + ":" + r.svc.URL + ":" + r.svc.Model + ":" + r.voice
+}
+
+func (r remote) Say(ctx context.Context, text string) ([]int16, [][2]float64, error) {
+	sp, err := r.svc.Speak(ctx, text, r.voice)
+	if err != nil {
+		return nil, nil, err
+	}
+	r.s.count(r.u, "voice", len(text))
+	pcm, err := r.s.Player.Decode(ctx, sp.Data)
+	return pcm, sp.Words, err
+}
+
+// fallback uses the built-in voice when a service or key fails, if it can run.
+type fallback struct {
+	audio.Voice
+	backup audio.Voice
+}
+
+func (f fallback) Say(ctx context.Context, text string) ([]int16, [][2]float64, error) {
+	pcm, words, err := f.Voice.Say(ctx, text)
+	if err == nil || ctx.Err() != nil {
+		return pcm, words, err
+	}
+	if p, w, berr := f.backup.Say(ctx, text); berr == nil {
+		return p, w, nil
+	}
+	return nil, nil, err
+}
+
+var downloading sync.Mutex
+
+func (s *Server) voices(w http.ResponseWriter, r *http.Request, u *User) error {
+	out := map[string]any{"sounds": audio.Sounds, "builtin": voice.Voices}
+	problem := func(err error) string {
+		if err != nil {
+			return err.Error()
+		}
+		return ""
+	}
+	out["audioProblem"] = problem(s.Player.Ready())
+	out["builtinProblem"] = problem(voice.Supported())
+	installed := map[string]bool{}
+	for _, v := range voice.Voices {
+		installed[v.ID] = voice.Installed(s.VoiceDir, v.ID)
+	}
+	out["installed"] = installed
+	if svc, info, err := s.serviceFor(u, "voice"); err == nil {
+		out["service"] = info
+		if list, err := svc.Voices(r.Context()); err != nil {
+			out["serviceProblem"] = err.Error()
+		} else {
+			out["serviceVoices"] = list
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return reply(w, out)
+}
+
+func (s *Server) downloadVoice(w http.ResponseWriter, r *http.Request, _ *User) error {
+	var in struct{ Voice string }
+	if err := read(w, r, &in); err != nil {
+		return err
+	}
+	if _, known := voice.Find(in.Voice); !known {
+		return errNotFound
+	}
+	downloading.Lock()
+	defer downloading.Unlock()
+	// Keep going if the person leaves the page: it is about 100 MB.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Minute)
+	defer cancel()
+	if err := voice.Ensure(ctx, s.VoiceDir, in.Voice); err != nil {
+		return bad("%v", err)
+	}
+	return ok(w)
+}
+
+// voiceFor builds the voice the person picked.
+func (s *Server) voiceFor(u *User) (audio.Voice, error) {
+	set, err := s.settings(u.ID)
+	if err != nil {
+		return nil, err
+	}
+	local := set["voice"]
+	if _, known := voice.Find(local); !known {
+		local = voice.Voices[0].ID
+	}
+	var backup audio.Voice
+	if voice.Supported() == nil && voice.Installed(s.VoiceDir, local) {
+		backup = builtin{s.Worker, local}
+	}
+	if set["useService"] == "yes" {
+		svc, _, err := s.serviceFor(u, "voice")
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if err == nil {
+			name := set["serviceVoice"]
+			if name == "" {
+				return nil, bad("choose a voice first")
+			}
+			v := audio.Voice(remote{s, u, svc, name})
+			if backup != nil {
+				v = fallback{v, backup}
+			}
+			return v, nil
+		}
+	}
+	if backup == nil {
+		if err := voice.Supported(); err != nil {
+			return nil, bad("%v; or add a voice service in Settings", err)
+		}
+		return nil, fail{http.StatusConflict, "download the voice first"}
+	}
+	return backup, nil
+}
+
+func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
+	var in struct {
+		Book    int64
+		Chapter int
+		Block   int
+		Sound   string
+		Short   bool
+	}
+	if err := read(w, r, &in); err != nil {
+		return err
+	}
+	b, err := s.ownedID(u, in.Book)
+	if err != nil {
+		return err
+	}
+	blocks, err := s.blocks(b.ID, in.Chapter)
+	if err != nil {
+		return err
+	}
+	var list []audio.Block
+	for _, bl := range blocks {
+		if bl.N >= in.Block && bl.Kind != "img" {
+			list = append(list, audio.Block{N: bl.N, Text: bl.Text})
+		}
+	}
+	if len(list) == 0 {
+		return bad("there is nothing to read here")
+	}
+	v, err := s.voiceFor(u)
+	if err != nil {
+		return err
+	}
+	sid := store.Token()
+	if _, err := s.Player.Start(u.ID, sid, list, v, in.Sound); err != nil {
+		return bad("%v", err)
+	}
+	return reply(w, map[string]string{"id": sid})
+}
+
+func (s *Server) job(r *http.Request, u *User) (*audio.Job, error) {
+	j := s.Player.Job(u.ID, r.PathValue("sid"))
+	if j == nil {
+		return nil, errNotFound
+	}
+	return j, nil
+}
+
+func (s *Server) playlist(w http.ResponseWriter, r *http.Request, u *User) error {
+	j, err := s.job(r, u)
+	if err != nil {
+		return err
+	}
+	list, err := j.Playlist(r.Context())
+	if err != nil {
+		return fail{http.StatusBadGateway, err.Error()}
+	}
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(list)
+	return nil
+}
+
+func (s *Server) marks(w http.ResponseWriter, r *http.Request, u *User) error {
+	j, err := s.job(r, u)
+	if err != nil {
+		return err
+	}
+	from, _ := strconv.Atoi(r.URL.Query().Get("from"))
+	marks, done, jerr := j.Snapshot(from)
+	out := map[string]any{"marks": marks, "done": done}
+	if jerr != nil {
+		out["error"] = jerr.Error()
+	}
+	return reply(w, out)
+}
+
+func (s *Server) segmentFile(w http.ResponseWriter, r *http.Request, u *User) error {
+	j, err := s.job(r, u)
+	if err != nil {
+		return err
+	}
+	path, valid := j.Segment(r.PathValue("seg"))
+	if !valid {
+		return errNotFound
+	}
+	w.Header().Set("Content-Type", "video/mp2t")
+	w.Header().Set("Cache-Control", fmt.Sprintf("private, max-age=%d", 3600))
+	http.ServeFile(w, r, path)
+	return nil
+}
