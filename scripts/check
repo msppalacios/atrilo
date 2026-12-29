@@ -17,6 +17,8 @@ if command -v pnpm >/dev/null; then
     pnpm check --output machine | { grep -E "ERROR|COMPLETED" || true; }
     pnpm build --logLevel warn
   )
+  echo "== website"
+  (cd website && pnpm install --frozen-lockfile --silent && node --no-warnings build.mjs)
 else
   skip "pnpm is not installed"
 fi

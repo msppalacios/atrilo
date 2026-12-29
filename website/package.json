@@ -1,0 +1,14 @@
+{
+  "name": "atrilo-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/literata": "^6.0.2",
+    "marked": "18.4.5"
+  }
+}
