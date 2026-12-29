@@ -10,5 +10,10 @@
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/literata": "^6.0.2",
     "marked": "18.4.5"
+  },
+  "devDependencies": {
+    "@lobehub/icons-static-svg": "^1.107.0",
+    "lucide-static": "^1.96.0",
+    "simple-icons": "^16.42.0"
   }
 }

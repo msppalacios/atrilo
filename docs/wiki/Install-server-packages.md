@@ -12,7 +12,7 @@ wget https://github.com/msppalacios/atrilo/releases/download/v$V/atrilo-server-$
 sudo apt install ./atrilo-server-$V-linux-amd64.deb
 ```
 
-On Fedora, download the `.rpm` and run `sudo dnf install` on it. Atrilo starts by itself.
+On Fedora, download the `.rpm` and run `sudo dnf install` on it. Atrilo starts once installed.
 
 ## Create your account
 

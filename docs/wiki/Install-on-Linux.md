@@ -11,6 +11,6 @@ sudo apt install ./atrilo-<version>-linux-amd64.deb     # Debian, Ubuntu
 sudo dnf install ./atrilo-<version>-linux-amd64.rpm     # Fedora
 ```
 
-Open Atrilo from your applications. Choose to set up this computer, or sign in to a server you already have.
+Open Atrilo from your applications. Set up this computer, or sign in to your server.
 
 For a machine with no screen, install the [server](Install-server-packages) instead.
