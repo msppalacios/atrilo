@@ -1,0 +1,66 @@
+name: site
+# Publishes the website to GitHub Pages and the guides to the repository wiki.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site
+# Only GitHub's own actions.
+env:
+  CHECKOUT: |
+    git init -q .
+    git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"
+    git checkout -q FETCH_HEAD
+jobs:
+  pages:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Build
+        run: |
+          command -v pnpm || npm install --global --silent pnpm@10.28.0
+          cd website && pnpm install --frozen-lockfile --silent && node build.mjs
+      - name: Pack
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/dist
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v5
+
+  wiki:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Copy the guides
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GitHub makes the wiki's repository only once its first page is saved by hand.
+          if ! git clone -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.wiki.git" "$RUNNER_TEMP/wiki"; then
+            echo "::warning::No wiki yet. Save a first page under the Wiki tab, then run this workflow again."
+            exit 0
+          fi
+          rm -f "$RUNNER_TEMP"/wiki/*.md
+          cp docs/wiki/*.md "$RUNNER_TEMP/wiki/"
+          cd "$RUNNER_TEMP/wiki"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Guides from $GITHUB_SHA"
+          git push -q

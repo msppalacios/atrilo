@@ -7,6 +7,7 @@ Everything is in one folder: books, accounts, notes and the key that protects yo
 Run these from the `atrilo` folder.
 
 ```sh
+git pull
 docker compose up -d --build     # update
 ```
 

@@ -1,12 +1,12 @@
 # Install with Docker
 
-**You need:** [Docker Engine](https://docs.docker.com/engine/install/) with Compose, on x86-64 or ARM.
+**You need:** [Docker Engine](https://docs.docker.com/engine/install/) with Compose and [Git](https://git-scm.com/downloads), on x86-64 or ARM.
 
 ## Start Atrilo
 
 ```sh
-mkdir atrilo && cd atrilo
-curl -O https://raw.githubusercontent.com/msppalacios/atrilo/main/compose.yaml
+git clone https://github.com/msppalacios/atrilo.git
+cd atrilo
 docker compose up -d
 ```
 
@@ -25,7 +25,7 @@ Copy the setup code, open `http://SERVER-IP:8484` and create the first account. 
 ```yaml
 services:
   atrilo:
-    build: https://github.com/msppalacios/atrilo.git#main
+    build: .
     image: atrilo
     container_name: atrilo
     ports:

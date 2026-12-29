@@ -37,10 +37,10 @@ The first number, such as `192.168.1.20`, is your **server's address**. In your 
 
 ## 2. Install Atrilo
 
-Find the number of the [latest release](https://github.com/msppalacios/atrilo/releases/latest), such as `0.2.0`, and put it in the first line. Then run these lines one at a time:
+Find the number of the [latest release](https://github.com/msppalacios/atrilo/releases/latest), such as `0.2.1`, and put it in the first line. Then run these lines one at a time:
 
 ```sh
-V=0.2.0
+V=0.2.1
 ARCH=$(dpkg --print-architecture)
 sudo apt update && sudo apt upgrade -y
 wget https://github.com/msppalacios/atrilo/releases/download/v$V/atrilo-server-$V-linux-$ARCH.deb

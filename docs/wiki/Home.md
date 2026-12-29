@@ -9,6 +9,7 @@ Atrilo is a free, open source, self-hosted smart book reader. It reads your EPUB
 - [Set up a server, rented or at home](Server-setup)
 - [Docker](Install-with-Docker)
 - [Linux server packages](Install-server-packages)
+- [Build from source](Build-from-source)
 
 ## Get started
 

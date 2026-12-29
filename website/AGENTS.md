@@ -11,4 +11,5 @@ The GitHub Pages site: static files, built by `build.mjs` into `website/dist`.
 
 Follow `../docs/design/principles.md`.
 
-Nothing is published until the maintainer has seen it. There is no deploy job yet.
+A push to `main` publishes the site to GitHub Pages and copies the guides to the repository wiki
+(`.github/workflows/site.yml`). Changes are reviewed by the maintainer before they reach `main`.
