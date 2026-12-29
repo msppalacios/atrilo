@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Build, test and check everything. CI runs exactly this.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+skip() {
+  echo "skipped: $1" >&2
+  [[ -z "${CI:-}" ]]
+}
+
+if command -v go >/dev/null; then
+  while IFS= read -r mod; do
+    dir=$(dirname "$mod")
+    echo "== go: $dir"
+    (
+      cd "$dir"
+      unformatted=$(gofmt -l .)
+      [[ -z "$unformatted" ]] || { echo "needs gofmt: $unformatted" >&2; exit 1; }
+      go mod verify >/dev/null
+      go vet ./...
+      go test ./...
+      if [[ -n "${CI:-}" ]]; then go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...; fi
+    )
+  done < <(git ls-files --cached --others --exclude-standard '*go.mod')
+else
+  skip "Go is not installed"
+fi
+
+# The only Rust part is Linux-only.
+if [[ $(uname) == Linux ]]; then
+  if command -v cargo >/dev/null && pkg-config --exists gtk4 webkitgtk-6.0; then
+    echo "== rust: spikes/linux-window"
+    (
+      cd spikes/linux-window
+      cargo fmt --check
+      cargo clippy --locked --quiet -- -D warnings
+    )
+  else
+    skip "Rust, GTK 4 or WebKitGTK 6 is missing"
+  fi
+fi
+
+echo "all checks passed"

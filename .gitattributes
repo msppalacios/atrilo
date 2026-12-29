@@ -1,0 +1,3 @@
+* text=auto eol=lf
+spikes/**/*.ts binary
+*.jpg binary
