@@ -146,14 +146,12 @@ fn choose(shell: &Shell, problem: &str) {
         glib::markup_escape_text(problem)
     );
     shell.origin.borrow_mut().clear();
-    shell
-        .view
-        .load_html(
-            &CHOOSE
-                .replacen("<!--problem-->", &note, 1)
-                .replacen("<body data-first>", "<body>", 1),
-            None,
-        );
+    shell.view.load_html(
+        &CHOOSE
+            .replacen("<!--problem-->", &note, 1)
+            .replacen("<body data-first>", "<body>", 1),
+        None,
+    );
 }
 
 fn open(shell: &Shell, origin: &str, url: &str) {
