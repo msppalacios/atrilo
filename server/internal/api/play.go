@@ -43,7 +43,11 @@ type remote struct {
 }
 
 func (r remote) Key() string {
-	return r.svc.Provider + ":" + r.svc.URL + ":" + r.svc.Model + ":" + r.voice
+	key := r.svc.Provider + ":" + r.svc.URL + ":" + r.svc.Model + ":" + r.voice
+	if r.svc.Manner != "" && r.svc.Expressive() {
+		key += ":" + r.svc.Manner
+	}
+	return key
 }
 
 func (r remote) Say(ctx context.Context, text string) ([]int16, [][2]float64, error) {
@@ -78,6 +82,7 @@ func (s *Server) voices(w http.ResponseWriter, r *http.Request, u *User) error {
 	out["installed"] = installed
 	if svc, info, err := s.serviceFor(u, "voice"); err == nil {
 		out["service"] = info
+		out["expressive"] = svc.Expressive()
 		if list, err := svc.Voices(r.Context()); err != nil {
 			out["serviceProblem"] = err.Error()
 		} else {
@@ -108,12 +113,8 @@ func (s *Server) downloadVoice(w http.ResponseWriter, r *http.Request, _ *User) 
 	return ok(w)
 }
 
-// voiceFor builds the voice the person picked.
-func (s *Server) voiceFor(u *User) (audio.Voice, error) {
-	set, err := s.settings(u.ID)
-	if err != nil {
-		return nil, err
-	}
+// voiceFor builds the voice chosen by these settings.
+func (s *Server) voiceFor(u *User, set map[string]string) (audio.Voice, error) {
 	local := set["voice"]
 	if _, known := voice.Find(local); !known {
 		local = voice.Voices[0].ID
@@ -128,6 +129,7 @@ func (s *Server) voiceFor(u *User) (audio.Voice, error) {
 			return nil, err
 		}
 		if err == nil {
+			svc.Manner = set["expressiveness"]
 			name := set["serviceVoice"]
 			if name == "" {
 				return nil, bad("choose a voice first")
@@ -171,12 +173,21 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 	for _, bl := range blocks {
 		list = append(list, audio.Block{N: bl.N, Text: bl.Text})
 	}
+	set, err := s.readingSettings(u, b.ID)
+	if err != nil {
+		return err
+	}
 	if len(list) == 0 {
 		return bad("there is nothing to read here")
 	}
-	v, err := s.voiceFor(u)
+	v, err := s.voiceFor(u, set)
 	if err != nil {
 		return err
+	}
+	if set["cast"] == "on" && b.Fiction {
+		if err := s.addSpeakers(u, b, set, list); err != nil {
+			return err
+		}
 	}
 	sid := store.Token()
 	if _, err := s.Player.Start(u.ID, sid, list, v, in.Sound); err != nil {

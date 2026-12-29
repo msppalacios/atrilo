@@ -139,6 +139,12 @@ func (s *Server) Handler() http.Handler {
 	in("POST /api/services/check", s.checkService)
 	in("GET /api/usage", s.usage)
 
+	in("GET /api/books/{id}/reading", s.reading)
+	in("PUT /api/books/{id}/reading", s.putReading)
+	in("GET /api/books/{id}/cast", s.cast)
+	in("PATCH /api/books/{id}/cast/{person}", s.patchCast)
+	in("GET /api/books/{id}/lines/{block}", s.lines)
+	in("PUT /api/books/{id}/lines/{block}", s.putLine)
 	in("GET /api/voices", s.voices)
 	in("POST /api/voices/download", s.downloadVoice)
 	in("POST /api/play", s.play)

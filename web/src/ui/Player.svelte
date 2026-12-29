@@ -37,7 +37,7 @@
   </div>
   <div class="keys">
     {#if mine}
-      <button class="voice" onclick={() => go('/voices')}>{voice}</button>
+      <button class="voice" onclick={() => go(`/book/${book.id}/voice`)}>{voice}</button>
       <div class="mid">
         <button aria-label="Back 15 seconds" onclick={() => skip(-15)}><RotateCcw size={24} /></button>
         <button class="rnd main" aria-label={player.playing ? 'Pause' : 'Play'} onclick={toggle} class:loading={player.loading}>

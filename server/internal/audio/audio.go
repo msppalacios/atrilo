@@ -59,6 +59,9 @@ type Voice interface {
 type Block struct {
 	N    int
 	Text string
+	// Speaker gives the voice for the q-th quotation, or nil for the narrator's.
+	// Nil when character voices are off.
+	Speaker func(ctx context.Context, q int) Voice
 }
 
 // Mark says when a sentence, or a word of it, is heard. From and To count the
@@ -345,7 +348,19 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 		return binary.Write(out, binary.LittleEndian, pcm)
 	}
 	for _, b := range blocks {
+		var quotes []int
+		if b.Speaker != nil {
+			quotes = Quotes(b.Text)
+		}
+		var pieces []piece
 		for _, s := range Sentences(b.Text) {
+			if quotes == nil {
+				pieces = append(pieces, piece{Sentence: s})
+			} else {
+				pieces = append(pieces, parts(s, quotes)...)
+			}
+		}
+		for _, s := range pieces {
 			// Wait until the listener is close enough to need more.
 			for {
 				j.mu.Lock()
@@ -360,7 +375,13 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 				case <-time.After(time.Second):
 				}
 			}
-			pcm, words, err := p.speak(ctx, j.Owner, v, s.Text)
+			reader := v
+			if s.Quote > 0 {
+				if other := b.Speaker(ctx, s.Quote); other != nil {
+					reader = other
+				}
+			}
+			pcm, words, err := p.speak(ctx, j.Owner, reader, s.Text)
 			if err != nil {
 				return err
 			}

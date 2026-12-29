@@ -19,7 +19,9 @@ export type Service = { kind: 'chat' | 'voice'; provider: string; url: string; m
 export type Provider = { id: string; name: string; chat: boolean; voice: boolean; url: string; keyPage?: string; model?: string; voiceModel?: string; note?: string }
 export type Voices = {
   sounds: Sound[]; builtin: Voice[]; audioProblem: string; builtinProblem: string; installed: Record<string, boolean>
-  service?: Service; serviceVoices?: Named[]; serviceProblem?: string
+  service?: Service; serviceVoices?: Named[]; serviceProblem?: string; expressive?: boolean
 }
 export type Mark = { b: number; f: number; t: number; s: number; e: number }
 export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'size' | 'theme' | 'speed' | 'streaks' | 'onboarded', string>>
+export type Person = { id: number; name: string; about: string; voice: string }
+export type Line = { q: number; text: string; who: number }

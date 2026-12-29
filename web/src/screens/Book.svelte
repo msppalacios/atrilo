@@ -1,13 +1,13 @@
 <script lang="ts">
   import { at as under } from '../lib/base'
-  import { ALargeSmall, ChevronLeft, Ellipsis, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, ChevronLeft, Ellipsis, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
-  import { play, player } from '../lib/player.svelte'
+  import { play, player, restart } from '../lib/player.svelte'
   import { back, go, route } from '../lib/router.svelte'
   import { oops, say } from '../lib/toast.svelte'
-  import type { Block, FullBook, Kept } from '../lib/types'
+  import type { Block, FullBook, Kept, Line, Person } from '../lib/types'
   import Chat from '../ui/Chat.svelte'
   import KeptList from '../ui/KeptList.svelte'
   import Passage from '../ui/Passage.svelte'
@@ -27,7 +27,9 @@
   let at = $state(0) // block at the top of the page
   let kept = $state<Kept[]>([])
   let missing = $state(false)
-  let sheet = $state<'' | 'look' | 'chapters' | 'more' | 'note'>('')
+  let sheet = $state<'' | 'look' | 'chapters' | 'more' | 'note' | 'who'>('')
+  let cast = $state(false) // character voices are on for this book
+  let speakers = $state<{ block: number; lines: Line[]; people: Person[] } | null>(null)
   let selection = $state<{ block: number; text: string; y: number } | null>(null)
   let note = $state('')
   let noteFor = $state(0)
@@ -64,6 +66,28 @@
   }
   untrack(load)
   untrack(reloadKept)
+  untrack(() => get<{ cast?: string }>(`/books/${id}/reading`).then((r) => (cast = r.cast === 'on')).catch(() => {}))
+
+  async function who() {
+    const s = selection
+    if (!s) return
+    try {
+      const [lines, c] = await Promise.all([get<Line[]>(`/books/${id}/lines/${s.block}`), get<{ people: Person[] }>(`/books/${id}/cast`)])
+      getSelection()?.removeAllRanges()
+      selection = null
+      if (!lines.length) return say('Nobody speaks in that paragraph')
+      speakers = { block: s.block, lines, people: c.people }
+      sheet = 'who'
+    } catch (e) {
+      oops(e)
+    }
+  }
+
+  async function assign(line: Line, to: number) {
+    await put(`/books/${id}/lines/${speakers!.block}`, { q: line.q, who: to }).catch(oops)
+    line.who = to
+    restart()
+  }
 
   async function open(chapter: number, block?: number) {
     n = chapter
@@ -290,6 +314,7 @@
       <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><PenLine size={20} />Underline</button>
       <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('note')}><StickyNote size={20} />Note</button>
       {#if wants.chat}<button onpointerdown={(e) => e.preventDefault()} onclick={askAbout}><MessageCircle size={20} />Ask</button>{/if}
+      {#if cast}<button onpointerdown={(e) => e.preventDefault()} onclick={who}><AudioLines size={20} />Voice</button>{/if}
       <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('share')}><Share2 size={20} />Share</button>
     </div>
   {/if}
@@ -318,6 +343,18 @@
   {:else if sheet === 'more'}
     <Sheet close={() => (sheet = '')}>
       <button class="row" onclick={clearChat}><span class="grow">Clear this chat</span></button>
+    </Sheet>
+  {:else if sheet === 'who' && speakers}
+    <Sheet close={() => (sheet = '')} title="Who is speaking?">
+      {#each speakers.lines as line (line.q)}
+        <label class="field">
+          <span>{line.text}</span>
+          <select value={line.who} onchange={(e) => assign(line, Number(e.currentTarget.value))}>
+            <option value={0}>Narrator</option>
+            {#each speakers.people as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+          </select>
+        </label>
+      {/each}
     </Sheet>
   {:else if sheet === 'note'}
     <Sheet close={() => (sheet = '')} title="Note">

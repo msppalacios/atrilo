@@ -122,3 +122,33 @@ CREATE TABLE IF NOT EXISTS reading_days (
   day TEXT NOT NULL,
   PRIMARY KEY (user_id, day)
 );
+-- How one book is read, where it differs from the person's settings.
+CREATE TABLE IF NOT EXISTS book_settings (
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (book_id, key)
+);
+CREATE TABLE IF NOT EXISTS characters (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  about TEXT NOT NULL DEFAULT '',
+  gender TEXT NOT NULL DEFAULT '',
+  chapter INTEGER NOT NULL, -- first met here; not shown before
+  voice TEXT NOT NULL DEFAULT '', -- chosen by the reader
+  UNIQUE (book_id, name COLLATE NOCASE)
+);
+-- Who says the q-th quotation of a paragraph. 0 is the narrator.
+CREATE TABLE IF NOT EXISTS speakers (
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  block INTEGER NOT NULL,
+  q INTEGER NOT NULL,
+  character_id INTEGER NOT NULL,
+  PRIMARY KEY (book_id, block, q)
+);
+CREATE TABLE IF NOT EXISTS cast_done (
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  chapter INTEGER NOT NULL,
+  PRIMARY KEY (book_id, chapter)
+);
