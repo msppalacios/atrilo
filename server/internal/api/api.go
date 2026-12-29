@@ -37,7 +37,7 @@ type Server struct {
 	// BasePath is the path the site is under, such as "/atrilo", or empty.
 	BasePath string
 	Releases *Releases
-	// Install is how this server was installed: docker, package, repo or app.
+	// Install is how this server was installed: docker, package or app.
 	Install string
 	// Address is where other devices reach this server, once that is known.
 	Address atomic.Pointer[string]
