@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Atrilo
+Comment=The books you own, wide awake
+Exec=atrilo-app
+Icon=io.github.msppalacios.Atrilo
+Categories=Office;Viewer;
+StartupWMClass=io.github.msppalacios.Atrilo

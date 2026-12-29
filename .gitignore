@@ -7,3 +7,5 @@ node_modules/
 server/internal/web/dist/*
 !server/internal/web/dist/placeholder.html
 bin/
+dist-shell/
+/dist/

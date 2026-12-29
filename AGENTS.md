@@ -14,6 +14,9 @@ Read this file, then [docs/decisions.md](docs/decisions.md). For anything visibl
 | `docs/` | Decisions, plan, approved design. |
 | `server/` | The Go server: accounts, books, audio, voice, chat. |
 | `web/` | The screens, built into the server. |
+| `linux/` | The Linux app. |
+| `mac/` | The Mac app, built on a Mac. |
+| `packaging/`, `Dockerfile` | What releases and containers carry. |
 | `scripts/check` | Builds, tests and checks everything. CI runs the same script. |
 | `scripts/build` | Builds the screens and the server into `bin/atrilo`. |
 

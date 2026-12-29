@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"mime"
 	"net"
@@ -93,6 +94,7 @@ func run() error {
 	funnel := flag.Bool("tailscale", env("ATRILO_TAILSCALE", "") == "yes", "also serve at a Tailscale HTTPS address")
 	name := flag.String("tailscale-name", env("ATRILO_TAILSCALE_NAME", "atrilo"), "machine name on Tailscale (appears in a public certificate log)")
 	cacheMB := flag.Int64("cache-mb", envInt("ATRILO_CACHE_MB", 0), "most space for saved speech, in MB (default: a tenth of the free space)")
+	child := flag.Bool("stop-with-stdin", false, "stop when standard input closes; the desktop apps use this")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *showVersion {
@@ -137,6 +139,13 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *child {
+		// However the app that started this ends, even by crashing, the pipe closes.
+		go func() {
+			io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
 	handler := s.Handler()
 	srv := func() *http.Server {
 		return &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
@@ -162,7 +171,9 @@ func run() error {
 			for ctx.Err() == nil {
 				public, err := ts.ListenFunnel("tcp", ":443")
 				if err == nil {
-					fmt.Printf("Atrilo is also at https://%s\n", ts.CertDomains()[0])
+					address := "https://" + ts.CertDomains()[0]
+					s.Address.Store(&address)
+					fmt.Println("Atrilo is also at " + address)
 					errs <- srv().Serve(public)
 					return
 				}

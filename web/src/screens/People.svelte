@@ -16,8 +16,8 @@
 
   async function invite() {
     try {
-      const { invite } = await post<{ invite: string }>('/invites')
-      link = `${location.origin}/join#${invite}`
+      const { invite, address } = await post<{ invite: string; address?: string }>('/invites')
+      link = `${address ?? location.origin}/join#${invite}`
     } catch (e) {
       oops(e)
     }
@@ -65,6 +65,7 @@
 {#if link}
   <Sheet close={() => (link = '')} title="Invite">
     <p class="mut">The link works once, for three days.</p>
+    {#if /\/\/(localhost|127\.0\.0\.1)[:/]/.test(link)}<p class="mut">This link only opens on this computer. To invite someone elsewhere, turn on phone access first.</p>{/if}
     {#if location.protocol !== 'https:'}<p class="mut">This address is not encrypted. Invite people from your https address.</p>{/if}
     <label class="field"><span>Link</span><input value={link} readonly onfocus={(e) => e.currentTarget.select()} /></label>
     <button class="btn" style="width:100%;margin-top:16px" onclick={copy}>Send the link</button>

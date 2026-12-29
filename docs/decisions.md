@@ -82,3 +82,12 @@ processors but one.
 ## Phones
 
 - The web app serves iPhone and Android alike. Nothing in its copy assumes either.
+
+## Desktop apps and packages
+
+- Both apps run the server as a child that stops when its input closes, so it never outlives them.
+- The Mac app carries its own small FFmpeg and espeak-ng, built from pinned sources with no
+  network code, so nobody needs Homebrew. It needs macOS 14 and Apple silicon.
+- Linux packages use the distribution's FFmpeg and espeak-ng. They are built on Ubuntu 24.04,
+  so older distributions are not supported.
+- The server ships as tarballs, packages and a Dockerfile. No images are published.
