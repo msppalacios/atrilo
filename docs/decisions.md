@@ -66,5 +66,9 @@ reason written here.
 
 A sentence is made once and saved per person as Opus at 24 kbit/s
 ([Xiph's setting for mono audiobooks](https://wiki.xiph.org/Opus_Recommended_Settings)), about
-11 MB an hour. The limit is 2 GB (`-cache-mb`); the least recently heard goes first. A stream
+11 MB an hour. The limit is a tenth of the free space (`-cache-mb` sets it); the least recently heard goes first. A stream
 runs past the chapter's end, so a locked phone does not stop there.
+
+Atrilo measures the machine at start. More processors make more speech ahead (2 to 30 minutes),
+more memory keeps the voice loaded longer (3 minutes to an hour). The voice uses half the
+processors.

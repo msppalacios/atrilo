@@ -42,7 +42,8 @@ var Sounds = []Sound{
 
 const rate = 24000 // cached speech: mono 16-bit
 
-// ahead is how much audio is made beyond what the player has asked for.
+// ahead is how many seconds of audio are made beyond what the player has asked
+// for, unless the Player's Ahead says otherwise.
 const ahead = 120.0
 
 const segment = 6
@@ -89,6 +90,8 @@ type Player struct {
 
 	// Limit is the most the kept speech may take, in bytes.
 	Limit atomic.Int64
+	// Ahead is set once, before the first stream.
+	Ahead float64
 	added atomic.Int64 // sentences kept since the start
 	trim  sync.Mutex
 }
@@ -348,7 +351,7 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 				j.mu.Lock()
 				wanted := j.wanted
 				j.mu.Unlock()
-				if made < float64(wanted*segment)+ahead {
+				if made < float64(wanted*segment)+max(p.Ahead, ahead) {
 					break
 				}
 				select {

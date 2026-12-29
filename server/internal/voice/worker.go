@@ -75,6 +75,8 @@ type Worker struct {
 	in    io.WriteCloser
 	out   *bufio.Reader
 	timer *time.Timer
+	// Idle is how long the model stays loaded after its last sentence.
+	Idle time.Duration
 }
 
 const idle = 3 * time.Minute
@@ -94,7 +96,7 @@ func (w *Worker) Say(ctx context.Context, text, voice string, speed float64) ([]
 	w.timer.Stop()
 	defer func() {
 		if w.cmd != nil {
-			w.timer.Reset(idle)
+			w.timer.Reset(w.idle())
 		}
 	}()
 	line, err := json.Marshal(request{text, voice, speed})
@@ -145,7 +147,7 @@ func (w *Worker) start() error {
 		return err
 	}
 	w.cmd, w.in, w.out = cmd, in, bufio.NewReader(out)
-	w.timer = time.AfterFunc(idle, w.Close)
+	w.timer = time.AfterFunc(w.idle(), w.Close)
 	return nil
 }
 
@@ -165,4 +167,11 @@ func (w *Worker) Close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.stop()
+}
+
+func (w *Worker) idle() time.Duration {
+	if w.Idle > 0 {
+		return w.Idle
+	}
+	return idle
 }
