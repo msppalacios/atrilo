@@ -34,13 +34,13 @@ type Voice struct {
 
 // Voices are the built-in English voices. The first is the default.
 var Voices = []Voice{
-	{"af_heart", "Heart", "American, warm", "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b"},
-	{"af_bella", "Bella", "American, bright", "f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b"},
-	{"af_nicole", "Nicole", "American, soft", "cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a"},
-	{"am_michael", "Michael", "American, steady", "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1"},
-	{"am_fenrir", "Fenrir", "American, deep", "c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43"},
-	{"bf_emma", "Emma", "British, clear", "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73"},
-	{"bm_george", "George", "British, measured", "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc"},
+	{"af_heart", "Heart", "Warm, American", "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b"},
+	{"af_bella", "Bella", "Bright, American", "f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b"},
+	{"bf_emma", "Emma", "Measured, British", "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73"},
+	{"af_nicole", "Nicole", "Close and quiet, American", "cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a"},
+	{"am_michael", "Michael", "Steady, American", "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1"},
+	{"am_fenrir", "Fenrir", "Low, American", "c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43"},
+	{"bm_george", "George", "Older, British", "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc"},
 }
 
 // Find looks a built-in voice up by id.

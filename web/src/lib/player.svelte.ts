@@ -1,0 +1,200 @@
+// One audio element for the whole app, fed by a stream the server makes.
+import Hls from 'hls.js/light'
+import { get, post, put } from './api'
+import { app } from './app.svelte'
+import { oops } from './toast.svelte'
+import type { Block, FullBook, Mark } from './types'
+
+export const player = $state({
+  book: null as FullBook | null,
+  playing: false,
+  loading: false,
+  /** Block and words being spoken. */
+  block: -1,
+  from: -1,
+  to: -1,
+  /** Sleep timer end, in ms since the epoch, or 0. */
+  sleep: 0,
+})
+
+const audio = new Audio()
+audio.preload = 'auto'
+let hls: Hls | null = null
+let session = ''
+let marks: Mark[] = []
+let done = false
+let start = 0
+let turn = 0
+let saved = -1
+let timer: ReturnType<typeof setInterval> | undefined
+
+// Apple devices keep native streams playing with the screen locked.
+const native = () => !!audio.canPlayType('application/vnd.apple.mpegurl') && (/Apple/.test(navigator.vendor) || !Hls.isSupported())
+
+function teardown() {
+  hls?.destroy()
+  hls = null
+  clearInterval(timer)
+  timer = undefined
+  marks = []
+  done = false
+  session = ''
+}
+
+export async function play(book: FullBook, block: number) {
+  const mine = ++turn
+  teardown()
+  player.book = book
+  player.loading = true
+  player.block = block
+  player.from = player.to = -1
+  start = block
+  // Unlock audio while still inside the tap.
+  audio.play().catch(() => {})
+  try {
+    const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: app.settings.sound ?? '' })
+    if (mine !== turn) return
+    session = id
+    const url = `/api/play/${id}/index.m3u8`
+    if (native()) audio.src = url
+    else {
+      // The first sentence can take a while: the server is still making it.
+      const patient = { maxTimeToFirstByteMs: 100_000, maxLoadTimeMs: 120_000, timeoutRetry: null, errorRetry: null }
+      hls = new Hls({ startPosition: 0, manifestLoadPolicy: { default: patient }, playlistLoadPolicy: { default: patient } })
+      hls.on(Hls.Events.ERROR, (_, e) => e.fatal && fail(new Error('Playing stopped. Try again.')))
+      hls.loadSource(url)
+      hls.attachMedia(audio)
+    }
+    audio.playbackRate = Number(app.settings.speed ?? 1)
+    await audio.play()
+    timer = setInterval(poll, 1500)
+    poll()
+    metadata()
+  } catch (e) {
+    if (mine === turn) fail(e)
+  }
+}
+
+function fail(e: unknown) {
+  stop()
+  oops(e)
+}
+
+export function stop() {
+  turn++
+  teardown()
+  audio.pause()
+  audio.removeAttribute('src')
+  audio.load()
+  player.playing = player.loading = false
+  player.block = player.from = player.to = -1
+  player.sleep = 0
+}
+
+async function poll() {
+  if (!session || done) return
+  const mine = turn
+  try {
+    const res = await get<{ marks: Mark[] | null; done: boolean; error?: string }>(`/play/${session}/marks?from=${marks.length}`)
+    if (mine !== turn) return
+    marks.push(...(res.marks ?? []))
+    done = res.done
+    if (res.error) fail(new Error(res.error))
+  } catch {
+    // The next tick tries again.
+  }
+}
+
+function follow() {
+  const t = audio.currentTime
+  let lo = 0
+  let hi = marks.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (marks[mid].s <= t) lo = mid + 1
+    else hi = mid
+  }
+  const m = marks[lo - 1]
+  if (m) {
+    player.block = m.b
+    player.from = m.f
+    player.to = m.t
+    if (m.b !== saved && player.book) {
+      saved = m.b
+      player.book.position = m.b
+      put(`/books/${player.book.id}/position`, { block: m.b }).catch(() => {})
+    }
+  }
+  if (player.sleep && Date.now() > player.sleep) {
+    player.sleep = 0
+    audio.pause()
+  }
+}
+
+let frame = 0
+const animate = () => {
+  follow()
+  frame = requestAnimationFrame(animate)
+}
+
+audio.addEventListener('playing', () => {
+  player.playing = true
+  player.loading = false
+  cancelAnimationFrame(frame)
+  animate()
+})
+audio.addEventListener('pause', () => {
+  player.playing = false
+  cancelAnimationFrame(frame)
+})
+audio.addEventListener('waiting', () => (player.loading = !!session))
+// Frames stop when the screen is off; this keeps the place and the timer going.
+audio.addEventListener('timeupdate', () => document.hidden && follow())
+audio.addEventListener('ended', () => {
+  const book = player.book
+  const last = marks.at(-1)
+  player.playing = false
+  if (book && last && last.b + 1 < book.blocks && last.b >= start) play(book, last.b + 1)
+  else stop()
+})
+
+export function toggle() {
+  if (audio.paused) {
+    // A stream left for long is gone from the server; start again from the same place.
+    if (!session && player.book) play(player.book, player.block)
+    else audio.play().catch(() => player.book && play(player.book, player.block))
+  } else audio.pause()
+}
+
+export function skip(seconds: number) {
+  const end = audio.seekable.length ? audio.seekable.end(audio.seekable.length - 1) : audio.duration
+  audio.currentTime = Math.max(0, Math.min(audio.currentTime + seconds, end - 0.5))
+  follow()
+}
+
+/** Starts the stream again, after the voice or sound changed. */
+export function restart() {
+  if (player.book && session) play(player.book, Math.max(player.block, 0))
+}
+
+export function setSpeed(speed: number) {
+  audio.playbackRate = speed
+}
+
+function metadata() {
+  if (!('mediaSession' in navigator) || !player.book) return
+  const b = player.book
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: b.chapters.findLast((c) => c.first <= player.block)?.title || b.title,
+    artist: b.author,
+    album: b.title,
+    artwork: b.cover ? [{ src: `/api/books/${b.id}/cover`, type: 'image/jpeg' }] : [],
+  })
+  const actions: [MediaSessionAction, () => void][] = [
+    ['play', toggle],
+    ['pause', () => audio.pause()],
+    ['seekbackward', () => skip(-15)],
+    ['seekforward', () => skip(15)],
+  ]
+  for (const [name, f] of actions) navigator.mediaSession.setActionHandler(name, f)
+}

@@ -28,6 +28,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev ffmpeg espeak-ng
+      - name: pnpm
+        run: command -v pnpm || npm install --global --silent pnpm@10.28.0
       - name: Rust tools
         if: runner.os == 'Linux'
         run: rustup component add rustfmt clippy

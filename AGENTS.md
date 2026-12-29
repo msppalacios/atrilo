@@ -12,16 +12,19 @@ Read this file, then [docs/decisions.md](docs/decisions.md). For anything visibl
 | Path | What |
 | --- | --- |
 | `docs/` | Decisions, plan, approved design. |
+| `server/` | The Go server: accounts, books, audio, voice, chat. |
+| `web/` | The screens, built into the server. |
 | `scripts/check` | Builds, tests and checks everything. CI runs the same script. |
+| `scripts/build` | Builds the screens and the server into `bin/atrilo`. |
 
-The product (server, web screens, Mac shell, Linux shell) does not exist yet. When a part is
-added, give it a short `AGENTS.md` of its own and add it to the table and to `scripts/check`.
+When a part is added, give it a short `AGENTS.md` of its own and add it to the table and to
+`scripts/check`.
 
 ## Commands
 
     ./scripts/check
 
-Needs Go and Rust; on Linux also GTK 4 and WebKitGTK 6 development packages (parts whose tools
+Needs Go, Rust, Node and pnpm, with FFmpeg and espeak-ng for the audio tests; on Linux also GTK 4 and WebKitGTK 6 development packages (parts whose tools
 are missing are skipped with a warning, except in CI, where that fails).
 
 ## Rules
