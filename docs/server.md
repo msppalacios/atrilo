@@ -20,6 +20,7 @@ Environment variables. With the Linux package, put them in `/etc/atrilo.env` and
 
 Docker:
 
+    git pull
     docker compose up -d --build
 
 Linux package: install the newer package the same way. The service restarts by itself.

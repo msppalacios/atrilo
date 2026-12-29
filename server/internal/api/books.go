@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/msppalacios/atrilo/server/internal/book"
+	"atrilo/internal/book"
 )
 
 const (
@@ -463,13 +463,14 @@ func ftsQuery(q, join string) string {
 	return strings.Join(parts, join)
 }
 
-func (s *Server) find(bookID int64, query string, limit int) ([]blockRow, error) {
+// find matches paragraphs up to block last.
+func (s *Server) find(bookID int64, query string, last, limit int) ([]blockRow, error) {
 	out := []blockRow{}
 	if query == "" {
 		return out, nil
 	}
 	rows, err := s.Store.DB.Query(`SELECT b.n, b.kind, b.text FROM blocks_fts f JOIN blocks b ON b.id = f.rowid
-		WHERE blocks_fts MATCH ? AND b.book_id = ? ORDER BY rank LIMIT ?`, query, bookID, limit)
+		WHERE blocks_fts MATCH ? AND b.book_id = ? AND b.n <= ? ORDER BY rank LIMIT ?`, query, bookID, last, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -489,7 +490,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
-	hits, err := s.find(b.ID, ftsQuery(r.URL.Query().Get("q"), " "), 40)
+	hits, err := s.find(b.ID, ftsQuery(r.URL.Query().Get("q"), " "), b.Blocks, 40)
 	if err != nil {
 		return err
 	}

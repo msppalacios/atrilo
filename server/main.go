@@ -21,12 +21,12 @@ import (
 
 	"tailscale.com/tsnet"
 
-	"github.com/msppalacios/atrilo/server/internal/api"
-	"github.com/msppalacios/atrilo/server/internal/audio"
-	"github.com/msppalacios/atrilo/server/internal/machine"
-	"github.com/msppalacios/atrilo/server/internal/store"
-	"github.com/msppalacios/atrilo/server/internal/voice"
-	"github.com/msppalacios/atrilo/server/internal/web"
+	"atrilo/internal/api"
+	"atrilo/internal/audio"
+	"atrilo/internal/machine"
+	"atrilo/internal/store"
+	"atrilo/internal/voice"
+	"atrilo/internal/web"
 )
 
 var version = "dev"

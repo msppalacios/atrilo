@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/msppalacios/atrilo/server/internal/ai"
-	"github.com/msppalacios/atrilo/server/internal/audio"
-	"github.com/msppalacios/atrilo/server/internal/store"
-	"github.com/msppalacios/atrilo/server/internal/voice"
+	"atrilo/internal/ai"
+	"atrilo/internal/audio"
+	"atrilo/internal/store"
+	"atrilo/internal/voice"
 )
 
 type builtin struct {
