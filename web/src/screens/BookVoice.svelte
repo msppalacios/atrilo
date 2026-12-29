@@ -3,11 +3,12 @@
   import { ChevronRight } from '@lucide/svelte'
   import { get, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
-  import { paletteOf } from '../lib/format'
+  import { paletteOf, WPM } from '../lib/format'
+  import { canSave, remove, save as saveChapters, saved } from '../lib/offline.svelte'
   import { restart, setSpeed } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
-  import { oops } from '../lib/toast.svelte'
-  import type { FullBook, Voices } from '../lib/types'
+  import { oops, say } from '../lib/toast.svelte'
+  import type { Chapter, FullBook, Voices } from '../lib/types'
   import Cover from '../ui/Cover.svelte'
   import Gradient from '../ui/Gradient.svelte'
   import Head from '../ui/Head.svelte'
@@ -22,6 +23,24 @@
   let people = $state(0)
   let picking = $state(false)
   let busy = $state('')
+  let saving = $state<'' | 'choose' | 'working'>('')
+  let step = $state('')
+
+  // About 8 kB a second, 14 with a soundscape under the voice.
+  const size = (list: Chapter[]) => `${Math.max(1, Math.round((list.reduce((n, c) => n + c.words, 0) / WPM) * 60 * (app.settings.sound ? 14 : 8) / 1000))} MB`
+  let next = $derived(book ? book.chapters.filter((c) => c.first + c.count > book!.position).slice(0, 3) : [])
+  let onDevice = $derived(saved.list.filter((s) => s.book === id))
+
+  async function keep(list: Chapter[]) {
+    saving = 'working'
+    try {
+      await saveChapters(book!, list, chosen, (n) => (step = `Saving ${n + 1} of ${list.length}…`))
+      say('Saved to this device')
+    } catch (e) {
+      oops(e)
+    }
+    saving = ''
+  }
 
   const load = async () => {
     book = await get<FullBook>(`/books/${id}`)
@@ -110,6 +129,13 @@
         {/if}
       {/if}
 
+      {#if canSave}
+        <button class="row" disabled={saving === 'working'} onclick={() => (saving = 'choose')}>
+          <span class="grow">Save for offline</span>
+          <span class="val">{saving === 'working' ? step : onDevice.length ? `${onDevice.length} saved` : ''}<ChevronRight size={17} /></span>
+        </button>
+      {/if}
+
       <div class="row">
         <span class="grow">Speed</span>
         <div class="seg">{#each ['0.8', '1', '1.2', '1.5', '2'] as s (s)}<button class:on={(app.settings.speed ?? '1') === s} onclick={() => speed(s)}>{s}×</button>{/each}</div>
@@ -120,6 +146,19 @@
     {/if}
   </div>
 </main>
+
+{#if saving === 'choose' && book}
+  <Sheet close={() => (saving = '')} title="Save to this device">
+    <p class="mut">Listen without a connection. Chat still needs one.</p>
+    <button class="row" onclick={() => keep(next)}><span class="grow">Next {next.length === 1 ? 'chapter' : `${next.length} chapters`}</span><span class="mut">{size(next)}</span></button>
+    <button class="row" onclick={() => keep(book!.chapters)}><span class="grow">Whole book</span><span class="mut">{size(book.chapters)}</span></button>
+    {#if onDevice.length}
+      <button class="row" onclick={() => remove(id).then(() => (saving = '')).catch(oops)}>
+        <span class="grow">Remove from this device</span><span class="mut">{Math.max(1, Math.round(onDevice.reduce((n, s) => n + s.bytes, 0) / 1e6))} MB</span>
+      </button>
+    {/if}
+  </Sheet>
+{/if}
 
 {#if picking && data}
   <Sheet close={() => (picking = false)} title="Narrator">

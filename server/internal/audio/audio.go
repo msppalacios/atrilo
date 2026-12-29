@@ -109,7 +109,8 @@ type Job struct {
 	marks   []Mark
 	err     error
 	done    bool
-	wanted  int // highest segment the player has asked for
+	whole   bool // one file of everything, for keeping on a device
+	wanted  int  // highest segment the player has asked for
 	touched time.Time
 	cancel  context.CancelFunc
 	stopped chan struct{}
@@ -214,6 +215,26 @@ func (p *Player) Close() {
 
 // Start begins a stream of blocks. A listener has one stream at a time.
 func (p *Player) Start(owner int64, id string, blocks []Block, v Voice, sound string) (*Job, error) {
+	return p.start(owner, id, blocks, v, sound, false)
+}
+
+// Save makes one file of the blocks, as fast as the voice can. A listener has
+// one of these at a time, beside their stream.
+func (p *Player) Save(owner int64, id string, blocks []Block, v Voice, sound string) (*Job, error) {
+	return p.start(owner, id, blocks, v, sound, true)
+}
+
+// Saved is the finished file of a Save.
+func (j *Job) Saved() (string, bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.touched = time.Now()
+	return filepath.Join(j.dir, savedName), j.whole && j.done && j.err == nil
+}
+
+const savedName = "save.m4a"
+
+func (p *Player) start(owner int64, id string, blocks []Block, v Voice, sound string, whole bool) (*Job, error) {
 	if err := p.Ready(); err != nil {
 		return nil, err
 	}
@@ -222,10 +243,13 @@ func (p *Player) Start(owner int64, id string, blocks []Block, v Voice, sound st
 	}
 	dir := filepath.Join(p.dir, "play", id)
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &Job{ID: id, Owner: owner, dir: dir, touched: time.Now(), cancel: cancel, stopped: make(chan struct{})}
+	j := &Job{ID: id, Owner: owner, dir: dir, touched: time.Now(), cancel: cancel, stopped: make(chan struct{}), whole: whole}
+	if whole {
+		j.wanted = 1 << 30
+	}
 	p.mu.Lock()
 	for other, o := range p.jobs {
-		if o.Owner == owner {
+		if o.Owner == owner && o.whole == whole {
 			p.drop(other)
 		}
 	}
@@ -319,9 +343,13 @@ func (p *Player) run(ctx context.Context, j *Job, blocks []Block, v Voice, sound
 		// The files sit at -20 LUFS; this puts them 16 dB under the voice.
 		filter += "[v];[1:a]aresample=44100,volume=-13.6dB[b];[v][b]amix=inputs=2:duration=first:normalize=0"
 	}
-	args = append(args, "-filter_complex", filter+"[out]", "-map", "[out]", "-c:a", "aac", "-b:a", bitrate,
-		"-f", "hls", "-hls_time", strconv.Itoa(segment), "-hls_playlist_type", "event", "-hls_flags", "temp_file",
-		"-hls_segment_filename", filepath.Join(j.dir, "s%05d.ts"), filepath.Join(j.dir, "index.m3u8"))
+	args = append(args, "-filter_complex", filter+"[out]", "-map", "[out]", "-c:a", "aac", "-b:a", bitrate)
+	out := []string{"-f", "hls", "-hls_time", strconv.Itoa(segment), "-hls_playlist_type", "event", "-hls_flags", "temp_file",
+		"-hls_segment_filename", filepath.Join(j.dir, "s%05d.ts"), filepath.Join(j.dir, "index.m3u8")}
+	if j.whole {
+		out = []string{"-movflags", "+faststart", "-f", "ipod", filepath.Join(j.dir, savedName)}
+	}
+	args = append(args, out...)
 	cmd := exec.CommandContext(ctx, p.ffmpeg, args...)
 	var errOut bytes.Buffer
 	cmd.Stderr = &errOut

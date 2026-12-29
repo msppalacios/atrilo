@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -169,16 +170,40 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
+	return s.read(w, u, b, blocks, in.Sound, s.Player.Start)
+}
+
+// save makes one chapter into a file for listening without a connection.
+func (s *Server) save(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	var in struct{ Sound string }
+	if err := read(w, r, &in); err != nil {
+		return err
+	}
+	blocks, err := s.blocks(b.ID, int(id(r, "n")))
+	if err != nil {
+		return err
+	}
+	blocks = slices.DeleteFunc(blocks, func(b blockRow) bool { return b.Kind == "img" })
+	return s.read(w, u, b, blocks, in.Sound, s.Player.Save)
+}
+
+type begin func(owner int64, id string, blocks []audio.Block, v audio.Voice, sound string) (*audio.Job, error)
+
+func (s *Server) read(w http.ResponseWriter, u *User, b bookRow, blocks []blockRow, sound string, start begin) error {
 	var list []audio.Block
 	for _, bl := range blocks {
 		list = append(list, audio.Block{N: bl.N, Text: bl.Text})
 	}
+	if len(list) == 0 {
+		return bad("there is nothing to read here")
+	}
 	set, err := s.readingSettings(u, b.ID)
 	if err != nil {
 		return err
-	}
-	if len(list) == 0 {
-		return bad("there is nothing to read here")
 	}
 	v, err := s.voiceFor(u, set)
 	if err != nil {
@@ -190,10 +215,25 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 		}
 	}
 	sid := store.Token()
-	if _, err := s.Player.Start(u.ID, sid, list, v, in.Sound); err != nil {
+	if _, err := start(u.ID, sid, list, v, sound); err != nil {
 		return bad("%v", err)
 	}
 	return reply(w, map[string]string{"id": sid})
+}
+
+func (s *Server) savedFile(w http.ResponseWriter, r *http.Request, u *User) error {
+	j, err := s.job(r, u)
+	if err != nil {
+		return err
+	}
+	path, ready := j.Saved()
+	if !ready {
+		return errNotFound
+	}
+	w.Header().Set("Content-Type", "audio/mp4")
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeFile(w, r, path)
+	return nil
 }
 
 func (s *Server) job(r *http.Request, u *User) (*audio.Job, error) {

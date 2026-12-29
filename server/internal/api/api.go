@@ -153,6 +153,8 @@ func (s *Server) Handler() http.Handler {
 	in("POST /api/play", s.play)
 	in("GET /api/play/{sid}/index.m3u8", s.playlist)
 	in("GET /api/play/{sid}/marks", s.marks)
+	in("GET /api/play/{sid}/save.m4a", s.savedFile)
+	in("POST /api/books/{id}/chapters/{n}/save", s.save)
 	in("GET /api/play/{sid}/{seg}", s.segmentFile)
 
 	owner("GET /api/people", s.people)

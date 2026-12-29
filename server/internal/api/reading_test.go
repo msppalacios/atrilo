@@ -113,6 +113,18 @@ func TestCharacterVoices(t *testing.T) {
 	}
 	mu.Unlock()
 
+	var saved struct{ ID string }
+	json.Unmarshal(ana.do("POST", at+"/chapters/0/save", map[string]string{}, 200), &saved)
+	for range 100 {
+		if strings.Contains(string(ana.do("GET", "/api/play/"+saved.ID+"/marks", nil, 200)), `"done":true`) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if got := ana.do("GET", "/api/play/"+saved.ID+"/save.m4a", nil, 200); len(got) < 1000 || string(got[4:8]) != "ftyp" {
+		t.Errorf("saved file of %d bytes", len(got))
+	}
+
 	var inv struct{ Invite string }
 	json.Unmarshal(ana.do("POST", "/api/invites", nil, 200), &inv)
 	ben := someone()
@@ -120,6 +132,8 @@ func TestCharacterVoices(t *testing.T) {
 	for _, path := range []string{"/reading", "/cast", "/lines/1"} {
 		ben.do("GET", at+path, nil, 404)
 	}
+	ben.do("POST", at+"/chapters/0/save", map[string]string{}, 404)
+	ben.do("GET", "/api/play/"+saved.ID+"/save.m4a", nil, 404)
 	ben.do("PUT", at+"/reading", map[string]string{"cast": "off"}, 404)
 	ben.do("PATCH", at+"/cast/"+string(who), map[string]string{"voice": "onyx"}, 404)
 	ben.do("PUT", at+"/lines/1", map[string]any{"q": 1, "who": 0}, 404)

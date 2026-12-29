@@ -1,6 +1,7 @@
 // One audio element for the whole app, fed by a stream the server makes.
 import Hls from 'hls.js/light'
-import { get, post, put } from './api'
+import { ApiError, get, post, put } from './api'
+import { holding, load, signature } from './offline.svelte'
 import { app } from './app.svelte'
 import { at } from './base'
 import { oops } from './toast.svelte'
@@ -35,6 +36,7 @@ let timer: ReturnType<typeof setInterval> | undefined
 const native = () => !!audio.canPlayType('application/vnd.apple.mpegurl') && (/Apple/.test(navigator.vendor) || !Hls.isSupported())
 
 function teardown() {
+  if (file === 'saved') URL.revokeObjectURL(audio.src)
   hls?.destroy()
   hls = null
   clearInterval(timer)
@@ -99,7 +101,12 @@ export async function play(book: FullBook, block: number) {
   start = block
   // Unlock audio while still inside the tap.
   audio.play().catch(() => {})
+  const here = holding(book.id, block)
   try {
+    const own = here ? await get<Record<string, string>>(`/books/${book.id}/reading`).catch(() => ({})) : {}
+    if (mine !== turn) return
+    // A saved chapter is used when it sounds as chosen, or nothing else can.
+    if (here && (!navigator.onLine || here.sig === signature({ ...app.settings, ...own }))) return await playSaved(here.key, block, mine)
     const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: app.settings.sound ?? '' })
     if (mine !== turn) return
     session = id
@@ -119,8 +126,25 @@ export async function play(book: FullBook, block: number) {
     poll()
     metadata()
   } catch (e) {
-    if (mine === turn) fail(e)
+    if (mine !== turn) return
+    if (here && e instanceof ApiError && e.status === 0) await playSaved(here.key, block, mine).catch(fail)
+    else fail(e)
   }
+}
+
+async function playSaved(key: string, block: number, mine: number) {
+  const chapter = await load(key)
+  if (mine !== turn) return
+  if (!chapter) throw new Error('That chapter is no longer on this device.')
+  marks = chapter.marks
+  done = true
+  start = chapter.first
+  file = 'saved'
+  audio.src = URL.createObjectURL(chapter.blob)
+  audio.currentTime = chapter.marks.find((m) => m.b >= block)?.s ?? 0
+  audio.playbackRate = Number(app.settings.speed ?? 1)
+  await audio.play()
+  metadata()
 }
 
 function fail(e: unknown) {
@@ -231,7 +255,7 @@ export function skip(seconds: number) {
 
 /** Starts the stream again, after the voice or sound changed. */
 export function restart() {
-  if (player.book && session && !recorded(player.book)) play(player.book, Math.max(player.block, 0))
+  if (player.book && (session || file === 'saved') && !recorded(player.book)) play(player.book, Math.max(player.block, 0))
 }
 
 export function setSpeed(speed: number) {

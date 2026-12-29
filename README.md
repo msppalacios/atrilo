@@ -4,7 +4,8 @@
 
 Listen to them, ask them anything, keep the lines you love. Free, open source and self-hosted.
 
-Atrilo reads EPUB and PDF books and plays your own audiobooks (MP3, M4B, or a zip of them). This is an early release: expect rough edges.
+Atrilo reads EPUB and PDF books and plays your own audiobooks (MP3, M4B, or a zip of them). Over HTTPS,
+chapters can be saved to a device and heard without a connection. This is an early release: expect rough edges.
 
 ## Install
 

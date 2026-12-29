@@ -29,7 +29,7 @@ fetch espeak https://codeload.github.com/espeak-ng/espeak-ng/tar.gz/refs/tags/1.
   --pkg-config-flags=--static \
   --enable-protocol=pipe,file \
   --enable-demuxer=pcm_s16le,mp3,ogg,flac,wav,aac,mov \
-  --enable-muxer=pcm_s16le,hls,mpegts,ogg,opus,flac,ffmetadata,image2pipe \
+  --enable-muxer=pcm_s16le,hls,mpegts,ogg,opus,flac,ffmetadata,image2pipe,ipod \
   --enable-decoder=pcm_s16le,mp3float,libopus,opus,flac,aac,mjpeg,png \
   --enable-encoder=pcm_s16le,aac,libopus,flac,mjpeg \
   --enable-parser=mpegaudio,opus,flac,aac,vorbis,mjpeg,png \
