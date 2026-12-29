@@ -1,0 +1,92 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"sync"
+	"time"
+
+	"atrilo/internal/ai"
+	"atrilo/internal/voice"
+)
+
+// program is a model program already running on this computer.
+type program struct {
+	Provider string      `json:"provider"`
+	Name     string      `json:"name"`
+	Models   []ai.Option `json:"models"`
+}
+
+// Where the usual programs listen.
+var localModels = []struct{ provider, name, url string }{
+	{"ollama", "Ollama", "http://127.0.0.1:11434/v1/models"},
+	{"lmstudio", "LM Studio", "http://127.0.0.1:1234/v1/models"},
+}
+
+// local lists the model programs on this computer, so their models are used
+// and nothing is downloaded twice.
+func (s *Server) local(w http.ResponseWriter, r *http.Request, _ *User) error {
+	ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+	defer cancel()
+	out := make([]*program, len(localModels))
+	var wait sync.WaitGroup
+	for i, p := range localModels {
+		wait.Go(func() {
+			if models := modelsAt(ctx, p.url); len(models) > 0 {
+				out[i] = &program{p.provider, p.name, models}
+			}
+		})
+	}
+	wait.Wait()
+	list := []*program{}
+	for _, f := range out {
+		if f != nil {
+			list = append(list, f)
+		}
+	}
+	return reply(w, list)
+}
+
+func modelsAt(ctx context.Context, url string) []ai.Option {
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	var in struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&in) != nil {
+		return nil
+	}
+	var out []ai.Option
+	for _, m := range in.Data {
+		if len(out) < 200 {
+			out = append(out, ai.Option{ID: m.ID, Name: m.ID})
+		}
+	}
+	return out
+}
+
+// voiceStorage says what the built-in voice takes, or would take, on disk.
+func (s *Server) voiceStorage(w http.ResponseWriter, _ *http.Request, _ *User) error {
+	return reply(w, map[string]int64{"kept": voice.Kept(s.VoiceDir), "needed": int64(voice.Needed())})
+}
+
+func (s *Server) removeVoice(w http.ResponseWriter, _ *http.Request, _ *User) error {
+	downloading.Lock()
+	defer downloading.Unlock()
+	s.Worker.Close()
+	if err := voice.Remove(s.VoiceDir); err != nil {
+		return err
+	}
+	return ok(w)
+}

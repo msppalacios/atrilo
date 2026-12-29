@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChevronRight } from '@lucide/svelte'
-  import { get, post } from '../lib/api'
+  import { del, get, post } from '../lib/api'
   import type { Phone } from '../lib/types'
   import { app, set, wants } from '../lib/app.svelte'
   import { hosting } from '../lib/shell'
@@ -19,6 +19,16 @@
   let background = $state(false)
   if (app.user?.owner && hosting) get<{ on: boolean }>('/background').then((b) => (background = b.on)).catch(() => {})
   const keep = (on: boolean) => post<{ on: boolean }>('/background', { on }).then((b) => (background = b.on)).catch(oops)
+
+  // What the built-in voice takes on disk, so it can be taken off again.
+  let voiceBytes = $state(0)
+  if (app.user?.owner) get<{ kept: number }>('/voices/storage').then((v) => (voiceBytes = v.kept)).catch(() => {})
+  let sure = $state(false)
+  async function removeVoice() {
+    if (!sure) return void (sure = true)
+    await del('/voices/download').then(() => (voiceBytes = 0), oops)
+    sure = false
+  }
 
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
   let voice = $derived.by(() => {
@@ -56,6 +66,12 @@
   <h2 class="mut">{app.user!.owner ? 'This server' : 'Your account'}</h2>
   {#if app.user!.owner}
     <button class="row" onclick={() => go('/settings/people')}><span class="grow">People</span><span class="val">{people || ''}<ChevronRight size={17} /></span></button>
+  {/if}
+  {#if voiceBytes}
+    <div class="row">
+      <span class="grow">Built-in voice<br /><small class="mut">{Math.round(voiceBytes / 1e6)} MB on {hosting ? 'this computer' : 'this server'}</small></span>
+      <button class="mut" onclick={removeVoice}>{sure ? 'Remove it' : 'Remove'}</button>
+    </div>
   {/if}
   <button class="row" onclick={() => go('/settings/services')}><span class="grow">Services and usage</span><ChevronRight size={17} /></button>
   {#if hosting}

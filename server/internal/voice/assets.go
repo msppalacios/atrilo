@@ -150,6 +150,7 @@ func Ensure(ctx context.Context, dir, id string) error {
 		want.Store(0)
 	}()
 	for _, f := range files {
+		borrow(f, filepath.Join(dir, f.name))
 		if err := fetch(ctx, f, filepath.Join(dir, f.name)); err != nil {
 			return err
 		}

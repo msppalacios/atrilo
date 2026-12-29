@@ -1,10 +1,16 @@
 <script lang="ts">
-  // First visit of an account: what to do with books, then the voice.
-  import { ArrowRight } from '@lucide/svelte'
+  import { fade } from 'svelte/transition'
+  // First visit of an account: what Atrilo does, what to do with books, then the
+  // voice, a model for chat, a book, and the phone.
+  import { ArrowRight, BookOpen, Headphones, MessageCircle, MessagesSquare } from '@lucide/svelte'
   import { get } from '../lib/api'
   import { app, loadBooks, set, wants } from '../lib/app.svelte'
   import { oops } from '../lib/toast.svelte'
-  import type { Voices } from '../lib/types'
+  import type { Provider, Voices } from '../lib/types'
+  import LocalModels from '../ui/LocalModels.svelte'
+  import ProviderIcon from '../ui/ProviderIcon.svelte'
+  import ServiceSheet from '../ui/ServiceSheet.svelte'
+  import Tour from '../ui/Tour.svelte'
   import { downloadVoice, type Amount } from '../lib/download'
   import Progress from '../ui/Progress.svelte'
   import { hosting } from '../lib/shell'
@@ -14,12 +20,17 @@
 
   const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']
   const ways = [
-    ['both', 'Listen and ask', 'Books read aloud, and a chat about them.'],
-    ['voice', 'Listen', 'Books read aloud.'],
-    ['chat', 'Ask', 'Read yourself, and chat about the book.'],
-    ['neither', 'Just read', 'No voices or chat. Nothing to set up.'],
-  ]
-  let step = $state(0)
+    ['both', 'Listen and ask', 'Books read aloud, and a chat about them.', MessagesSquare],
+    ['voice', 'Listen', 'Books read aloud.', Headphones],
+    ['chat', 'Ask', 'Read yourself, and chat about the book.', MessageCircle],
+    ['neither', 'Just read', 'No voices or chat. Nothing to set up.', BookOpen],
+  ] as const
+  let step = $state<'tour' | 'ways' | 'voice' | 'model' | 'book' | 'phone'>('tour')
+  let providers = $state<Provider[]>([])
+  let adding = $state('')
+  // Programs listed above their provider rows, which then drop out.
+  let found = $state<string[]>([])
+  let needed = $state(0)
   let voices = $state<Voices | null>(null)
   let downloading = $state(false)
   let amount = $state<Amount>({ done: 0, total: 0 })
@@ -29,9 +40,24 @@
     if (wants.voice) {
       voices = await get<Voices>('/voices').catch(() => null)
       const v = voices
-      if (v && !v.builtinProblem && !v.installed.af_heart) return void (step = 1)
+      if (v && !v.builtinProblem && !v.installed.af_heart) {
+        needed = await get<{ needed: number }>('/voices/storage').then((s) => s.needed, () => 0)
+        return void (step = 'voice')
+      }
     }
-    step = 2
+    await model()
+  }
+
+  // A chat needs a model, unless one is already set up.
+  async function model() {
+    if (wants.chat) {
+      const s = await get<{ providers: Provider[]; services: { chat?: unknown } }>('/services').catch(() => null)
+      if (s && !s.services.chat) {
+        providers = s.providers.filter((p) => p.chat)
+        return void (step = 'model')
+      }
+    }
+    step = 'book'
   }
 
   async function download() {
@@ -39,7 +65,7 @@
     try {
       amount = { done: 0, total: 0 }
       await downloadVoice('af_heart', (a) => (amount = a))
-      step = 2
+      await model()
     } catch (e) {
       oops(e)
     } finally {
@@ -52,9 +78,12 @@
 
   async function added() {
     await loadBooks().catch(oops)
-    if (keeper) step = 3
+    if (keeper) step = 'phone'
     else await finish()
   }
+
+  // The steps this person will pass through, for the marks at the top.
+  let order = $derived(['ways', 'voice', 'model', 'book', ...(keeper ? ['phone'] : [])])
 
   async function finish() {
     await set({ onboarded: 'yes' }).catch(oops)
@@ -63,44 +92,68 @@
 </script>
 
 <div class="on">
-  <Gradient pal={MOBY} setup />
-  <div class="body">
-    <div class="steps">{#each keeper ? [0, 1, 2, 3] : [0, 1, 2] as i (i)}<i class:done={i <= step}></i>{/each}</div>
-    {#if step === 0}
+  <!-- The tour is on black, as drawn; the light comes up with the first question. -->
+  {#if step !== 'tour'}<div class="glow" transition:fade={{ duration: 500 }}><Gradient pal={MOBY} setup /></div>{/if}
+  <div class="body" class:wide={step === 'model'}>
+    {#if step === 'tour'}
+      <Tour done={() => (step = 'ways')} />
+    {:else}
+      <div class="steps">{#each order as id, i (id)}<i class:done={i <= order.indexOf(step)}></i>{/each}</div>
+    {/if}
+    {#if step === 'ways'}
       <section class="in">
         <h1 class="disp">How do you want<br />your books?</h1>
-        {#each ways as [id, title, line] (id)}
+        {#each ways as [id, title, line, Icon] (id)}
           <button class="row" onclick={() => pick(id)}>
+            <Icon size={22} />
             <span class="grow"><strong>{title}</strong><span class="sub">{line}</span></span>
             <ArrowRight size={20} />
           </button>
         {/each}
         <p class="sub note">You can change this later in Settings.</p>
       </section>
-    {:else if step === 1}
+    {:else if step === 'voice'}
       <section class="in">
         <h1 class="disp">Get the voice</h1>
-        <p class="sub">A voice that runs on your server, free and private. It is a download of about 100 MB, once.</p>
+        <p class="sub">A voice that runs on {keeper ? 'this computer' : 'your server'}, free and private. It is a download of {needed ? `about ${needed} MB` : 'about 130 MB'}, once. You can remove it in Settings.</p>
         {#if downloading}
           <Progress {amount} label="Downloading" />
         {:else}
           <button class="btn" onclick={download}>Download</button>
         {/if}
-        <button class="btn g" onclick={() => (step = 2)} disabled={downloading}>Not now</button>
+        <button class="btn g" onclick={model} disabled={downloading}>Not now</button>
       </section>
-    {:else if step === 2}
+    {:else if step === 'model'}
+      <section class="in">
+        <h1 class="disp">Add a model<br />for chat</h1>
+        <p class="sub">Pick a service, get its key from the page it opens, then paste and check. Free ones may train on what you send.</p>
+        <LocalModels bind:found used={() => (step = 'book')} />
+        <div class="providers">
+          {#each providers.filter((p) => !found.includes(p.id)) as p (p.id)}
+            <button class="row" onclick={() => (adding = p.id)}>
+              <ProviderIcon id={p.id} />
+              <span class="grow"><strong>{p.name}</strong><span class="sub">{p.note}</span></span>
+              <ArrowRight size={18} />
+            </button>
+          {/each}
+        </div>
+        <button class="btn g" onclick={() => (step = 'book')}>Not now</button>
+      </section>
+    {:else if step === 'book'}
       <section class="in">
         <h1 class="disp">Add your<br />first book</h1>
-        <p class="sub">EPUB or PDF.</p>
+        <p class="sub">EPUB, PDF or an audiobook.</p>
         <AddBook done={added}>{#snippet children(pick, busy, status)}<button class="btn" onclick={pick} disabled={busy}>{busy ? status : 'Choose a file'}</button>{/snippet}</AddBook>
-        <button class="btn g" onclick={() => (keeper ? (step = 3) : finish())}>Later</button>
-        {#if wants.chat && app.user}<p class="sub note">Chat needs a model. Add one any time in Settings, free ones included.</p>{/if}
+        <button class="btn g" onclick={() => (keeper ? (step = 'phone') : finish())}>Later</button>
       </section>
-    {:else}
+    {:else if step === 'phone'}
       <section class="in"><PhoneAccess done={finish} /></section>
     {/if}
   </div>
 </div>
+{#if adding}
+  <ServiceSheet {providers} services={{}} kind="chat" start={adding} close={() => (adding = '')} saved={() => (step = 'book')} />
+{/if}
 
 <style>
   .on {
@@ -144,6 +197,17 @@
     section {
       margin-bottom: auto;
     }
+  }
+  .body.wide {
+    max-width: 460px;
+  }
+  .glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .providers strong {
+    font-weight: 500;
   }
   h1 {
     font-size: 36px;
