@@ -18,14 +18,16 @@ jobs:
           git init -q .
           git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"
           git checkout -q FETCH_HEAD
-      - name: Go
+      - name: macOS tools
         if: runner.os == 'macOS'
-        run: command -v go || brew install --quiet go
+        run: |
+          command -v go || brew install --quiet go
+          brew install --quiet ffmpeg espeak-ng
       - name: Linux libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev
+          sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev ffmpeg espeak-ng
       - name: Rust tools
         if: runner.os == 'Linux'
         run: rustup component add rustfmt clippy
