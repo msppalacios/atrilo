@@ -24,12 +24,14 @@ func epub(t *testing.T, title string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
-	for name, body := range map[string]string{
-		"META-INF/container.xml": `<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>`,
-		"c.opf": `<package><metadata><title>` + title + `</title><creator>A</creator></metadata>
-<manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>`,
-		"a.xhtml": `<html><body><h1>One</h1><p>The whale is white and very large indeed.</p><p>The captain wants it.</p></body></html>`,
+	// In a fixed order: the same book must be the same bytes every time.
+	for _, f := range [][2]string{
+		{"META-INF/container.xml", `<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>`},
+		{"c.opf", `<package><metadata><title>` + title + `</title><creator>A</creator></metadata>
+<manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>`},
+		{"a.xhtml", `<html><body><h1>One</h1><p>The whale is white and very large indeed.</p><p>The captain wants it.</p></body></html>`},
 	} {
+		name, body := f[0], f[1]
 		w, err := z.Create(name)
 		if err != nil {
 			t.Fatal(err)
