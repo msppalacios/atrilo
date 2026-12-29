@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadVoice, percent, type Amount } from '../lib/download'
   // How one book is read. Anything left alone follows the person's own choices.
   import { ChevronRight } from '@lucide/svelte'
   import { get, post, put } from '../lib/api'
@@ -23,6 +24,7 @@
   let people = $state(0)
   let picking = $state(false)
   let busy = $state('')
+  let amount = $state<Amount>({ done: 0, total: 0 })
   let saving = $state<'' | 'choose' | 'working'>('')
   let step = $state('')
 
@@ -69,7 +71,8 @@
     try {
       if (!remote && data && !data.installed[voice]) {
         busy = voice
-        await post('/voices/download', { voice })
+        amount = { done: 0, total: 0 }
+        await downloadVoice(voice, (a) => (amount = a))
         data = await get<Voices>('/voices')
       }
       await save(remote ? { useService: 'yes', serviceVoice: voice, voice: '' } : { useService: 'no', voice, serviceVoice: '' })
@@ -173,7 +176,7 @@
     {#if !data.builtinProblem}
       {#each data.builtin as v (v.id)}
         <button class="row" disabled={!!busy} onclick={() => pick(v.id, false)}>
-          <span class="grow">{v.name}<br /><small class="mut">{v.about}</small></span><span class="mut">{busy === v.id ? 'Downloading…' : own.voice === v.id ? '✓' : ''}</span>
+          <span class="grow">{v.name}<br /><small class="mut">{v.about}</small></span><span class="mut">{busy === v.id ? `Downloading ${percent(amount)}` : own.voice === v.id ? '✓' : ''}</span>
         </button>
       {/each}
     {/if}

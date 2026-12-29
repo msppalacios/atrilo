@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadVoice, percent, type Amount } from '../lib/download'
   import { Search } from '@lucide/svelte'
   import { get, post } from '../lib/api'
   import { app, set } from '../lib/app.svelte'
@@ -13,6 +14,7 @@
   const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']
   let data = $state<Voices | null>(null)
   let busy = $state('')
+  let amount = $state<Amount>({ done: 0, total: 0 })
   let searching = $state(false)
   let query = $state('')
   const load = () => get<Voices>('/voices').then((v) => (data = v)).catch(oops)
@@ -34,7 +36,8 @@
       else {
         if (data && !data.installed[id]) {
           busy = id
-          await post('/voices/download', { voice: id })
+          amount = { done: 0, total: 0 }
+          await downloadVoice(id, (a) => (amount = a))
           await load()
         }
         await set({ voice: id })
@@ -76,7 +79,7 @@
     {#each shown as v (v.id)}
       <button class="row voice" class:on={v.id === current} aria-pressed={v.id === current} disabled={!!busy || (!service && !!data.builtinProblem)} onclick={() => pick(v.id)}>
         <span class="grow disp">{v.name}</span>
-        <span class="mut">{busy === v.id ? 'Downloading…' : v.about || (!service && !data.installed[v.id] ? 'Tap to download' : '')}</span>
+        <span class="mut">{busy === v.id ? `Downloading ${percent(amount)}` : v.about || (!service && !data.installed[v.id] ? 'Tap to download' : '')}</span>
       </button>
     {/each}
     {#if service && !list.length}

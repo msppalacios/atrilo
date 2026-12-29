@@ -114,6 +114,12 @@ func (s *Server) downloadVoice(w http.ResponseWriter, r *http.Request, _ *User) 
 	return ok(w)
 }
 
+// downloadProgress says how far the voice download under way has got.
+func (s *Server) downloadProgress(w http.ResponseWriter, _ *http.Request, _ *User) error {
+	done, total := voice.Progress()
+	return reply(w, map[string]int64{"done": done, "total": total})
+}
+
 // voiceFor builds the voice chosen by these settings.
 func (s *Server) voiceFor(u *User, set map[string]string) (audio.Voice, error) {
 	local := set["voice"]

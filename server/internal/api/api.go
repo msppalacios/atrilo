@@ -150,6 +150,7 @@ func (s *Server) Handler() http.Handler {
 	in("PUT /api/books/{id}/lines/{block}", s.putLine)
 	in("GET /api/voices", s.voices)
 	in("POST /api/voices/download", s.downloadVoice)
+	in("GET /api/voices/download", s.downloadProgress)
 	in("POST /api/play", s.play)
 	in("GET /api/play/{sid}/index.m3u8", s.playlist)
 	in("GET /api/play/{sid}/marks", s.marks)

@@ -6,10 +6,11 @@
 <title>Atrilo</title>
 <style>
 /*fonts*/
+:root{--top:42px;--bot:14px;--mut:#99968f;--btn:#f1efeb;--btnfg:#0b0b0b}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#000;color:#f1efeb;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.012em;min-height:100vh;overflow:hidden}
 canvas{position:fixed;inset:0;width:100%;height:100%}
-main{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 10vw}
+main{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:var(--top) 24px}
 section{width:100%;max-width:380px;animation:in .4s cubic-bezier(.2,.7,.2,1) both}
 @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 h1{font-family:Bricolage,system-ui,sans-serif;font-size:42px;line-height:1.05;letter-spacing:-.035em;margin-bottom:28px}
@@ -30,9 +31,13 @@ label.check input{margin-top:3px;accent-color:#ff8a63;width:18px;height:18px}
 .btn.g{background:none;color:#f1efeb;box-shadow:inset 0 0 0 1px rgba(255,255,255,.26)}
 .problem{color:#ffb4a0;margin-top:12px;min-height:1.4em}
 [hidden]{display:none}
+#opening{position:fixed;inset:0;z-index:2;background:#000;transition:opacity .45s}
+#opening.leaving{opacity:0}
+#opening .btn{min-height:54px;height:auto;border-radius:27px;font-size:17px;padding:0 26px}
 </style>
 </head>
-<body>
+<body data-first>
+<div id="opening"></div>
 <canvas aria-hidden="true"></canvas>
 <main>
   <section id="where">

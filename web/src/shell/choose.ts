@@ -1,7 +1,9 @@
 // The first screen of the Mac and Linux apps: where the books are. It is one
 // self-contained page, because there is no server yet to load it from. The apps
 // act on the atrilo: links it opens.
+import { mount, unmount } from 'svelte'
 import { light, mix } from '../lib/light'
+import Opening from '../ui/Opening.svelte'
 
 const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']
 const ROSE = ['#1b1036', '#46245f', '#d9628f', '#ffb3b0']
@@ -74,3 +76,20 @@ document.querySelector('#local form')!.addEventListener('submit', (e) => {
   const phone = document.querySelector<HTMLInputElement>('#phone')!.checked
   location.href = 'atrilo://local?phone=' + (phone ? '1' : '0')
 })
+
+// The greeting comes first, once: the app says when this is its first start.
+const opening = document.querySelector<HTMLElement>('#opening')!
+if (document.body.hasAttribute('data-first')) {
+  const greeting = mount(Opening, {
+    target: opening,
+    props: {
+      onstart: () => {
+        opening.classList.add('leaving')
+        setTimeout(() => {
+          unmount(greeting)
+          opening.remove()
+        }, 450)
+      },
+    },
+  })
+} else opening.remove()

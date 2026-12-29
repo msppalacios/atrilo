@@ -1,10 +1,12 @@
 <script lang="ts">
   // First visit of an account: what to do with books, then the voice.
   import { ArrowRight } from '@lucide/svelte'
-  import { get, post } from '../lib/api'
+  import { get } from '../lib/api'
   import { app, loadBooks, set, wants } from '../lib/app.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Voices } from '../lib/types'
+  import { downloadVoice, type Amount } from '../lib/download'
+  import Progress from '../ui/Progress.svelte'
   import AddBook from '../ui/AddBook.svelte'
   import Gradient from '../ui/Gradient.svelte'
 
@@ -18,6 +20,7 @@
   let step = $state(0)
   let voices = $state<Voices | null>(null)
   let downloading = $state(false)
+  let amount = $state<Amount>({ done: 0, total: 0 })
 
   async function pick(way: string) {
     await set({ talking: way }).catch(oops)
@@ -32,7 +35,8 @@
   async function download() {
     downloading = true
     try {
-      await post('/voices/download', { voice: 'af_heart' })
+      amount = { done: 0, total: 0 }
+      await downloadVoice('af_heart', (a) => (amount = a))
       step = 2
     } catch (e) {
       oops(e)
@@ -66,14 +70,18 @@
       <section class="in">
         <h1 class="disp">Get the voice</h1>
         <p class="sub">A voice that runs on your server, free and private. It is a download of about 100 MB, once.</p>
-        <button class="btn" onclick={download} disabled={downloading}>{downloading ? 'Downloading…' : 'Download'}</button>
+        {#if downloading}
+          <Progress {amount} label="Downloading" />
+        {:else}
+          <button class="btn" onclick={download}>Download</button>
+        {/if}
         <button class="btn g" onclick={() => (step = 2)} disabled={downloading}>Not now</button>
       </section>
     {:else}
       <section class="in">
         <h1 class="disp">Add your<br />first book</h1>
         <p class="sub">EPUB or PDF.</p>
-        <AddBook done={finish}>{#snippet children(pick, busy)}<button class="btn" onclick={pick} disabled={busy}>{busy ? 'Adding…' : 'Choose a file'}</button>{/snippet}</AddBook>
+        <AddBook done={finish}>{#snippet children(pick, busy, status)}<button class="btn" onclick={pick} disabled={busy}>{busy ? status : 'Choose a file'}</button>{/snippet}</AddBook>
         <button class="btn g" onclick={finish}>Later</button>
         {#if wants.chat && app.user}<p class="sub note">Chat needs a model. Add one any time in Settings, free ones included.</p>{/if}
       </section>
@@ -117,6 +125,12 @@
     display: grid;
     gap: 10px;
     padding-bottom: 8px;
+  }
+  /* In a window the questions sit in its middle; on a phone, under the thumb. */
+  @media (min-width: 700px) {
+    section {
+      margin-bottom: auto;
+    }
   }
   h1 {
     font-size: 36px;

@@ -105,7 +105,7 @@
         <h1 class="disp title">Library</h1>
         <div class="buttons">
           <AddBook done={() => loadBooks().catch(oops)}>
-            {#snippet children(pick, busy)}<button class="rnd gl" aria-label="Add a book" onclick={pick} disabled={busy}>{#if busy}…{:else}<Plus size={22} />{/if}</button>{/snippet}
+            {#snippet children(pick, busy, status)}<button class="rnd gl" aria-label={busy ? status : 'Add a book'} title={busy ? status : undefined} onclick={pick} disabled={busy}>{#if busy}<small>{status.match(/\d+%/)?.[0] ?? '…'}</small>{:else}<Plus size={22} />{/if}</button>{/snippet}
           </AddBook>
           <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} /></button>
         </div>
@@ -147,7 +147,7 @@
         <h2 class="disp">Add your<br />first book</h2>
         <p class="mut">EPUB, PDF or an audiobook.</p>
         <AddBook done={() => loadBooks().catch(oops)}>
-          {#snippet children(pick, busy)}<button class="btn" onclick={pick} disabled={busy}>{busy ? 'Adding…' : 'Choose a file'}</button>{/snippet}
+          {#snippet children(pick, busy, status)}<button class="btn" onclick={pick} disabled={busy}>{busy ? status : 'Choose a file'}</button>{/snippet}
         </AddBook>
       </div>
     {:else}

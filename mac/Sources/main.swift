@@ -139,6 +139,17 @@ func freePort(_ wanted: UInt16) -> UInt16? {
 
 func isFree(_ port: UInt16) -> Bool { freePort(port) != nil }
 
+/// Moves the window when dragged, and zooms it when double-clicked, as a title bar does.
+final class DragStrip: NSView {
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            window?.performZoom(nil)
+        } else {
+            window?.performDrag(with: event)
+        }
+    }
+}
+
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var window: NSWindow!
     private var view: WKWebView!
@@ -152,6 +163,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         NSApp.mainMenu = menus()
         let settings = WKWebViewConfiguration()
         settings.mediaTypesRequiringUserActionForPlayback = []
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        settings.applicationNameForUserAgent = "AtriloApp/\(version) (mac)"
         view = WKWebView(frame: .zero, configuration: settings)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -159,13 +172,23 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Atrilo"
+        // The page reaches the top edge, under the window's buttons.
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.backgroundColor = .black
         window.appearance = NSAppearance(named: .darkAqua)
         window.contentMinSize = NSSize(width: 380, height: 560)
         window.contentView = view
+        // The web view takes every click, so a strip along the top moves the window.
+        let strip = DragStrip()
+        strip.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(strip)
+        NSLayoutConstraint.activate([
+            strip.topAnchor.constraint(equalTo: view.topAnchor), strip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            strip.trailingAnchor.constraint(equalTo: view.trailingAnchor), strip.heightAnchor.constraint(equalToConstant: 32),
+        ])
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
@@ -191,7 +214,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     private func start(_ place: Place) {
         switch place {
-        case .unset: choose()
+        case .unset: choose(first: true)
         case .server(let url): open(url, at: url)
         case .local(let phone):
             do {
@@ -213,12 +236,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 
     /// Loads the first screen, with what went wrong if something did.
-    private func choose(_ problem: String = "") {
+    private func choose(_ problem: String = "", first: Bool = false) {
         guard let file = Bundle.main.url(forResource: "choose", withExtension: "html"),
             var page = try? String(contentsOf: file, encoding: .utf8)
         else { return }
         let safe = problem.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
         page = page.replacingOccurrences(of: "<!--problem-->", with: "<p class=\"problem\" role=\"alert\">\(safe)</p>")
+        if !first { page = page.replacingOccurrences(of: "<body data-first>", with: "<body>") }
         origin = nil
         view.loadHTMLString(page, baseURL: nil)
     }
