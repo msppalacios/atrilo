@@ -6,7 +6,7 @@ services:
     image: atrilo
     container_name: atrilo
     ports:
-      - "8484:8484"
+      - "8484:8484" # the first number is the port on your server
     volumes:
       - atrilo:/data
     restart: unless-stopped

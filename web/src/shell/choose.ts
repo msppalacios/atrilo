@@ -66,7 +66,7 @@ document.querySelector('#server form')!.addEventListener('submit', (e) => {
     return
   }
   problem.textContent = ''
-  location.href = 'atrilo://server?url=' + encodeURIComponent(url.origin)
+  location.href = 'atrilo://server?url=' + encodeURIComponent(url.origin + url.pathname.replace(/\/+$/, ''))
 })
 
 document.querySelector('#local form')!.addEventListener('submit', (e) => {

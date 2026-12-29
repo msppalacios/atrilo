@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { base } from '../lib/base'
   import { copy } from '../lib/copy'
   import { del, get, patch, post } from '../lib/api'
   import { oops, say } from '../lib/toast.svelte'
@@ -18,7 +19,7 @@
   async function invite() {
     try {
       const { invite, address } = await post<{ invite: string; address?: string }>('/invites')
-      link = `${address ?? location.origin}/join#${invite}`
+      link = `${address ?? location.origin}${base}/join#${invite}`
     } catch (e) {
       oops(e)
     }

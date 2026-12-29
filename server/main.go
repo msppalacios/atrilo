@@ -91,7 +91,8 @@ func envInt(name string, fallback int64) int64 {
 }
 
 func run() error {
-	addr := flag.String("listen", env("ATRILO_LISTEN", ":8484"), "address to serve on; 127.0.0.1:8484 for this computer only")
+	addr := flag.String("listen", env("ATRILO_LISTEN", ":"+env("ATRILO_PORT", "8484")), "address to serve on; 127.0.0.1:8484 for this computer only")
+	basePath := flag.String("base-path", env("ATRILO_BASE_PATH", ""), "path Atrilo is served under behind a proxy, such as /atrilo")
 	data := flag.String("data", dataDir(), "library folder")
 	funnel := flag.Bool("tailscale", env("ATRILO_TAILSCALE", "") == "yes", "also serve at a Tailscale HTTPS address")
 	name := flag.String("tailscale-name", env("ATRILO_TAILSCALE_NAME", "atrilo"), "machine name on Tailscale (appears in a public certificate log)")
@@ -104,6 +105,10 @@ func run() error {
 		return nil
 	}
 
+	base, err := api.CleanBasePath(*basePath)
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(*data)
 	if err != nil {
 		return err
@@ -125,7 +130,7 @@ func run() error {
 	worker := &voice.Worker{Dir: voiceDir, Idle: size.Idle}
 	defer worker.Close()
 
-	s := &api.Server{Store: st, Player: player, Worker: worker, VoiceDir: voiceDir, Web: web.Files(), Version: version}
+	s := &api.Server{Store: st, Player: player, Worker: worker, VoiceDir: voiceDir, Web: web.Files(), Version: version, BasePath: base}
 	var users int
 	if err := st.DB.QueryRow("SELECT count(*) FROM users").Scan(&users); err != nil {
 		return err
@@ -153,6 +158,9 @@ func run() error {
 		return &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
 	}
 	ln, err := net.Listen("tcp", *addr)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return fmt.Errorf("%s is already used by another program; choose another port with ATRILO_PORT", *addr)
+	}
 	if err != nil {
 		return err
 	}
@@ -160,9 +168,9 @@ func run() error {
 	errs := make(chan error, 2)
 	go func() { errs <- local.Serve(ln) }()
 	if at := ln.Addr().(*net.TCPAddr); at.IP.IsUnspecified() {
-		fmt.Printf("Atrilo %s is listening on port %d. Open http://<this server's address>:%d\n", version, at.Port, at.Port)
+		fmt.Printf("Atrilo %s is listening on port %d. Open http://<this server's address>:%d%s\n", version, at.Port, at.Port, base)
 	} else {
-		fmt.Printf("Atrilo %s is at http://%s\n", version, at)
+		fmt.Printf("Atrilo %s is at http://%s%s\n", version, at, base)
 	}
 	if s.SetupCode != "" {
 		fmt.Printf("Setup code: %s\n", s.SetupCode)

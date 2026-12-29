@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [svelte()],
+  // Relative, so that the server can put the site under any path.
+  base: './',
   build: {
     outDir: '../server/internal/web/dist',
     emptyOutDir: true,

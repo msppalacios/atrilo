@@ -31,7 +31,8 @@ Or with the `atrilo-server` package, which starts it for you:
     sudo cat /var/lib/atrilo/setup-code
 
 Then open `http://<your server>:8484` and create your account. Open port 8484 if your provider has
-a firewall. For HTTPS, put your usual reverse proxy in front: see [docs/server.md](docs/server.md).
+a firewall. To use another port, a path such as `/atrilo`, or HTTPS, see
+[docs/server.md](docs/server.md).
 
 ## Build
 

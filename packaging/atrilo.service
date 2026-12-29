@@ -4,7 +4,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-# Settings such as ATRILO_LISTEN or ATRILO_TAILSCALE go in /etc/atrilo.env.
+# Settings such as ATRILO_PORT go in /etc/atrilo.env.
 Environment=ATRILO_DATA=/var/lib/atrilo
 EnvironmentFile=-/etc/atrilo.env
 ExecStart=/usr/bin/atrilo

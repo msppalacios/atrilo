@@ -1,8 +1,7 @@
 # Running the server
 
-Atrilo listens on port 8484 on every address, as other self-hosted apps do. The first visitor needs
-the setup code from the server's log to create the owner account, so a stranger who finds a new
-server cannot claim it.
+Open `http://<your server>:8484` and create the owner account with the setup code:
+`sudo cat /var/lib/atrilo/setup-code` for the Linux package, `docker compose logs` for Docker.
 
 ## Settings
 
@@ -11,24 +10,45 @@ Environment variables. With the Linux package, put them in `/etc/atrilo.env` and
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `ATRILO_LISTEN` | `:8484` | Address and port. `127.0.0.1:8484` when only a proxy on this machine should reach it. |
+| `ATRILO_PORT` | `8484` | Port. With Docker, change the first number under `ports` instead. |
+| `ATRILO_BASE_PATH` | none | Path behind a proxy, such as `/atrilo`. |
+| `ATRILO_LISTEN` | every address | Address and port together. `127.0.0.1:8484` when only a proxy on this machine should reach Atrilo. |
 | `ATRILO_DATA` | `/var/lib/atrilo`, `/data` in Docker | Where the library lives. Back up this folder. |
 | `ATRILO_CACHE_MB` | a tenth of free space | Most space for saved speech. |
 
+## Other apps on the same server
+
+Each app needs its own port. If 8484 is taken, set `ATRILO_PORT`; the log says so when it is.
+
+To share a domain between apps, give each a subdomain (`books.example.com`) or a path
+(`example.com/atrilo`). Apps under one domain can act for each other in the browser, so use a path
+only if you trust all of them.
+
+For a path, set `ATRILO_BASE_PATH=/atrilo` and pass the path on to Atrilo. Caddy:
+
+    example.com {
+        redir /atrilo /atrilo/
+        handle /atrilo/* {
+            reverse_proxy 127.0.0.1:8484
+        }
+    }
+
+nginx: use the configuration below with `location /atrilo/` in place of `location /`, and keep
+`proxy_pass` without a path after the port.
+
 ## HTTPS
 
-Plain HTTP works, but anyone between you and the server can read what you send, your password
-included. On the internet, put a reverse proxy with a certificate in front, and set
-`ATRILO_LISTEN=127.0.0.1:8484` (with Docker, publish `"127.0.0.1:8484:8484"`). Phones only install
-a web app, as opposed to a shortcut, from an HTTPS address.
+Plain HTTP is not encrypted. On the internet, put a reverse proxy with a certificate in front and
+set `ATRILO_LISTEN=127.0.0.1:8484` (with Docker, publish `"127.0.0.1:8484:8484"`). Phones need
+HTTPS to install the web app.
 
-Caddy gets and renews the certificate itself:
+Caddy:
 
     books.example.com {
         reverse_proxy 127.0.0.1:8484
     }
 
-nginx, with a certificate you already have:
+nginx:
 
     server {
         listen 443 ssl;
@@ -42,12 +62,13 @@ nginx, with a certificate you already have:
             proxy_set_header X-Forwarded-Proto $scheme;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_http_version 1.1;
-            proxy_buffering off;          # chat answers arrive as they are written
-            proxy_read_timeout 600s;      # the first download of a voice takes a while
-            client_max_body_size 200m;    # books
+            proxy_buffering off;
+            proxy_read_timeout 600s;
+            client_max_body_size 200m;
         }
     }
 
 ## Tailscale
 
-Optional. `atrilo -tailscale` also serves at a Tailscale HTTPS address, without opening any port.
+`atrilo -tailscale`, or `ATRILO_TAILSCALE=yes`, also serves at a Tailscale HTTPS address without
+opening any port.

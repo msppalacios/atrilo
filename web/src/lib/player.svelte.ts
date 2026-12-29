@@ -2,6 +2,7 @@
 import Hls from 'hls.js/light'
 import { get, post, put } from './api'
 import { app } from './app.svelte'
+import { at } from './base'
 import { oops } from './toast.svelte'
 import type { Block, FullBook, Mark } from './types'
 
@@ -55,7 +56,7 @@ export async function play(book: FullBook, block: number) {
     const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: app.settings.sound ?? '' })
     if (mine !== turn) return
     session = id
-    const url = `/api/play/${id}/index.m3u8`
+    const url = at(`/api/play/${id}/index.m3u8`)
     if (native()) audio.src = url
     else {
       // The first sentence can take a while: the server is still making it.
@@ -189,7 +190,7 @@ function metadata() {
     artist: b.author,
     album: b.title,
     // Android puts this picture on the lock screen and the notification.
-    artwork: [b.cover ? { src: `/api/books/${b.id}/cover` } : { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }],
+    artwork: [b.cover ? { src: at(`/api/books/${b.id}/cover`) } : { src: at('/icon-512.png'), sizes: '512x512', type: 'image/png' }],
   })
   const actions: [MediaSessionAction, () => void][] = [
     ['play', toggle],

@@ -19,7 +19,6 @@ import (
 )
 
 const (
-	cookie = "atrilo"
 	// Argon2id as recommended by OWASP: 19 MiB, 2 passes, 1 thread.
 	argonMemory, argonTime = 19 * 1024, 2
 )
@@ -223,6 +222,17 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
 	return s.startSession(w, r, uid)
 }
 
+// cookie is named after the library, because browsers share cookies between the
+// ports of one host.
+func (s *Server) cookie(value string, age int) *http.Cookie {
+	path := s.BasePath
+	if path == "" {
+		path = "/"
+	}
+	return &http.Cookie{Name: "atrilo-" + s.Store.ID(), Value: value, Path: path, MaxAge: age,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode}
+}
+
 // secure reports whether the browser reached us over HTTPS.
 func secure(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
@@ -233,8 +243,9 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, uid int64)
 	if _, err := s.Store.DB.Exec("INSERT INTO sessions(hash, user_id, device) VALUES (?, ?, ?)", store.Hash(token), uid, device(r.UserAgent())); err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookie, Value: token, Path: "/", MaxAge: 180 * 24 * 3600,
-		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: secure(r)})
+	c := s.cookie(token, 180*24*3600)
+	c.Secure = secure(r)
+	http.SetCookie(w, c)
 	return ok(w)
 }
 
@@ -255,7 +266,7 @@ func device(agent string) string {
 
 func (s *Server) user(r *http.Request) (*User, error) {
 	denied := fail{http.StatusUnauthorized, "sign in first"}
-	c, err := r.Cookie(cookie)
+	c, err := r.Cookie(s.cookie("", 0).Name)
 	if err != nil {
 		return nil, denied
 	}
@@ -276,7 +287,7 @@ func (s *Server) logout(w http.ResponseWriter, _ *http.Request, u *User) error {
 	if _, err := s.Store.DB.Exec("DELETE FROM sessions WHERE id = ?", u.session); err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookie, Path: "/", MaxAge: -1})
+	http.SetCookie(w, s.cookie("", -1))
 	return ok(w)
 }
 

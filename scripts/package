@@ -71,8 +71,14 @@ if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
   systemctl enable atrilo >/dev/null 2>&1
   systemctl restart atrilo
-  echo "Atrilo is running: open http://<this server's address>:8484"
-  echo "Setup code: sudo cat /var/lib/atrilo/setup-code"
+  port=$(sed -n 's/^ATRILO_PORT=//p' /etc/atrilo.env 2>/dev/null)
+  sleep 2
+  if systemctl is-active --quiet atrilo; then
+    echo "Atrilo is running: open http://<this server's address>:${port:-8484}"
+    echo "Setup code: sudo cat /var/lib/atrilo/setup-code"
+  else
+    echo "Atrilo did not start: sudo journalctl -u atrilo"
+  fi
 fi
 START
     cat >"$work/stop.sh" <<'STOP'
