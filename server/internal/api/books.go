@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/msppalacios/atrilo/server/internal/book"
+	"atrilo/internal/book"
 )
 
 const (

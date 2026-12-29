@@ -14,9 +14,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/msppalacios/atrilo/server/internal/ai"
-	"github.com/msppalacios/atrilo/server/internal/audio"
-	"github.com/msppalacios/atrilo/server/internal/voice"
+	"atrilo/internal/ai"
+	"atrilo/internal/audio"
+	"atrilo/internal/voice"
 )
 
 // What a book may set for itself, and the values each takes (nil: any).

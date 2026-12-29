@@ -1,4 +1,4 @@
-module github.com/msppalacios/atrilo/server
+module atrilo
 
 go 1.27.5
 

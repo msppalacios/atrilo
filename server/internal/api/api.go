@@ -16,9 +16,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/msppalacios/atrilo/server/internal/audio"
-	"github.com/msppalacios/atrilo/server/internal/store"
-	"github.com/msppalacios/atrilo/server/internal/voice"
+	"atrilo/internal/audio"
+	"atrilo/internal/store"
+	"atrilo/internal/voice"
 )
 
 // Server holds what the handlers share.
