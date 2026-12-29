@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { base } from '../lib/base'
+  import { copy } from '../lib/copy'
   import { del, get, patch, post } from '../lib/api'
   import { oops, say } from '../lib/toast.svelte'
   import type { User } from '../lib/types'
@@ -17,15 +19,15 @@
   async function invite() {
     try {
       const { invite, address } = await post<{ invite: string; address?: string }>('/invites')
-      link = `${address ?? location.origin}/join#${invite}`
+      link = `${address ?? location.origin}${base}/join#${invite}`
     } catch (e) {
       oops(e)
     }
   }
 
-  async function copy() {
+  async function send() {
     if (navigator.share) return void navigator.share({ url: link }).catch(() => {})
-    await navigator.clipboard?.writeText(link).then(() => say('Copied'), () => say('Select the link and copy it.'))
+    say((await copy(link)) ? 'Copied' : 'Select the link and copy it.')
   }
 
   async function share(on: boolean) {
@@ -66,8 +68,7 @@
   <Sheet close={() => (link = '')} title="Invite">
     <p class="mut">The link works once, for three days.</p>
     {#if /\/\/(localhost|127\.0\.0\.1)[:/]/.test(link)}<p class="mut">This link only opens on this computer. To invite someone elsewhere, turn on phone access first.</p>{/if}
-    {#if location.protocol !== 'https:'}<p class="mut">This address is not encrypted. Invite people from your https address.</p>{/if}
     <label class="field"><span>Link</span><input value={link} readonly onfocus={(e) => e.currentTarget.select()} /></label>
-    <button class="btn" style="width:100%;margin-top:16px" onclick={copy}>Send the link</button>
+    <button class="btn" style="width:100%;margin-top:16px" onclick={send}>Send the link</button>
   </Sheet>
 {/if}

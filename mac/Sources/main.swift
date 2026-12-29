@@ -47,10 +47,10 @@ enum Place {
         }
     }
 
-    /// An https address, or plain HTTP only to this Mac.
+    /// A web address, nothing that could reach a file or run something.
     static func safe(_ url: URL) -> Bool {
         guard let host = url.host, !host.isEmpty else { return false }
-        return url.scheme == "https" || (url.scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host))
+        return url.scheme == "https" || url.scheme == "http"
     }
 }
 

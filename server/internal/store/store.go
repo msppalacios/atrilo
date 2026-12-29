@@ -28,7 +28,11 @@ type Store struct {
 	Dir  string
 	aead cipher.AEAD
 	lock *os.File
+	id   string
 }
+
+// ID tells this library from another; it stays the same when the folder moves.
+func (s *Store) ID() string { return s.id }
 
 // Open opens (or creates) the library in dir. Only one process may hold it.
 func Open(dir string) (*Store, error) {
@@ -66,7 +70,7 @@ func Open(dir string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, fmt.Errorf("preparing database: %w", err)
 	}
-	return &Store{DB: db, Dir: dir, aead: aead, lock: lock}, nil
+	return &Store{DB: db, Dir: dir, aead: aead, lock: lock, id: Hash("library\x00" + string(key))[:8]}, nil
 }
 
 func (s *Store) Close() error { return errors.Join(s.DB.Close(), s.lock.Close()) }

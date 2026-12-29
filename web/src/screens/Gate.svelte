@@ -18,7 +18,7 @@
   const invite = route.path === '/join' ? route.hash.slice(1) : ''
   // The desktop apps pass the setup code along, so nobody has to copy it.
   const given = /^#code=([A-Z0-9-]+)$/.exec(route.hash)?.[1] ?? ''
-  // Never send a password over plain HTTP to another machine.
+  // Plain HTTP works, as on any self-hosted server. Say what it means, once.
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
   let started = $state(!!invite)
@@ -83,7 +83,7 @@
         <h1 class="disp">Sign in</h1>
       {/if}
       {#if !secure}
-        <p class="warn">This page is not encrypted, so a password typed here could be read on the way. Open Atrilo over https.</p>
+        <p class="hint">This connection is not encrypted. On the internet, put HTTPS in front of your server.</p>
       {/if}
       {#if app.setup && !given}
         <label class="field"><span>Setup code, printed when the server started</span><input bind:value={code} required autocapitalize="characters" autocomplete="off" spellcheck="false" /></label>
@@ -96,7 +96,7 @@
       </label>
       {#if app.setup || invite}<p class="hint">At least 8 characters. Save it somewhere safe: nobody can email you a reset link.</p>{/if}
       {#if error}<p class="warn" role="alert">{error}</p>{/if}
-      <button class="btn go" disabled={busy || !secure}>{app.setup || invite ? 'Continue' : 'Sign in'}</button>
+      <button class="btn go" disabled={busy}>{app.setup || invite ? 'Continue' : 'Sign in'}</button>
     </form>
   </div>
 {/if}

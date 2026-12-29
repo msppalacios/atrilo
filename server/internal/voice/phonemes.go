@@ -37,8 +37,17 @@ func shipped() string {
 	if err != nil {
 		return ""
 	}
-	p := filepath.Join(filepath.Dir(exe), "espeak-ng")
+	return beside(filepath.Dir(exe))
+}
+
+// beside returns dir's espeak-ng if its data is there too. A system one in the
+// same folder as Atrilo (/usr/bin) is not ours and keeps its data elsewhere.
+func beside(dir string) string {
+	p := filepath.Join(dir, "espeak-ng")
 	if s, err := os.Stat(p); err != nil || s.IsDir() {
+		return ""
+	}
+	if s, err := os.Stat(filepath.Join(dir, "espeak-ng-data")); err != nil || !s.IsDir() {
 		return ""
 	}
 	return p
@@ -57,6 +66,10 @@ func runEspeak(ctx context.Context, lines []string, lang string) ([]string, erro
 	}
 	out, err := cmd.Output()
 	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && len(exit.Stderr) > 0 {
+			return nil, fmt.Errorf("espeak-ng: %w: %s", err, strings.TrimSpace(string(exit.Stderr)))
+		}
 		return nil, fmt.Errorf("espeak-ng: %w", err)
 	}
 	got := strings.Split(strings.Trim(string(out), "\n"), "\n")
