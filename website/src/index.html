@@ -15,7 +15,7 @@
   <a class="brand" href="#">Atrilo</a>
   <a class="wide" href="#features">Features</a>
   <a href="wiki/index.html">Guides</a>
-  <a href="https://github.com/msppalacios/atrilo">GitHub</a>
+  <a class="gh" href="https://github.com/msppalacios/atrilo">{{si:github}}GitHub</a>
   <a class="cta" href="#download">Get Atrilo</a>
 </nav></header>
 
@@ -36,7 +36,7 @@
       <li><button aria-pressed="false">Keep the lines you love.</button></li>
     </ul>
     <div class="act">
-      <a class="get-it" href="#download">Get Atrilo<span><svg viewBox="0 0 20 20"><path d="M10 3.5v12M5 11l5 5 5-5"/></svg></span></a>
+      <a class="get-it" href="#download">Get Atrilo<span>{{lu:arrow-down}}</span></a>
     </div>
     <p class="fine">Free and open source. Runs on your own computer or server.</p>
   </div>
@@ -91,7 +91,7 @@
           <p class="title">Save to this device</p>
           <p class="opt next"><span>Next 3 chapters</span><small>28 MB</small></p>
           <p class="opt"><span>Whole book</span><small>610 MB</small></p>
-          <p class="state"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.5l3.4 3.4L17 9"/></svg><span>Saved to this device</span></p>
+          <p class="state">{{lu:circle-check}}<span>Saved to this device</span></p>
         </div>
         <p class="note">Needs a secure web address. <a href="wiki/server-setup.html#anywhere-with-tailscale">Set one up</a></p>
       </article>
@@ -130,6 +130,10 @@
         <p>No subscription. Seven English voices built in.</p>
       </article>
     </div>
+    <dl class="works reveal">
+      <div><dt>Opens</dt><dd><ul><li>{{lu:book-open}}EPUB</li><li>{{lu:file-text}}PDF</li><li>{{lu:headphones}}MP3 and M4B</li></ul></dd></div>
+      <div><dt><a href="wiki/models.html">Connects to</a></dt><dd><ul><li>{{ai:ollama}}Ollama</li><li>{{ai:aistudio}}Google AI Studio</li><li>{{ai:cloudflare}}Cloudflare</li><li>{{ai:groq}}Groq</li><li>{{ai:openrouter}}OpenRouter</li><li>{{ai:openai}}OpenAI</li><li>{{ai:anthropic}}Anthropic</li><li>{{ai:elevenlabs}}ElevenLabs</li></ul></dd></div>
+    </dl>
   </div>
 </section>
 
@@ -149,8 +153,8 @@
         </ol>
         <p class="small">To listen on your phone, turn on phone access in the app. The computer has to be on.</p>
         <div class="gets">
-          <a class="get-it" data-os="mac" data-file="apple-silicon.dmg" href="https://github.com/msppalacios/atrilo/releases/latest">Download for Mac<span><svg viewBox="0 0 20 20"><path d="M10 3.5v12M5 11l5 5 5-5"/></svg></span></a>
-          <a class="get-it" data-os="linux" href="https://github.com/msppalacios/atrilo/releases/latest">Download for Linux<span><svg viewBox="0 0 20 20"><path d="M10 3.5v12M5 11l5 5 5-5"/></svg></span></a>
+          <a class="get-it" data-os="mac" data-file="apple-silicon.dmg" href="https://github.com/msppalacios/atrilo/releases/latest">{{si:apple}}Download for Mac<span>{{lu:arrow-down}}</span></a>
+          <a class="get-it" data-os="linux" href="https://github.com/msppalacios/atrilo/releases/latest">Download for Linux<span>{{lu:arrow-down}}</span></a>
         </div>
         <p class="small">Mac: Apple silicon, macOS 14 or later. <a href="wiki/install-on-mac.html">How to install</a><br>Linux: Ubuntu 24.04, Debian 13, Fedora 40 or later. <a href="wiki/install-on-linux.html">How to install</a></p>
       </div>
@@ -158,7 +162,7 @@
         <h3>A server</h3>
         <p class="who-for">Always on, from anywhere. For a VPS or a machine at home.</p>
         <ol>
-          <li>Install with Docker or a Linux package.</li>
+          <li><span>Install with {{si:docker}}Docker or a Linux package.</span></li>
           <li>Open its address and create your account.</li>
           <li>Invite your family. Each gets a private library.</li>
         </ol>
@@ -186,7 +190,7 @@
 </main>
 
 <footer><canvas class="sky" aria-hidden="true"></canvas><div class="wrap">
-  <div class="links"><a href="wiki/index.html">Guides</a><a href="https://github.com/msppalacios/atrilo">GitHub</a><a href="https://github.com/msppalacios/atrilo/releases">Releases</a><a href="https://github.com/msppalacios/atrilo/blob/main/LICENSE">AGPL-3.0</a></div>
+  <div class="links"><a href="wiki/index.html">Guides</a><a class="gh" href="https://github.com/msppalacios/atrilo">{{si:github}}GitHub</a><a href="https://github.com/msppalacios/atrilo/releases">Releases</a><a href="https://github.com/msppalacios/atrilo/blob/main/LICENSE">AGPL-3.0</a></div>
 </div></footer>
 </body>
 </html>

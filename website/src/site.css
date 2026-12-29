@@ -54,8 +54,8 @@ p{text-wrap:pretty}
 .act{display:flex;flex-wrap:wrap;align-items:center;gap:22px clamp(20px,2.4vw,38px);margin-top:38px}
 .get-it{display:flex;align-items:center;gap:16px;height:66px;padding:0 11px 0 32px;border-radius:33px;background:var(--fg);color:#0b0908;font-weight:700;font-size:18px;text-decoration:none}
 .get-it span{width:44px;height:44px;border-radius:22px;background:#0b0908;color:var(--fg);display:grid;place-items:center}
-.get-it svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s}
-.get-it:hover svg{transform:translateY(3px)}
+.get-it span svg{width:20px;height:20px;stroke-width:2.2;transition:transform .3s}
+.get-it:hover span svg{transform:translateY(3px)}
 .eq{display:flex;align-items:center;gap:4px;height:32px;overflow:hidden}
 .eq i{width:3px;flex:none;height:100%;border-radius:2px;background:currentColor;transform:scaleY(.14);transition:transform .3s}
 @keyframes eq{to{transform:scaleY(.95)}}
@@ -291,3 +291,17 @@ html:not(.js) .reveal{opacity:1;transform:none}
 
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition-duration:.01ms!important}.reveal{opacity:1;transform:none}}
 @media (min-width:1100px){.rail{display:grid;grid-template-columns:repeat(5,1fr);gap:20px;max-width:var(--wrap);margin:0 auto;padding-inline:var(--pad)}.rail figure{width:auto}.rail .shot{height:400px;border-width:6px;border-radius:28px}.rail h3{font-size:19px}}
+
+.ico{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em}
+li .ico{margin:0 .3em}
+.get-it>.ico{width:22px;height:22px;margin-right:-4px}
+.top a.gh,footer .links a{display:inline-flex;align-items:center;gap:7px}
+.works{margin-top:clamp(32px,4vw,48px);display:grid;gap:22px}
+.works>div{display:grid;grid-template-columns:8.5em 1fr;gap:8px 24px;align-items:baseline}
+.works dt{font-family:Bricolage,sans-serif;font-weight:700;font-size:19px;letter-spacing:-.02em}
+.works dt a{text-underline-offset:4px}
+.works ul{list-style:none;display:flex;flex-wrap:wrap;gap:14px 30px;padding:0;margin:0}
+.works li{display:flex;align-items:center;gap:9px;font-weight:600;color:#cfccc6}
+.works li .ico{width:21px;height:21px;margin:0}
+.svc{display:inline-flex;align-items:center;gap:9px}
+@media (max-width:640px){.works>div{grid-template-columns:1fr;gap:12px}.works ul{display:grid;grid-template-columns:1fr 1fr;gap:14px}}
