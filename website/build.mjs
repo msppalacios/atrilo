@@ -27,13 +27,16 @@ for (const f of found) if (!names.includes(f)) throw new Error(`${f}.md is missi
 const title = (name) => read(`../docs/wiki/${name}.md`).match(/^# (.+)$/m)[1]
 const file = (name) => (name === 'Home' ? 'index.html' : name.toLowerCase() + '.html')
 const template = read('src/wiki.html')
+const slug = (html) => html.replace(/<[^>]+>|&[^;]+;/g, '').toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ /g, '-')
 
 for (const name of names) {
   // The repository wiki links pages by name; the site links files.
-  const md = read(`../docs/wiki/${name}.md`).replace(/\]\(([A-Z][A-Za-z-]+)\)/g, (all, to) => (names.includes(to) ? `](${file(to)})` : all))
+  const md = read(`../docs/wiki/${name}.md`).replace(/\]\(([A-Z][A-Za-z-]+)(#[a-z0-9-]+)?\)/g, (all, to, at = '') => (names.includes(to) ? `](${file(to)}${at})` : all))
   const link = (n, text) => `<a href="${file(n)}"${n === name ? ' aria-current="page"' : ''}>${text}</a>`
   const nav = link('Home', 'Overview') + groups.map((g) => `<p>${g.name}</p>` + g.pages.map((n) => link(n, title(n))).join('')).join('')
-  const body = marked.parse(md).replace(/<table>/g, '<div class="scroll"><table>').replace(/<\/table>/g, '</table></div>')
+  const body = marked.parse(md)
+    // Headings get the same anchors the repository wiki gives them.
+    .replace(/<h([23])>(.*?)<\/h\1>/g, (all, level, text) => `<h${level} id="${slug(text)}">${text}</h${level}>`).replace(/<table>/g, '<div class="scroll"><table>').replace(/<\/table>/g, '</table></div>')
   writeFileSync(path('dist/wiki/' + file(name)), template.replace('{{title}}', title(name)).replace('{{nav}}', nav).replace('{{body}}', () => body))
 }
 console.log(`built dist/: ${names.length} guides`)

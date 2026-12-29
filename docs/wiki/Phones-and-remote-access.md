@@ -7,8 +7,8 @@ Atrilo runs in your phone's browser, on iPhone and Android. Open your library's 
 
 ## Which address
 
-- **Server with a domain:** `https://your-domain` ([setup](Server-setup)).
-- **Server or computer without a domain:** use Tailscale.
+- **Server:** the address you chose when you [set it up](Server-setup#3-choose-how-you-will-reach-it).
+- **Mac or Linux app:** turn on phone access, below.
 
 ## Tailscale
 
@@ -23,5 +23,7 @@ echo ATRILO_TAILSCALE=yes >> /etc/atrilo.env
 systemctl restart atrilo
 journalctl -u atrilo -f
 ```
+
+**Docker:** add `ATRILO_TAILSCALE: "yes"` under `environment` in `compose.yaml`, run `docker compose up -d`, and open the sign-in link from `docker compose logs -f`.
 
 Tailscale may ask you to turn on [HTTPS certificates](https://tailscale.com/s/https) and [Funnel](https://tailscale.com/s/no-funnel) for your network. Atrilo prints the address when it is ready. The machine name appears in a public certificate log; change it with `ATRILO_TAILSCALE_NAME`.
