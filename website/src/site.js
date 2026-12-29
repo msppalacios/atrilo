@@ -1,4 +1,4 @@
-import { light } from './light.js'
+import { light, mix } from './light.js'
 
 const $ = (s, el = document) => el.querySelector(s)
 const $$ = (s, el = document) => [...el.querySelectorAll(s)]
@@ -98,49 +98,130 @@ addEventListener('scroll', () => told || ((told = true), requestAnimationFrame(t
 addEventListener('resize', tell)
 tell()
 
-// Read along with the real voice.
-const demo = $('.demo'), page = $('.page', demo), text = $('#read'), bar = $('.track i', demo), button = $('.play', demo)
-let audio, marks = [], words = [], frame = 0
+// The hero: the light of the app's setup screens behind four things Atrilo does.
+const hero = $('.hero'), sky = $('.sky'), says = $$('.says button'), scenes = $$('.sc'), hear = $('.hear'), playButtons = [hear, $('.player .play')]
+const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e'], ROSE = ['#1b1036', '#46245f', '#d9628f', '#ffb3b0']
+const LONG = [8, 7, 7, 6]
+const split = (el) => {
+  const parts = el.textContent.trim().split(/\s+/).map((word) => {
+    const span = document.createElement('span')
+    span.className = 'w'
+    span.textContent = word
+    return span
+  })
+  el.replaceChildren(...parts.flatMap((part) => [part, ' ']))
+  return parts
+}
+const answered = split($('.sc .a'))
+let words = split($('#read'))
 
+function paintSky(seconds) {
+  const w = sky.parentElement.clientWidth, h = sky.clientHeight, wide = Math.max(w, h * 1.6)
+  const scale = Math.min(1, 1440 / wide)
+  const cw = Math.round(wide * scale), ch = Math.round(h * scale)
+  if (sky.width !== cw || sky.height !== ch) (sky.width = cw), (sky.height = ch)
+  sky.style.width = wide + 'px'
+  sky.style.left = Math.min(0, (w - wide) * 0.58) + 'px'
+  const turn = (2 * Math.PI * seconds) / 16, m = 0.85 * (0.5 - 0.5 * Math.cos(turn))
+  const drawn = light(sky, {
+    pal: MOBY.map((c, i) => mix(c, ROSE[i], m)), seed: 1, t: 2 + 4.5 * Math.sin(turn), live: still ? 0 : 1,
+    mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)], shp: [-0.05, 0.9, 1, 0.26], dim: 0.66, px: 1.6,
+  })
+  if (drawn) sky.classList.add('drawn')
+}
+
+let scene = 0, clock = 0, before = 0, audio, marks = []
+const playing = () => audio && !audio.paused
+
+function go(n) {
+  scene = n
+  clock = 0
+  scenes.forEach((el, i) => el.classList.toggle('on', i === n))
+  says.forEach((b, i) => (b.setAttribute('aria-pressed', i === n), b.style.removeProperty('--read')))
+  if (still) show(LONG[n])
+  else show(0)
+}
+
+// Draws the current scene as it stands `t` seconds in.
+function show(t) {
+  says[scene].style.setProperty('--read', Math.min(1, t / (LONG[scene] - 1.5)))
+  if (scene === 0 && !playing()) {
+    const at = still ? -1 : Math.floor(Math.max(0, t - 0.6) * 2.7)
+    words.forEach((w, i) => (w.classList.toggle('now', i === at), w.classList.toggle('later', at >= 0 && i > at)))
+  }
+  if (scene === 1) {
+    const at = still ? 3 : Math.floor(Math.max(0, t - 0.4) / 1.6)
+    $$('.ln').forEach((el, i) => (el.classList.toggle('said', i <= at), el.classList.toggle('now', i === Math.min(at, 3) && !still)))
+  }
+  if (scene === 2) {
+    const upto = still ? answered.length : Math.floor(Math.max(0, t - 1.2) * 6)
+    answered.forEach((w, i) => w.classList.toggle('later', i >= upto))
+    $('.asking .from').classList.toggle('in', still || t > 5)
+  }
+  if (scene === 3) {
+    $('.keeping mark').classList.toggle('lined', still || t > 0.6)
+    $('.keeping figure').classList.toggle('in', still || t > 2)
+  }
+}
+
+function follow_along() {
+  const mark = marks.findLast((m) => m[0] <= audio.currentTime)
+  if (!mark) return
+  words.forEach((w, i) => (w.classList.toggle('now', i >= mark[1] && i < mark[2]), w.classList.toggle('later', i >= mark[2])))
+  const box = $('#read'), down = words[mark[1]].offsetTop - words[0].offsetTop - box.clientHeight * 0.5
+  box.scrollTop = Math.max(0, down)
+}
+
+whileSeen(hero, (seconds) => {
+  paintSky(seconds)
+  const step = Math.min(0.1, seconds - before)
+  before = seconds
+  if (playing()) return follow_along()
+  if (still) return
+  clock += step
+  if (clock >= LONG[scene]) go((scene + 1) % LONG.length)
+  else show(clock)
+})
+addEventListener('resize', () => paintSky(before))
+says.forEach((b, i) => (b.onclick = () => (audio?.pause(), go(i))))
+go(0)
+
+// The sample: the real voice, following the real words.
 async function load() {
   audio = new Audio()
   audio.src = 'assets/audio/moby.mp3'
   const data = await (await fetch('assets/audio/moby.json')).json()
   marks = data.marks
-  text.replaceChildren()
-  words = data.words.map((w) => {
-    const span = document.createElement('span')
-    span.className = 'w'
-    span.textContent = w
-    text.append(span, ' ')
-    return span
-  })
-  audio.onplay = () => (demo.classList.add('playing'), button.setAttribute('aria-label', 'Pause'), track())
-  audio.onpause = () => (demo.classList.remove('playing'), button.setAttribute('aria-label', 'Play the sample'), cancelAnimationFrame(frame))
-  audio.onended = () => ((audio.currentTime = 0), words.forEach((w) => w.classList.remove('now', 'later')), (page.style.transform = ''), (bar.style.transform = 'scaleX(0)'))
+  const box = $('#read')
+  box.textContent = data.words.join(' ')
+  words = split(box)
+  const state = (on) => {
+    hero.classList.toggle('playing', on)
+    $('.label', hear).textContent = on ? 'Pause' : 'Hear a sample'
+    playButtons[1].setAttribute('aria-label', on ? 'Pause' : 'Play the sample')
+  }
+  audio.onplay = () => state(true)
+  audio.onpause = () => (state(false), (clock = 0))
+  audio.onended = () => ((audio.currentTime = 0), ($('#read').scrollTop = 0))
 }
-const loaded = load()
+let loading
+for (const button of playButtons)
+  button.onclick = async () => {
+    await (loading ??= load())
+    if (playing()) return audio.pause()
+    if (scene !== 0) go(0)
+    await audio.play()
+    if (still) {
+      const tick = () => playing() && (follow_along(), requestAnimationFrame(tick))
+      tick()
+    }
+  }
 
-function track() {
-  frame = requestAnimationFrame(track)
-  const mark = marks.findLast((m) => m[0] <= audio.currentTime)
-  bar.style.transform = `scaleX(${audio.currentTime / audio.duration || 0})`
-  if (!mark) return
-  words.forEach((w, i) => {
-    w.classList.toggle('now', i >= mark[1] && i < mark[2])
-    w.classList.toggle('later', i >= mark[2])
-  })
-  const down = words[mark[1]].offsetTop - $('.screen', demo).clientHeight * 0.45
-  page.style.transform = `translateY(${-Math.max(0, down)}px)`
-}
-
-async function toggle() {
-  if (!audio) await loaded
-  if (!audio.paused) return audio.pause()
-  await audio.play()
-}
-button.onclick = toggle
-$('a[href="#listen"]').onclick = () => audio?.paused !== false && audio?.play()
+// The bar is bare over the hero and turns to glass once you move on.
+const nav = $('.top nav')
+const bare = () => nav.classList.toggle('gl', scrollY > 24)
+addEventListener('scroll', bare, { passive: true })
+bare()
 
 // Mark this machine's download and link the files of the latest release.
 const ua = navigator.userAgent
