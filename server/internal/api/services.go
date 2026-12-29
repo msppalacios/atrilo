@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/msppalacios/atrilo/server/internal/ai"
+	"atrilo/internal/ai"
 )
 
 type serviceRow struct {

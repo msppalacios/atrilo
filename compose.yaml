@@ -2,7 +2,7 @@
 # The setup code is in: docker compose logs
 services:
   atrilo:
-    build: https://github.com/msppalacios/atrilo.git#main
+    build: .
     image: atrilo
     container_name: atrilo
     ports:

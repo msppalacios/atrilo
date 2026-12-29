@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/msppalacios/atrilo/server/internal/ai"
+	"atrilo/internal/ai"
 )
 
 type messageRow struct {

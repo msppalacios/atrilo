@@ -22,7 +22,8 @@ Privacy & Security, and choose [Open Anyway](https://support.apple.com/en-us/102
 
 **Server** (a VPS or any machine that stays on). With Docker:
 
-    curl -O https://raw.githubusercontent.com/msppalacios/atrilo/main/compose.yaml
+    git clone https://github.com/msppalacios/atrilo.git
+    cd atrilo
     docker compose up -d
     docker compose logs          # shows the setup code
 

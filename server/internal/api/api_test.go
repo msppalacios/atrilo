@@ -15,9 +15,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/msppalacios/atrilo/server/internal/audio"
-	"github.com/msppalacios/atrilo/server/internal/store"
-	"github.com/msppalacios/atrilo/server/internal/voice"
+	"atrilo/internal/audio"
+	"atrilo/internal/store"
+	"atrilo/internal/voice"
 )
 
 func epub(t *testing.T, title string) []byte {
