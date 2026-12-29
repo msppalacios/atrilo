@@ -432,6 +432,9 @@
     header .head {
       margin-bottom: 40px;
     }
+    .body {
+      padding-top: 30px;
+    }
     ul {
       grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
     }

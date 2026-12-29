@@ -1,6 +1,6 @@
 <script lang="ts">
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, ChevronLeft, Ellipsis, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
@@ -246,19 +246,22 @@
           <nav class="seg gl">{#each tabs as [t, label] (t)}<button class:on={tab === t} onclick={() => show(t)}>{label}</button>{/each}</nav>
         {/if}
         <div class="right">
-          {#if wide || tab === 'read'}
+          {#if (wide && tab !== 'kept') || tab === 'read'}
             <button class="rnd gl" aria-label="Chapters" onclick={() => (sheet = 'chapters')}><List size={20} /></button>
             <button class="rnd gl" aria-label="How the page looks" onclick={() => (sheet = 'look')}><ALargeSmall size={20} /></button>
+            {#if wide}<button class="rnd gl" aria-label="Kept in this book" onclick={() => show('kept')}><Bookmark size={20} /></button>{/if}
             {#if wide && wants.chat}<button class="rnd gl" aria-label={split ? 'Hide chat' : 'Show chat'} onclick={() => (split = !split)}><PanelRight size={20} /></button>{/if}
           {:else if tab === 'chat'}
             <button class="rnd gl" aria-label="More" onclick={() => (sheet = 'more')}><Ellipsis size={20} /></button>
+          {:else if wide}
+            <button class="btn g s" onclick={() => show('read')}>Back to the page</button>
           {:else}
             <span style="width:44px"></span>
           {/if}
         </div>
       </header>
 
-      {#if tab === 'read' || wide}
+      {#if tab === 'read' || (wide && tab !== 'kept')}
         <article bind:this={article} class="lit in" style="font-size:{size}px;line-height:1.65">
           {#if chapter}
             {#if !short && titled}

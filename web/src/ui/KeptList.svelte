@@ -82,6 +82,9 @@
     color: var(--fg);
   }
   /* As many columns as fit: one on a phone or beside a book. */
+  .cols .empty {
+    column-span: all;
+  }
   .cols {
     columns: 320px;
     column-gap: 64px;
