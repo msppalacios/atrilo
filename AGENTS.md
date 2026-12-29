@@ -11,7 +11,6 @@ Read this file, then [docs/decisions.md](docs/decisions.md). For anything visibl
 
 | Path | What |
 | --- | --- |
-| `spikes/` | Throwaway tests of risky parts. Never import from them. |
 | `docs/` | Decisions, plan, approved design. |
 | `scripts/check` | Builds, tests and checks everything. CI runs the same script. |
 
@@ -38,4 +37,23 @@ are missing are skipped with a warning, except in CI, where that fails).
   another's data.
 - No secrets in the repository. Few dependencies, pinned by lockfile or checksum.
 - Say what you did not test.
-- Branch and open a pull request; do not push to `main`.
+- Follow the branching rules below; never commit to `main` or `dev` directly.
+
+## Branches (Git Flow)
+
+We follow [Git Flow](https://nvie.com/posts/a-successful-git-branching-model/), with `develop`
+called `dev`. Every merge is `--no-ff`.
+
+| Branch | From | Merges into | For |
+| --- | --- | --- | --- |
+| `main` | | | What people use. Every commit on it is a tagged release. |
+| `dev` | | | The next release being built. |
+| `feature/<name>` | `dev` | `dev` | All work. |
+| `release-<version>` | `dev` | `main` and `dev` | Fixes and version notes only. |
+| `hotfix-<version>` | `main` | `main` and `dev` | Urgent fixes to a release. |
+
+- Merge when the checks pass.
+- A `v<version>` tag on `main` is a release. Binaries are published from it, never from `dev`.
+- Throwaway tests stay on a branch that is never merged.
+- `main` leaves out development-only material. Use `scripts/flow` for merges into `main` and for
+  merging a hotfix back into `dev`; it keeps those paths off `main` and safe on `dev`.
