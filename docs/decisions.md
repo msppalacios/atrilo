@@ -61,3 +61,24 @@ reason written here.
 - The website's wiki and the repository's wiki are mirrors. Proposed: write pages once in
   `docs/wiki/` and have CI copy them to both.
 - README: short and beautiful; the depth lives on the website and wiki.
+
+## Saved speech
+
+A sentence is made once and saved per person as Opus at 24 kbit/s
+([Xiph's setting for mono audiobooks](https://wiki.xiph.org/Opus_Recommended_Settings)), about
+11 MB an hour. The limit is a tenth of the free space (`-cache-mb` sets it); the least recently heard goes first. A stream
+runs past the chapter's end, so a locked phone does not stop there.
+
+Atrilo measures the machine at start. More processors make more speech ahead (2 to 30 minutes),
+more memory keeps the voice loaded longer (3 minutes to an hour). The voice uses all the
+processors but one.
+
+## Model services
+
+- A key is entered once per address. A provider that does both chat and voices sets up both,
+  each with its own switch, and each is tried on its own, because a key can be allowed one and
+  not the other.
+
+## Phones
+
+- The web app serves iPhone and Android alike. Nothing in its copy assumes either.

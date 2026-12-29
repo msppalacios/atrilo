@@ -137,10 +137,13 @@ func (s Service) do(ctx context.Context, method, address string, body any) (*htt
 	if res.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 2000))
 		res.Body.Close()
-		switch res.StatusCode {
-		case 401, 403:
+		why := strings.ToLower(string(msg))
+		switch {
+		case res.StatusCode == 403, res.StatusCode == 401 && (strings.Contains(why, "permission") || strings.Contains(why, "scope")):
+			return nil, errors.New("this key is not allowed to do this; check its permissions on the provider's key page")
+		case res.StatusCode == 401:
 			return nil, errors.New("the service refused the key")
-		case 429:
+		case res.StatusCode == 429:
 			return nil, errors.New("the service says you have reached its limit for now")
 		}
 		return nil, fmt.Errorf("the service answered %s: %s", res.Status, short(string(msg), 300))

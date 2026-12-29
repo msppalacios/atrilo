@@ -1,0 +1,79 @@
+<script lang="ts">
+  // A cover's colors as light. `setup` drifts and warms toward rose on a 16 s loop.
+  import { light, mix, type Light } from '../lib/light'
+
+  let { pal, seed = 1, setup = false, shp, dim }: { pal: string[]; seed?: number; setup?: boolean; shp?: Light['shp']; dim?: number } = $props()
+
+  const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']
+  const ROSE = ['#1b1036', '#46245f', '#d9628f', '#ffb3b0']
+
+  let canvas: HTMLCanvasElement
+  let box: HTMLDivElement
+  let size = $state({ w: 0, h: 0 })
+  let failed = $state(false)
+
+  $effect(() => {
+    const watch = new ResizeObserver(() => (size = { w: box.clientWidth, h: box.clientHeight }))
+    watch.observe(box)
+    return () => watch.disconnect()
+  })
+
+  $effect(() => {
+    const { w, h } = size
+    if (!w || !h) return
+    // The setup light is a wide picture, cropped on tall screens, never squeezed.
+    const wide = setup ? Math.max(w, h * 1.6) : w
+    const r = setup ? 1 : Math.min(devicePixelRatio, 2)
+    canvas.width = Math.round(wide * r)
+    canvas.height = Math.round(h * r)
+    canvas.style.width = wide + 'px'
+    canvas.style.left = setup ? Math.min(0, (w - wide) * 0.58) + 'px' : '0px'
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const draw = (seconds: number) => {
+      if (!setup) return light(canvas, { pal, seed, cov: 1, shp: shp ?? [1.4, 1.6, 1, 0.4], dim: dim ?? 0.95, t: 2 })
+      const turn = (2 * Math.PI * seconds) / 16
+      const m = 0.85 * (0.5 - 0.5 * Math.cos(turn))
+      return light(canvas, {
+        pal: MOBY.map((c, i) => mix(c, ROSE[i], m)),
+        seed: 1,
+        t: 2 + 4.5 * Math.sin(turn),
+        live: still ? 0 : 1,
+        mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)],
+        shp: shp ?? [-0.05, 0.9, 1, 0.26],
+        dim: dim ?? 0.66,
+        px: r * 1.6,
+      })
+    }
+    failed = !draw(0)
+    if (!setup || still || failed) return
+    let frame = 0
+    let last = 0
+    const start = performance.now()
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop)
+      if (now - last < 40) return
+      last = now
+      draw((now - start) / 1000)
+    }
+    frame = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(frame)
+  })
+</script>
+
+<div bind:this={box} aria-hidden="true" style={failed ? `background:linear-gradient(160deg,${pal[2]},${pal[0]} 60%,#000)` : ''}>
+  <canvas bind:this={canvas}></canvas>
+</div>
+
+<style>
+  div {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  canvas {
+    position: absolute;
+    top: 0;
+    height: 100%;
+  }
+</style>

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/msppalacios/atrilo/server/internal/ai"
 )
@@ -63,6 +65,7 @@ func (s *Server) services(w http.ResponseWriter, _ *http.Request, u *User) error
 
 type serviceInput struct {
 	Kind, Provider, URL, Key, Model string
+	Voice                           string // to try when checking
 	Shared                          bool
 }
 
@@ -96,8 +99,9 @@ func (s *Server) input(w http.ResponseWriter, r *http.Request, u *User, in *serv
 	svc := ai.Service{Provider: in.Provider, URL: in.URL, Key: in.Key, Model: in.Model, Local: u.Owner}
 	if in.Key == "" {
 		var key []byte
-		// Only reuse a saved key for the same address, so it cannot be sent elsewhere.
-		err := s.Store.DB.QueryRow("SELECT key FROM services WHERE user_id = ? AND kind = ? AND url = ?", u.ID, in.Kind, in.URL).Scan(&key)
+		// One key serves every job at an address. It is only ever reused for that
+		// same address, so it cannot be sent elsewhere.
+		err := s.Store.DB.QueryRow("SELECT key FROM services WHERE user_id = ? AND url = ? ORDER BY kind = ? DESC LIMIT 1", u.ID, in.URL, in.Kind).Scan(&key)
 		if err == nil {
 			if svc.Key, err = s.Store.Unseal(key); err != nil {
 				return svc, err
@@ -127,6 +131,11 @@ func (s *Server) putService(w http.ResponseWriter, r *http.Request, u *User) err
 	if err != nil {
 		return err
 	}
+	if in.Key != "" { // a new key replaces the old one for every job at this address
+		if _, err := s.Store.DB.Exec("UPDATE services SET key = ? WHERE user_id = ? AND url = ?", s.Store.Seal(svc.Key), u.ID, svc.URL); err != nil {
+			return err
+		}
+	}
 	return ok(w)
 }
 
@@ -137,24 +146,56 @@ func (s *Server) deleteService(w http.ResponseWriter, r *http.Request, u *User) 
 	return ok(w)
 }
 
-// checkService tries the key and returns what can be picked.
+// checkService returns what can be picked, and tries the key on the job itself,
+// because a key may be allowed one and not the other.
 func (s *Server) checkService(w http.ResponseWriter, r *http.Request, u *User) error {
 	var in serviceInput
 	svc, err := s.input(w, r, u, &in)
 	if err != nil {
 		return err
 	}
-	models, modelErr := svc.Models(r.Context())
-	out := map[string]any{"models": models}
-	if in.Kind == "voice" {
-		voices, err := svc.Voices(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	out := map[string]any{}
+	// A key may be barred from listing and still do the job, so this is no verdict.
+	models, _ := svc.Models(ctx)
+	out["models"] = models
+	switch in.Kind {
+	case "chat":
+		if svc.Model == "" {
+			out["message"] = "Pick a model, then check again."
+			break
+		}
+		_, err = svc.Chat(ctx, []ai.Message{{Role: "user", Content: "Reply with OK."}}, func(string) {})
+		out["works"] = err == nil
+	case "voice":
+		voices, err := svc.Voices(ctx)
 		if err != nil {
-			return bad("%v", err)
+			out["works"], out["message"] = false, err.Error()
+			break
 		}
 		out["voices"] = voices
+		name := in.Voice
+		if name == "" && len(voices) > 0 {
+			name = voices[0].ID
+		}
+		if name == "" {
+			out["message"] = "Save, then type a voice name in Voices."
+			break
+		}
+		const hello = "Hello."
+		_, err = svc.Speak(ctx, hello, name)
+		if err == nil {
+			s.count(u, "voice", len(hello))
+		}
+		out["works"] = err == nil
+		if err != nil {
+			out["message"] = err.Error()
+		}
+		return reply(w, out)
 	}
-	if modelErr != nil {
-		out["warning"] = modelErr.Error()
+	if err != nil {
+		out["message"] = err.Error()
 	}
 	return reply(w, out)
 }

@@ -1,0 +1,62 @@
+<script lang="ts">
+  import { get } from '../lib/api'
+  import { app, loadBooks } from '../lib/app.svelte'
+  import { when } from '../lib/format'
+  import { go } from '../lib/router.svelte'
+  import { oops } from '../lib/toast.svelte'
+  import type { ChatRow } from '../lib/types'
+  import Cover from '../ui/Cover.svelte'
+  import Sheet from '../ui/Sheet.svelte'
+  import TabBar from '../ui/TabBar.svelte'
+
+  let chats = $state<ChatRow[] | null>(null)
+  let picking = $state(false)
+  get<ChatRow[]>('/chats').then((c) => (chats = c)).catch(oops)
+  if (!app.books) loadBooks().catch(oops)
+  const bookOf = (id: number) => app.books?.find((b) => b.id === id)
+</script>
+
+<main class="page">
+  <div class="head"><h1 class="disp title">Chats</h1></div>
+  {#each chats ?? [] as c (c.book)}
+    <button class="row chat in" onclick={() => go(`/book/${c.book}/chat`)}>
+      {#if bookOf(c.book)}<Cover book={bookOf(c.book)!} width={46} />{/if}
+      <span class="grow"><span class="top"><strong>{c.title}</strong><small class="mut">{when(c.created)}</small></span><span class="lit mut last">{c.last}</span></span>
+    </button>
+  {/each}
+  {#if chats && !chats.length}<p class="empty">Ask a book something and the chat shows up here.</p>{/if}
+</main>
+
+{#if picking}
+  <Sheet close={() => (picking = false)} title="Ask which book?">
+    {#each app.books ?? [] as b (b.id)}
+      <button class="row" onclick={() => go(`/book/${b.id}/chat`)}><Cover book={b} width={32} /><span class="grow">{b.title}</span></button>
+    {:else}
+      <p class="empty">Add a book first.</p>
+    {/each}
+  </Sheet>
+{/if}
+<TabBar on="/chats" action={() => (picking = true)} />
+
+<style>
+  .chat {
+    align-items: flex-start;
+    padding: 16px 0;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  strong {
+    font-weight: 500;
+  }
+  .last {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+</style>

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 
 	"github.com/msppalacios/atrilo/server/internal/api"
 	"github.com/msppalacios/atrilo/server/internal/audio"
+	"github.com/msppalacios/atrilo/server/internal/machine"
 	"github.com/msppalacios/atrilo/server/internal/store"
 	"github.com/msppalacios/atrilo/server/internal/voice"
 	"github.com/msppalacios/atrilo/server/internal/web"
@@ -78,11 +80,19 @@ func env(name, fallback string) string {
 	return fallback
 }
 
+func envInt(name string, fallback int64) int64 {
+	if n, err := strconv.ParseInt(os.Getenv(name), 10, 64); err == nil {
+		return n
+	}
+	return fallback
+}
+
 func run() error {
 	addr := flag.String("listen", env("ATRILO_LISTEN", "127.0.0.1:8484"), "address to serve on; 0.0.0.0:8484 for the whole network")
 	data := flag.String("data", dataDir(), "library folder")
 	funnel := flag.Bool("tailscale", env("ATRILO_TAILSCALE", "") == "yes", "also serve at a Tailscale HTTPS address")
 	name := flag.String("tailscale-name", env("ATRILO_TAILSCALE_NAME", "atrilo"), "machine name on Tailscale (appears in a public certificate log)")
+	cacheMB := flag.Int64("cache-mb", envInt("ATRILO_CACHE_MB", 0), "most space for saved speech, in MB (default: a tenth of the free space)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *showVersion {
@@ -100,8 +110,15 @@ func run() error {
 		return err
 	}
 	defer player.Close()
+	size := machine.Measure(*data)
+	if *cacheMB > 0 {
+		size.CacheBytes = max(*cacheMB, 100) << 20
+	}
+	player.Limit.Store(size.CacheBytes)
+	player.Ahead = size.Ahead.Seconds()
+	go player.Trim()
 	voiceDir := filepath.Join(*data, "voice")
-	worker := &voice.Worker{Dir: voiceDir}
+	worker := &voice.Worker{Dir: voiceDir, Idle: size.Idle}
 	defer worker.Close()
 
 	s := &api.Server{Store: st, Player: player, Worker: worker, VoiceDir: voiceDir, Web: web.Files(), Version: version}

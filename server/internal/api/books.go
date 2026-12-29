@@ -361,6 +361,25 @@ func (s *Server) blocks(bookID int64, chapter int) ([]blockRow, error) {
 	return out, nil
 }
 
+// blocksFrom returns the text from block n on, until there are enough words.
+func (s *Server) blocksFrom(bookID int64, n, words int) ([]blockRow, error) {
+	rows, err := s.Store.DB.Query("SELECT n, kind, text FROM blocks WHERE book_id = ? AND n >= ? AND kind != 'img' ORDER BY n", bookID, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []blockRow
+	for total := 0; total < words && rows.Next(); {
+		var b blockRow
+		if err := rows.Scan(&b.N, &b.Kind, &b.Text); err != nil {
+			return nil, err
+		}
+		total += len(strings.Fields(b.Text))
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
 func (s *Server) chapter(w http.ResponseWriter, r *http.Request, u *User) error {
 	b, err := s.owned(r, u)
 	if err != nil {

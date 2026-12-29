@@ -58,7 +58,8 @@ func open(dir string) (*engine, error) {
 		return nil, err
 	}
 	// Leave some of the machine free for everything else.
-	threads := max(1, runtime.NumCPU()/2)
+	// All but one processor: speech is what the listener is waiting for.
+	threads := min(max(1, runtime.NumCPU()-1), 16)
 	e.session, err = e.rt.NewSession(e.env, filepath.Join(dir, "model.onnx"), &ort.SessionOptions{IntraOpNumThreads: threads})
 	return e, err
 }

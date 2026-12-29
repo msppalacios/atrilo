@@ -1,0 +1,63 @@
+<script lang="ts">
+  import { onSignedOut } from './lib/api'
+  import { app, boot, signedOut } from './lib/app.svelte'
+  import { route } from './lib/router.svelte'
+  import { stop } from './lib/player.svelte'
+  import Toast from './ui/Toast.svelte'
+  import Gate from './screens/Gate.svelte'
+  import Onboarding from './screens/Onboarding.svelte'
+  import Library from './screens/Library.svelte'
+  import Book from './screens/Book.svelte'
+  import Chats from './screens/Chats.svelte'
+  import Kept from './screens/Kept.svelte'
+  import Voices from './screens/Voices.svelte'
+  import Sounds from './screens/Sounds.svelte'
+  import Settings from './screens/Settings.svelte'
+  import Profile from './screens/Profile.svelte'
+  import People from './screens/People.svelte'
+  import Services from './screens/Services.svelte'
+  import Credits from './screens/Credits.svelte'
+
+  let offline = $state(false)
+
+  onSignedOut(() => {
+    stop()
+    signedOut()
+  })
+  boot().catch(() => (offline = true))
+
+  let book = $derived(/^\/book\/(\d+)(?:\/(chat|kept))?$/.exec(route.path))
+</script>
+
+{#if offline}
+  <div class="page plain"><h1 class="disp title">Atrilo cannot be reached</h1><p class="mut" style="margin:12px 0 24px">Check that it is running, then try again.</p><button class="btn" onclick={() => location.reload()}>Try again</button></div>
+{:else if !app.ready}
+  <div></div>
+{:else if !app.user}
+  <Gate />
+{:else if !app.settings.onboarded}
+  <Onboarding />
+{:else if book}
+  {#key book[1]}<Book id={Number(book[1])} tab={book[2] ?? 'read'} />{/key}
+{:else if route.path === '/chats'}
+  <Chats />
+{:else if route.path === '/kept'}
+  <Kept />
+{:else if route.path === '/voices'}
+  <Voices />
+{:else if route.path === '/sounds'}
+  <Sounds />
+{:else if route.path === '/settings'}
+  <Settings />
+{:else if route.path === '/settings/profile'}
+  <Profile />
+{:else if route.path === '/settings/people'}
+  <People />
+{:else if route.path === '/settings/services'}
+  <Services />
+{:else if route.path === '/settings/credits'}
+  <Credits />
+{:else}
+  <Library />
+{/if}
+<Toast />

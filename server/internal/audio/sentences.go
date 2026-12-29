@@ -36,7 +36,7 @@ func Sentences(text string) []Sentence {
 		switch {
 		case ends && length >= 40:
 			cut(i + 1)
-		case length >= 220 && strings.ContainsRune(";:,—", last), length >= 350:
+		case length >= 160 && strings.ContainsRune(";:,—", last), length >= 260:
 			cut(i + 1)
 		}
 	}

@@ -12,16 +12,19 @@ Read this file, then [docs/decisions.md](docs/decisions.md). For anything visibl
 | Path | What |
 | --- | --- |
 | `docs/` | Decisions, plan, approved design. |
+| `server/` | The Go server: accounts, books, audio, voice, chat. |
+| `web/` | The screens, built into the server. |
 | `scripts/check` | Builds, tests and checks everything. CI runs the same script. |
+| `scripts/build` | Builds the screens and the server into `bin/atrilo`. |
 
-The product (server, web screens, Mac shell, Linux shell) does not exist yet. When a part is
-added, give it a short `AGENTS.md` of its own and add it to the table and to `scripts/check`.
+When a part is added, give it a short `AGENTS.md` of its own and add it to the table and to
+`scripts/check`.
 
 ## Commands
 
     ./scripts/check
 
-Needs Go and Rust; on Linux also GTK 4 and WebKitGTK 6 development packages (parts whose tools
+Needs Go, Rust, Node and pnpm, with FFmpeg and espeak-ng for the audio tests; on Linux also GTK 4 and WebKitGTK 6 development packages (parts whose tools
 are missing are skipped with a warning, except in CI, where that fails).
 
 ## Rules
@@ -30,6 +33,9 @@ are missing are skipped with a warning, except in CI, where that fails).
 - Show visual changes (screenshots or a clip) and get a yes before applying them.
 - Nothing is published on the website until the maintainer has seen it.
 - Nothing is tuned to one person's machine or habits. Setup measures the machine it runs on.
+- Be smart for the reader, the machine and whoever pays for it. Make a thing once and keep it,
+  store it small, cap what can grow and drop the least used, do work only when it will be
+  used, stop idle processes, and never send a paid service the same request twice.
 - UI copy is short and plain. Never call the app "it". Say "Mac" only on a Mac. No personal
   use cases in copy.
 - Never render a book's own HTML or scripts. Parse to plain blocks and draw those.

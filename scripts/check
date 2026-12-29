@@ -8,6 +8,19 @@ skip() {
   [[ -z "${CI:-}" ]]
 }
 
+# The screens come first: the server embeds what they build.
+if command -v pnpm >/dev/null; then
+  echo "== web"
+  (
+    cd web
+    pnpm install --frozen-lockfile --silent
+    pnpm check --output machine | { grep -E "ERROR|COMPLETED" || true; }
+    pnpm build --logLevel warn
+  )
+else
+  skip "pnpm is not installed"
+fi
+
 if command -v go >/dev/null; then
   while IFS= read -r mod; do
     dir=$(dirname "$mod")

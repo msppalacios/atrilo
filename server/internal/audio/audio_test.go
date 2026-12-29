@@ -2,6 +2,9 @@ package audio
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -81,5 +84,66 @@ func TestStreamWithSoundscape(t *testing.T) {
 	}
 	if _, ok := p.Job(1, "a").Segment("../x.ts"); ok {
 		t.Error("path escape")
+	}
+}
+
+type broken struct{}
+
+func (broken) Key() string { return "broken" }
+func (broken) Say(context.Context, string) ([]int16, [][2]float64, error) {
+	return nil, nil, errors.New("service down")
+}
+
+func TestSpeechIsKeptSmallPrivateAndCapped(t *testing.T) {
+	p, err := NewPlayer(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if p.Ready() != nil {
+		t.Skip("no ffmpeg")
+	}
+	ctx := context.Background()
+	calls := 0
+	say := func(owner int64, v Voice, text string) []int16 {
+		pcm, _, err := p.speak(ctx, owner, v, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pcm
+	}
+	made := say(1, tone{&calls}, "Once upon a time.")
+	kept := say(1, tone{&calls}, "Once upon a time.")
+	if calls != 1 || len(kept) != len(made) {
+		t.Fatalf("made %d times, %d samples became %d", calls, len(made), len(kept))
+	}
+	files, _ := filepath.Glob(filepath.Join(p.speechDir(1), "*.opus"))
+	if len(files) != 1 {
+		t.Fatal("not saved as Opus", files)
+	}
+	if info, _ := os.Stat(files[0]); info.Size() > int64(len(made)*2/6) {
+		t.Errorf("4 seconds took %d bytes", info.Size())
+	}
+	say(2, tone{&calls}, "Once upon a time.")
+	if calls != 2 {
+		t.Error("one person's speech was given to another")
+	}
+	// A failing voice is covered by the backup without being remembered as it.
+	say(1, Fallback{Voice: broken{}, Backup: tone{&calls}}, "Another line.")
+	if _, _, err := p.speak(ctx, 1, broken{}, "Another line."); err == nil {
+		t.Error("the backup's speech was saved as the chosen voice")
+	}
+
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(files[0], old, old)
+	info, _ := os.Stat(files[0])
+	p.Limit.Store(info.Size() * 5 / 2)
+	p.Trim()
+	if _, err := os.Stat(files[0]); err == nil {
+		t.Error("the least recently heard sentence stayed")
+	}
+	p.Forget(1)
+	if _, err := os.Stat(p.speechDir(1)); err == nil {
+		t.Error("speech stayed after the person left")
 	}
 }

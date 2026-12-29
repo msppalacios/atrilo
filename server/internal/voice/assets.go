@@ -21,7 +21,7 @@ import (
 
 const (
 	modelRepo = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped/resolve/dd4401a9add81ac692d20e240d22ec9dda82cc29/"
-	ortRepo   = "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/"
+	ortRepo   = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/"
 )
 
 // Voice is one built-in voice.
@@ -34,13 +34,13 @@ type Voice struct {
 
 // Voices are the built-in English voices. The first is the default.
 var Voices = []Voice{
-	{"af_heart", "Heart", "American, warm", "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b"},
-	{"af_bella", "Bella", "American, bright", "f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b"},
-	{"af_nicole", "Nicole", "American, soft", "cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a"},
-	{"am_michael", "Michael", "American, steady", "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1"},
-	{"am_fenrir", "Fenrir", "American, deep", "c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43"},
-	{"bf_emma", "Emma", "British, clear", "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73"},
-	{"bm_george", "George", "British, measured", "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc"},
+	{"af_heart", "Heart", "Warm, American", "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b"},
+	{"af_bella", "Bella", "Bright, American", "f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b"},
+	{"bf_emma", "Emma", "Measured, British", "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73"},
+	{"af_nicole", "Nicole", "Close and quiet, American", "cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a"},
+	{"am_michael", "Michael", "Steady, American", "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1"},
+	{"am_fenrir", "Fenrir", "Low, American", "c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43"},
+	{"bm_george", "George", "Older, British", "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc"},
 }
 
 // Find looks a built-in voice up by id.
@@ -58,9 +58,9 @@ type file struct{ url, sum, name string }
 type runtimeFile struct{ archive, sum, lib string }
 
 var runtimes = map[string]runtimeFile{
-	"linux/amd64":  {"onnxruntime-linux-x64-1.23.2.tgz", "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b", "libonnxruntime.so"},
-	"linux/arm64":  {"onnxruntime-linux-aarch64-1.23.2.tgz", "7c63c73560ed76b1fac6cff8204ffe34fe180e70d6582b5332ec094810241e5c", "libonnxruntime.so"},
-	"darwin/arm64": {"onnxruntime-osx-arm64-1.23.2.tgz", "b4d513ab2b26f088c66891dbbc1408166708773d7cc4163de7bdca0e9bbb7856", "libonnxruntime.dylib"},
+	"linux/amd64":  {"onnxruntime-linux-x64-1.32.0.tgz", "bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503", "libonnxruntime-1.32.so"},
+	"linux/arm64":  {"onnxruntime-linux-aarch64-1.32.0.tgz", "81a46251dd90da4122f4b9ceb4433f836fbc79ee1eddffca7c09033af81a1939", "libonnxruntime-1.32.so"},
+	"darwin/arm64": {"onnxruntime-osx-arm64-1.32.0.tgz", "8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043", "libonnxruntime-1.32.dylib"},
 }
 
 func platform() runtimeFile { return runtimes[runtime.GOOS+"/"+runtime.GOARCH] }
