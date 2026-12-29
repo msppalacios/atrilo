@@ -17,6 +17,7 @@ the app are in [README.md](README.md).
 
 - Black is `#000`. Text `#f1efeb`, muted `#99968f`, accent `#ff8a63`.
 - The accent marks the word being read and the one thing that is on. It does not decorate.
+- Atrilo's own light is orange. The website and anything that speaks for Atrilo use it.
 - A book's light is made from its cover, with `web/src/lib/light.ts`. It is soft and blended,
   and fades into black.
 - No balls, blobs, rounded shapes, ribbons or streak lines in any gradient.
@@ -55,6 +56,13 @@ the app are in [README.md](README.md).
   illustrations, 3D figures or mascots.
 - No invented numbers, user counts, logos or quotes.
 - Every page works on a phone, with a keyboard and without WebGL.
+
+## What to promote
+
+Lead with what a reader gets, in this order: hear the books you own with the page following;
+take it on a phone, also without a connection; free, with no subscription, books staying home.
+Then character voices and asking the book. Setup and craft belong in the guides. Say early that
+Atrilo runs on the reader's own computer or server.
 
 ## Not allowed
 

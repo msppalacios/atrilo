@@ -36,20 +36,9 @@ for (const canvas of $$('canvas.light')) {
   whileSeen(canvas, paint)
 }
 
-// Each book brings its own light.
-const covers = $$('.covers button'), shelf = $('.shelf .light'), now = $('.now')
-covers.forEach((b) => (b.onclick = () => {
-  if (b.getAttribute('aria-pressed') === 'true') return
-  press(covers, b)
-  shelf.style.opacity = now.style.opacity = 0
-  setTimeout(() => {
-    shelf.dataset.pal = b.dataset.pal
-    $('.t', now).textContent = b.dataset.title
-    $('.by', now).textContent = b.dataset.by
-    shelf.paint()
-    shelf.style.opacity = now.style.opacity = 1
-  }, still ? 0 : 320)
-}))
+// Pictures arrive as you reach them.
+const seen = new IntersectionObserver((all) => all.forEach((e) => e.isIntersecting && (e.target.classList.add('seen'), seen.unobserve(e.target))), { rootMargin: '0px 0px -8% 0px' })
+$$('.reveal').forEach((el) => seen.observe(el))
 
 // The page is read as you scroll it.
 const follow = $('.follow')
@@ -73,16 +62,31 @@ if (!still) {
   sweep()
 }
 
-// Ways to listen.
-const tabs = $$('.tabs button'), shots = $$('.swap img')
-tabs.forEach((b) => (b.onclick = () => {
-  press(tabs, b)
-  shots.forEach((i) => i.classList.toggle('on', i.dataset.shot === b.dataset.shot))
-}))
-
-// Sections arrive as you reach them.
-const seen = new IntersectionObserver((all) => all.forEach((e) => e.isIntersecting && (e.target.classList.add('seen'), seen.unobserve(e.target))), { rootMargin: '0px 0px -8% 0px' })
-$$('.reveal').forEach((el) => seen.observe(el))
+// The story: how far down it you are picks the screen and moves it along.
+const story = $('.story'), words_ = $$('.words article'), screens = $$('.scr'), people = $$('.cast li')
+const answer = $('.ask .a'), keep = $('.keep')
+const spoken = answer.textContent.split(' ').map((word) => {
+  const span = document.createElement('span')
+  span.textContent = word + ' '
+  return span
+})
+answer.replaceChildren(...spoken)
+let told = false
+function tell() {
+  told = false
+  const box = story.getBoundingClientRect()
+  const p = Math.max(0, Math.min(0.999, -box.top / (box.height - innerHeight))) * words_.length
+  const step = Math.floor(p), in_ = still ? 1 : p - step
+  words_.forEach((el, i) => el.classList.toggle('on', i === step))
+  screens.forEach((el, i) => el.classList.toggle('on', i === step))
+  people.forEach((el, i) => el.classList.toggle('on', step > 0 || still || in_ * 4 >= i))
+  spoken.forEach((el, i) => el.classList.toggle('on', step > 1 || still || (step === 1 && i < (in_ / 0.75) * spoken.length)))
+  keep.classList.toggle('lined', step === 2 && in_ > 0.12)
+  keep.classList.toggle('sent', step === 2 && in_ > 0.45)
+}
+addEventListener('scroll', () => told || ((told = true), requestAnimationFrame(tell)), { passive: true })
+addEventListener('resize', tell)
+tell()
 
 // Read along with the real voice.
 const demo = $('.demo'), page = $('.page', demo), text = $('#read'), bar = $('.track i', demo), button = $('.play', demo)
@@ -120,7 +124,6 @@ function track() {
   page.style.transform = `translateY(${-Math.max(0, down)}px)`
 }
 
-let sound // the soundscape playing, if any
 async function toggle() {
   if (!audio) await loaded
   if (!audio.paused) return audio.pause()
@@ -128,76 +131,6 @@ async function toggle() {
 }
 button.onclick = toggle
 $('a[href="#listen"]').onclick = () => audio?.paused !== false && audio?.play()
-
-// Ask the book.
-const chips = $$('.chips button'), q = $('.talk .q'), a = $('.talk .a')
-let typing = []
-function ask(chip) {
-  press(chips, chip)
-  typing.forEach(clearTimeout)
-  q.textContent = chip.textContent
-  a.replaceChildren()
-  typing = chip.dataset.a.split(' ').map((word, i) => {
-    const span = document.createElement('span')
-    span.textContent = word + ' '
-    a.append(span)
-    return setTimeout(() => span.classList.add('on'), still ? 0 : 250 + i * 45)
-  })
-}
-chips.forEach((c) => (c.onclick = () => ask(c)))
-ask(chips[0])
-
-// Cards.
-const quotes = $$('.pick button'), shapes = $$('.shapes button'), card = $('.card'), quote = $('blockquote', card)
-quotes.forEach((b) => (b.onclick = () => {
-  press(quotes, b)
-  quote.style.opacity = 0
-  setTimeout(() => ((quote.textContent = b.dataset.q), (quote.style.opacity = 1)), still ? 0 : 200)
-}))
-shapes.forEach((b) => (b.onclick = () => (press(shapes, b), (card.className = 'card reveal seen ' + b.dataset.shape))))
-
-// Soundscapes: one loop each, drawn as the app draws them (web/src/ui/Strings.svelte).
-const sounds = $$('.sounds button'), line = $('.now-playing'), idle = line.textContent
-sounds.forEach((b) => (b.onclick = () => {
-  const off = b.getAttribute('aria-pressed') === 'true'
-  sound?.pause()
-  sound = null
-  press(sounds, off ? null : b)
-  line.textContent = off ? idle : b.dataset.line
-  if (off) return
-  sound = new Audio(`assets/audio/${b.dataset.sound}.mp3`)
-  sound.loop = true
-  sound.play()
-}))
-
-const strings = $('.strings'), x = strings.getContext('2d')
-const [c0, c1, c2] = ['30,59,213', '98,150,255', '242,234,216']
-whileSeen(strings, (seconds) => {
-  const k = Math.min(1.5, devicePixelRatio)
-  const W = (strings.width = strings.clientWidth * k), H = (strings.height = strings.clientHeight * k)
-  const t = seconds / 18, rows = 70, TAU = Math.PI * 2
-  for (let r = 0; r < rows; r++) {
-    const q = r / (rows - 1), y0 = H * (0.26 + 0.46 * q ** 1.35), am = (14 + 106 * q) * (H / 2000)
-    x.beginPath()
-    for (let i = 0; i <= 120; i++) {
-      const u = i / 120
-      const wave = Math.sin(TAU * (u * 1.5 + q * 2.1 - t)) * 0.5 + Math.sin(TAU * (u * 2.7 - q * 3.4 + t)) * 0.28 + Math.sin(TAU * (u * 0.7 + q * 1.3 - t)) * 0.5
-      const y = y0 - am * ((wave + 1.28) / 2.56) ** 3.2 * 2.3 + am * 0.2 * wave
-      i ? x.lineTo(u * W, y) : x.moveTo(-4, y)
-    }
-    x.lineTo(W + 4, y0)
-    x.lineTo(W + 4, H + 4)
-    x.lineTo(-4, H + 4)
-    x.fillStyle = '#000'
-    x.fill()
-    const g = x.createLinearGradient(0, 0, W, 0), a = 0.55 + 0.45 * q, m = 0.5 + 0.32 * Math.sin(TAU * (q * 0.8 - t))
-    const stop = (at, c, alpha) => g.addColorStop(Math.max(0, Math.min(1, at)), `rgba(${c},${alpha})`)
-    stop(0, c0, a * 0.8), stop(m - 0.24, c1, a), stop(m, c2, a), stop(m + 0.24, c1, a), stop(1, c0, a * 0.8)
-    x.strokeStyle = g
-    x.lineWidth = 0.9 + q
-    x.stroke()
-  }
-})
 
 // Mark this machine's download and link the files of the latest release.
 const ua = navigator.userAgent
