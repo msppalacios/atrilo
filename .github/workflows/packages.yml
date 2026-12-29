@@ -105,6 +105,18 @@ jobs:
           [ -n "$LINUX_SIGNING_KEY" ] || echo "::warning::No LINUX_SIGNING_KEY secret: these packages add no package source."
           scripts/build "$VERSION"
           scripts/package linux "$VERSION"
+      - name: Sign an index with the release key
+        env:
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          # What publishing does, checked against the key inside the package.
+          [ -n "$LINUX_SIGNING_KEY" ] || exit 0
+          mkdir "$RUNNER_TEMP/repo" && cp dist/*.deb dist/*.rpm "$RUNNER_TEMP/repo/"
+          scripts/repo "$RUNNER_TEMP/repo" http://127.0.0.1/
+          dpkg-deb -x dist/atrilo-[0-9]*.deb "$RUNNER_TEMP/pkg"
+          gpgv --keyring "$RUNNER_TEMP/pkg/usr/share/atrilo/source/atrilo.gpg" "$RUNNER_TEMP/repo/InRelease"
+          rpm --root "$RUNNER_TEMP/db" --import "$RUNNER_TEMP/pkg/usr/share/atrilo/source/RPM-GPG-KEY-atrilo"
+          rpm --root "$RUNNER_TEMP/db" -K dist/*.rpm
       - name: Install the packages
         run: |
           sudo apt-get install -y -qq ./dist/atrilo-*.deb
