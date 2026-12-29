@@ -40,8 +40,10 @@ sed "s/VERSION/$version/g" mac/Info.plist >"$app/Contents/Info.plist"
 repository=$(cat REPOSITORY)
 if [[ -n ${SPARKLE_PRIVATE_KEY:-} ]]; then
   plist() { /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$app/Contents/Info.plist"; }
+  # On its own line, so a bad key stops the build.
+  public=$(go run packaging/edpub.go)
   plist SUFeedURL string "${ATRILO_FEED:-$repository/releases/latest/download/appcast.xml}"
-  plist SUPublicEDKey string "$(go run packaging/edpub.go)"
+  plist SUPublicEDKey string "$public"
   plist SUEnableAutomaticChecks bool true
 fi
 cp web/dist-shell/choose.html "$app/Contents/Resources/"
