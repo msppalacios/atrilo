@@ -5,3 +5,6 @@ dist/
 .env
 .env.*
 *.log
+server/internal/web/dist/*
+!server/internal/web/dist/placeholder.html
+bin/
