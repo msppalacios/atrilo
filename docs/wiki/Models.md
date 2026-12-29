@@ -1,6 +1,6 @@
 # Models: free and paid
 
-Reading needs nothing. The built-in voice is free and runs on your machine. Chat and "In short" summaries need a model, which you choose.
+The built-in voice is free and runs on your machine. Chat and "In short" summaries need a model.
 
 In Atrilo, open **Settings**, pick a service, follow its button to the key page, paste the key and check it.
 
@@ -16,9 +16,9 @@ In Atrilo, open **Settings**, pick a service, follow its button to the key page,
 | OpenAI | Chat, voice | Paid | [Get a key](https://platform.openai.com/api-keys) |
 | Anthropic | Chat | Paid | [Get a key](https://platform.claude.com/settings/keys) |
 
-You can also enter the address of any other compatible service.
+Other compatible services work too: enter their address.
 
-Free tiers and their limits are set by each company and can change. Ollama needs a fairly strong computer.
+Free tiers and limits can change. Ollama needs a strong computer.
 
 ## What free services do with your words
 

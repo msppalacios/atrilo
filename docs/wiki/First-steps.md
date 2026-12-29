@@ -10,7 +10,7 @@ Choose **+** in the library and pick an EPUB or PDF, up to 200 MB. Copy-protecte
 
 ## 3. Press play
 
-The built-in English voice is a one-time download of about 100 MB. It runs on your own machine and needs no account.
+The built-in English voice downloads once (about 100 MB) and needs no account.
 
 ## 4. Add a chat model
 

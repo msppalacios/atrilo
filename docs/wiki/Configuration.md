@@ -1,6 +1,6 @@
 # Configuration
 
-Atrilo works without any settings. These environment variables change how the server runs. Most are also command line flags: run `atrilo -help`.
+Settings are optional. These environment variables change how the server runs. Most are also command line flags: run `atrilo -help`.
 
 With the Linux packages, put them in `/etc/atrilo.env` and run `sudo systemctl restart atrilo`. With Docker, add them under `environment` in `compose.yaml` and run `docker compose up -d`.
 

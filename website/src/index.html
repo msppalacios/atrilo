@@ -87,8 +87,13 @@
       <article class="tile t-offline reveal">
         <h3>Listen offline</h3>
         <p>Save chapters to your phone.</p>
-        <img src="assets/shots/offline.webp" width="780" height="1688" loading="lazy" alt="Saving chapters to this device">
-        <p class="note">Needs an HTTPS address.</p>
+        <div class="save">
+          <p class="title">Save to this device</p>
+          <p class="opt next"><span>Next 3 chapters</span><small>28 MB</small></p>
+          <p class="opt"><span>Whole book</span><small>610 MB</small></p>
+          <p class="state"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.5l3.4 3.4L17 9"/></svg><span>Saved to this device</span></p>
+        </div>
+        <p class="note">Needs a secure web address. <a href="wiki/server-setup.html#anywhere-with-tailscale">Set one up</a></p>
       </article>
       <article class="tile t-ask reveal">
         <h3>Ask the book</h3>
@@ -131,12 +136,12 @@
 <section class="part" id="download">
   <div class="wrap">
     <h2>Use your own computer, or a server.</h2>
-    <p class="lead">Your books stay on the one you choose. No tech experience is needed to start on your own computer.</p>
+    <p class="lead">Your books stay on the one you choose. Starting on your own computer takes no tech skills.</p>
     <p class="small">For now the official apps are for Mac and Linux only. On Windows or a phone, open a library hosted elsewhere in your browser.</p>
     <div class="hosts">
       <div class="panel host">
         <h3>Your computer</h3>
-        <p class="who-for">The easy way. Install it like any other app.</p>
+        <p class="who-for">Install it like any other app.</p>
         <ol>
           <li>Download Atrilo and open it.</li>
           <li>Choose to set up this computer.</li>
@@ -157,7 +162,7 @@
           <li>Open its address and create your account.</li>
           <li>Invite your family. Each gets a private library.</li>
         </ol>
-        <p class="small">You need to be comfortable typing commands. The guide covers each step.</p>
+        <p class="small">You will type a few commands.</p>
         <div class="gets">
           <a class="get-it quiet" href="wiki/server-setup.html">Server setup guide</a>
         </div>

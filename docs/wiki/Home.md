@@ -1,6 +1,6 @@
 # Atrilo documentation
 
-Atrilo is a free, open source, self-hosted smart book reader. It reads your EPUB and PDF books and your own audiobooks aloud, answers questions about them, and keeps the lines you love. It runs on your Mac, your Linux computer or your server, and opens in any browser.
+Atrilo is a free, open source, self-hosted smart book reader. It reads your EPUB and PDF books and your own audiobooks aloud, answers questions about them, and keeps the lines you love. It runs on a Mac, a Linux computer or a server, and opens in any browser.
 
 ## Install
 

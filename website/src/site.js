@@ -147,6 +147,19 @@ whileSeen(ask, (seconds) => {
   reply.forEach((w, i) => w.classList.toggle('later', i >= upto))
 })
 
+// The offline card saves three chapters, as the app's sheet does.
+const save = $('.t-offline .save'), state = $('.state span', save)
+let saving
+whileSeen(save, (seconds) => {
+  saving ??= seconds || undefined
+  const t = still ? 8 : (seconds - (saving ?? seconds)) % 9
+  const busy = t > 1.8 && t < 5.4
+  save.classList.toggle('picked', t > 1.4)
+  save.classList.toggle('busy', busy)
+  save.classList.toggle('done', t >= 5.4)
+  state.textContent = busy ? `Saving ${1 + Math.floor((t - 1.8) / 1.2)} of 3…` : 'Saved to this device'
+})
+
 // The bar is bare over the hero and turns to glass once you move on.
 const nav = $('.top nav')
 const bare = () => nav.classList.toggle('gl', scrollY > 24)
