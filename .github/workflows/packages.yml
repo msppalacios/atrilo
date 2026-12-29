@@ -37,6 +37,8 @@ jobs:
           # Nothing from Homebrew may be needed to run them.
           ! otool -L "$bin/ffmpeg" "$bin/espeak-ng" | grep -E "/opt/homebrew|/usr/local"
           (cd server && PATH=$bin:$PATH ESPEAK_DATA_PATH=$bin go test -count=1 ./internal/audio ./internal/api ./internal/voice)
+      - name: Read a book aloud
+        run: scripts/smoke "$PWD/bin/mac/Atrilo.app/Contents/Resources/bin/atrilo"
       - name: Start the app
         run: |
           defaults write io.github.msppalacios.Atrilo place local
@@ -82,6 +84,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq ./dist/atrilo-*.deb
           atrilo -version
+          scripts/smoke /usr/lib/atrilo/atrilo
           test -x /usr/lib/atrilo/atrilo-app
           docker run --rm -v "$PWD/dist:/dist:ro" fedora:42 sh -c 'dnf install -y -q /dist/*.rpm && atrilo -version'
       - name: Keep the packages

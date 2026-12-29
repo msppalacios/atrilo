@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Starts a built server with an empty library and makes it read a book aloud with
+# the built-in voice. Downloads the voice, so it needs the network.
+# Usage: scripts/smoke <path to atrilo>
+set -euo pipefail
+atrilo=$1
+dir=$(mktemp -d)
+url=http://127.0.0.1:18484
+"$atrilo" -data "$dir/data" -listen 127.0.0.1:18484 >"$dir/log" 2>&1 &
+server=$!
+trap 'kill $server 2>/dev/null; wait $server 2>/dev/null; cat "$dir/log"; rm -rf "$dir"' EXIT
+for _ in $(seq 50); do curl -fs "$url" >/dev/null && break; sleep 0.2; done
+
+call() { curl -fsS -b "$dir/jar" -c "$dir/jar" "$@"; }
+call -d "{\"code\":\"$(cat "$dir/data/setup-code")\",\"name\":\"Smoke\",\"password\":\"password-123\"}" "$url/api/setup" >/dev/null
+
+python3 -I - "$dir/a.epub" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>')
+    z.writestr("c.opf", '<package><metadata><title>Smoke</title><creator>A</creator></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>')
+    z.writestr("a.xhtml", "<html><body><h1>One</h1><p>The ferry left at seven, and nobody on the quay waved.</p></body></html>")
+PY
+book=$(call --data-binary "@$dir/a.epub" "$url/api/books?name=a.epub" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+call -d '{"voice":"af_heart"}' "$url/api/voices/download" >/dev/null
+play=$(call -d "{\"book\":$book,\"block\":0,\"sound\":\"shore\"}" "$url/api/play" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+for _ in $(seq 120); do
+  list=$(call "$url/api/play/$play/index.m3u8") || true
+  [[ $list == *ENDLIST* ]] && break
+  sleep 1
+done
+[[ $list == *ENDLIST* ]] || { echo "the audio never finished" >&2; exit 1; }
+bytes=$(call "$url/api/play/$play/s00000.ts" | wc -c)
+((bytes > 1000)) || { echo "the audio is empty" >&2; exit 1; }
+echo "read aloud: ok ($bytes bytes in the first piece)"
