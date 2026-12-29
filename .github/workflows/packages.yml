@@ -97,7 +97,8 @@ jobs:
           for i in $(seq 30); do curl -fs "http://$address:8484" >/dev/null && break; sleep 1; done
           curl -fs "http://$address:8484" >/dev/null
           sudo test -s /var/lib/atrilo/setup-code
-          SMOKE_SERVICE="$address" SMOKE_CODE="$(sudo cat /var/lib/atrilo/setup-code)" scripts/smoke
+          SMOKE_SERVICE="$address" SMOKE_CODE="$(sudo cat /var/lib/atrilo/setup-code)" scripts/smoke ||
+            { sudo journalctl -u atrilo --no-pager | tail -60; exit 1; }
           test -x /usr/lib/atrilo/atrilo-app
           docker run --rm -v "$PWD/dist:/dist:ro" fedora:42 sh -c 'dnf install -y -q /dist/*.rpm && atrilo -version'
       - name: Keep the packages

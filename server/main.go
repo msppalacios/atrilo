@@ -44,6 +44,8 @@ func init() {
 func main() {
 	log.SetFlags(log.LstdFlags)
 	if len(os.Args) > 1 && os.Args[1] == "voice-worker" {
+		// Also set by the parent; this covers a worker started by hand.
+		os.Setenv("ORT_DISABLE_TELEMETRY", "1")
 		f := flag.NewFlagSet("voice-worker", flag.ExitOnError)
 		dir := f.String("dir", "", "voice files")
 		f.Parse(os.Args[2:])
