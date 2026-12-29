@@ -33,7 +33,7 @@ To separate them, hold the book in the library (or right-click it) and choose **
 
 ## Soundscapes
 
-Five sounds play quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. There is also a sleep timer.
+Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. There is also a sleep timer.
 
 ## Offline
 
