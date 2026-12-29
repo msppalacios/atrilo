@@ -9,4 +9,6 @@ The GitHub Pages site: static files, built by `build.mjs` into `website/dist`.
 - `../docs/wiki/`: the guides. The site's wiki and the repository wiki are both made from them.
 - The gradient is the app's own (`web/src/lib/light.ts`), copied in at build time.
 
+Follow `../docs/design/principles.md`.
+
 Nothing is published until the maintainer has seen it. There is no deploy job yet.

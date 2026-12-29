@@ -1,6 +1,7 @@
 # Design
 
-Build these screens as they are.
+Build these screens as they are. The thinking behind them, for the app and the website, is in
+[principles.md](principles.md).
 
 ## Look
 

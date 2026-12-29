@@ -24,14 +24,61 @@ function whileSeen(el, draw) {
 
 // The app's own light.
 for (const canvas of $$('canvas.light')) {
-  const pal = canvas.dataset.pal.split(',')
-  whileSeen(canvas, (t) => {
+  let pal
+  const paint = (t) => {
+    pal = canvas.dataset.pal.split(',')
     const w = Math.min(900, canvas.clientWidth), h = Math.round((w * canvas.clientHeight) / canvas.clientWidth)
     if (canvas.width !== w || canvas.height !== h) (canvas.width = w), (canvas.height = h)
-    const fade = 'full' in canvas.dataset ? [0.9, 1.5, 0, 0] : [0.3, 0.98, 1, 0]
-    if (light(canvas, { pal, t: t * 0.7, cov: 1, seed: 1, shp: fade })) canvas.classList.add('drawn')
-  })
+    const shp = canvas.dataset.shp?.split(',').map(Number) ?? ('full' in canvas.dataset ? [0.9, 1.5, 0, 0] : [0.3, 0.98, 1, 0])
+    if (light(canvas, { pal, t: t * 0.7, cov: 1, seed: 1, shp, dim: Number(canvas.dataset.dim ?? 1) })) canvas.classList.add('drawn')
+  }
+  canvas.paint = () => paint(performance.now() / 1000)
+  whileSeen(canvas, paint)
 }
+
+// Each book brings its own light.
+const covers = $$('.covers button'), shelf = $('.shelf .light'), now = $('.now')
+covers.forEach((b) => (b.onclick = () => {
+  if (b.getAttribute('aria-pressed') === 'true') return
+  press(covers, b)
+  shelf.style.opacity = now.style.opacity = 0
+  setTimeout(() => {
+    shelf.dataset.pal = b.dataset.pal
+    $('.t', now).textContent = b.dataset.title
+    $('.by', now).textContent = b.dataset.by
+    shelf.paint()
+    shelf.style.opacity = now.style.opacity = 1
+  }, still ? 0 : 320)
+}))
+
+// The page is read as you scroll it.
+const follow = $('.follow')
+const said = follow.textContent.trim().split(/\s+/).map((word) => {
+  const span = document.createElement('span')
+  span.className = 'w'
+  span.textContent = word
+  return span
+})
+follow.replaceChildren(...said.flatMap((s) => [s, ' ']))
+let queued = false
+function sweep() {
+  queued = false
+  const box = follow.getBoundingClientRect()
+  const done = Math.max(0, Math.min(1, (innerHeight * 0.82 - box.top) / (box.height + innerHeight * 0.3)))
+  const at = Math.floor(done * said.length)
+  said.forEach((w, i) => (w.classList.toggle('now', i === at), w.classList.toggle('later', i > at)))
+}
+if (!still) {
+  addEventListener('scroll', () => queued || ((queued = true), requestAnimationFrame(sweep)), { passive: true })
+  sweep()
+}
+
+// Ways to listen.
+const tabs = $$('.tabs button'), shots = $$('.swap img')
+tabs.forEach((b) => (b.onclick = () => {
+  press(tabs, b)
+  shots.forEach((i) => i.classList.toggle('on', i.dataset.shot === b.dataset.shot))
+}))
 
 // Sections arrive as you reach them.
 const seen = new IntersectionObserver((all) => all.forEach((e) => e.isIntersecting && (e.target.classList.add('seen'), seen.unobserve(e.target))), { rootMargin: '0px 0px -8% 0px' })
@@ -54,14 +101,14 @@ async function load() {
     text.append(span, ' ')
     return span
   })
-  audio.onplay = () => (demo.classList.add('playing'), button.setAttribute('aria-label', 'Pause'), follow())
+  audio.onplay = () => (demo.classList.add('playing'), button.setAttribute('aria-label', 'Pause'), track())
   audio.onpause = () => (demo.classList.remove('playing'), button.setAttribute('aria-label', 'Play the sample'), cancelAnimationFrame(frame))
   audio.onended = () => ((audio.currentTime = 0), words.forEach((w) => w.classList.remove('now', 'later')), (page.style.transform = ''), (bar.style.transform = 'scaleX(0)'))
 }
 const loaded = load()
 
-function follow() {
-  frame = requestAnimationFrame(follow)
+function track() {
+  frame = requestAnimationFrame(track)
   const mark = marks.findLast((m) => m[0] <= audio.currentTime)
   bar.style.transform = `scaleX(${audio.currentTime / audio.duration || 0})`
   if (!mark) return
@@ -108,16 +155,6 @@ quotes.forEach((b) => (b.onclick = () => {
   setTimeout(() => ((quote.textContent = b.dataset.q), (quote.style.opacity = 1)), still ? 0 : 200)
 }))
 shapes.forEach((b) => (b.onclick = () => (press(shapes, b), (card.className = 'card reveal seen ' + b.dataset.shape))))
-
-// Full or in short.
-const lengths = $$('.len button'), body = $('.short .text')
-const texts = { full: body.innerHTML, short: $('template[data-len=short]').innerHTML }
-body.style.minHeight = body.offsetHeight + 'px'
-lengths.forEach((b) => (b.onclick = () => {
-  press(lengths, b)
-  body.style.opacity = 0
-  setTimeout(() => ((body.innerHTML = texts[b.dataset.len]), (body.style.opacity = 1)), still ? 0 : 220)
-}))
 
 // Soundscapes: one loop each, drawn as the app draws them (web/src/ui/Strings.svelte).
 const sounds = $$('.sounds button'), line = $('.now-playing'), idle = line.textContent
