@@ -52,13 +52,17 @@ for (const b of document.querySelectorAll<HTMLElement>('[data-show]')) b.addEven
 document.querySelector('#server form')!.addEventListener('submit', (e) => {
   e.preventDefault()
   let address = document.querySelector<HTMLInputElement>('#address')!.value.trim()
-  if (!/^https?:\/\//.test(address)) address = 'https://' + address
-  const url = new URL(address)
-  const near = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   const problem = document.querySelector('#problem')!
-  // A password never goes over plain HTTP to another machine.
-  if (url.protocol === 'http:' && !near) {
-    problem.textContent = 'Use an https address, so your password cannot be read on the way.'
+  // Without a scheme: a name is a proxy with https, an address or a port is the server itself.
+  if (!/^https?:\/\//.test(address)) {
+    const plain = /^(\[|[\d.]+($|[:/])|[^/]+:\d+|localhost)/.test(address)
+    address = (plain ? 'http://' : 'https://') + address
+  }
+  let url: URL
+  try {
+    url = new URL(address)
+  } catch {
+    problem.textContent = 'That address does not look right.'
     return
   }
   problem.textContent = ''

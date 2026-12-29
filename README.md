@@ -19,19 +19,19 @@ Privacy & Security, and choose [Open Anyway](https://support.apple.com/en-us/102
     sudo apt install ./atrilo-<version>-linux-amd64.deb     # Debian, Ubuntu
     sudo dnf install ./atrilo-<version>-linux-amd64.rpm     # Fedora
 
-**Server.** Use `atrilo-server` `.deb` or `.rpm`, then:
+**Server** (a VPS or any machine that stays on). With Docker:
 
-    sudo systemctl enable --now atrilo
-    sudo journalctl -u atrilo      # shows the setup code
+    curl -O https://raw.githubusercontent.com/msppalacios/atrilo/main/compose.yaml
+    docker compose up -d
+    docker compose logs          # shows the setup code
 
-Or unpack a `atrilo-server` tarball and run `./atrilo` (needs FFmpeg and espeak-ng). Or build the
-container from this repository:
+Or with the `atrilo-server` package, which starts it for you:
 
-    docker build -t atrilo . && docker run -p 8484:8484 -v atrilo:/data atrilo
+    sudo apt install ./atrilo-server-<version>-linux-amd64.deb     # or dnf install the .rpm
+    sudo cat /var/lib/atrilo/setup-code
 
-Atrilo listens on this computer only unless told otherwise. To reach it from a phone, turn that on
-in the app, or start the server with `-tailscale`. Never put it on the open internet over plain
-HTTP.
+Then open `http://<your server>:8484` and create your account. Open port 8484 if your provider has
+a firewall. For HTTPS, put your usual reverse proxy in front: see [docs/server.md](docs/server.md).
 
 ## Build
 

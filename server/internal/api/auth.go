@@ -93,6 +93,14 @@ func client(r *http.Request) string {
 	if err != nil {
 		return r.RemoteAddr
 	}
+	// A reverse proxy on this machine or its private network names the real
+	// caller, last in the list. Nobody outside is believed.
+	if peer := net.ParseIP(host); peer != nil && (peer.IsLoopback() || peer.IsPrivate()) {
+		list := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		if real := net.ParseIP(strings.TrimSpace(list[len(list)-1])); real != nil {
+			return real.String()
+		}
+	}
 	return host
 }
 

@@ -1,4 +1,4 @@
-# The server alone: docker build -t atrilo . && docker run -p 8484:8484 -v atrilo:/data atrilo
+# The server alone. See compose.yaml.
 # The first start prints a setup code in the log.
 FROM node:24-trixie-slim AS screens
 WORKDIR /src

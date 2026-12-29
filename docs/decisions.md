@@ -91,3 +91,10 @@ processors but one.
 - Linux packages use the distribution's FFmpeg and espeak-ng. They are built on Ubuntu 24.04,
   so older distributions are not supported.
 - The server ships as tarballs, packages and a Dockerfile. No images are published.
+
+## The server
+
+- It behaves like other self-hosted apps: listens on every address at port 8484, works over plain
+  HTTP, and leaves HTTPS to a reverse proxy. Tailscale is optional. The desktop apps stay on
+  their own computer unless asked.
+- No container image is published: the maintainer chose Releases only. compose.yaml builds it.

@@ -63,12 +63,9 @@ impl Config {
     }
 }
 
-/// An https address, or plain HTTP only to this computer.
+/// A web address, nothing that could reach a file or run something.
 fn safe(url: &str) -> bool {
-    let near = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
-        .iter()
-        .any(|p| url == *p || url.starts_with(&format!("{p}:")));
-    (url.starts_with("https://") || near) && !url.contains(['\n', ' ', '"'])
+    (url.starts_with("https://") || url.starts_with("http://")) && !url.contains(['\n', ' ', '"'])
 }
 
 #[cfg(test)]
@@ -86,11 +83,11 @@ mod tests {
             Some(Config::Local { phone: true })
         );
         assert_eq!(
-            Config::from_link("server?url=http%3A%2F%2Fbooks.example.com"),
-            None
+            Config::from_link("server?url=http%3A%2F%2F192.0.2.10%3A8484"),
+            Some(Config::Server("http://192.0.2.10:8484".into()))
         );
         assert_eq!(Config::from_link("server?url=file%3A%2F%2F%2Fetc"), None);
         assert_eq!(Config::parse("local"), Some(Config::Local { phone: false }));
-        assert_eq!(Config::parse("server http://localhost.evil.example"), None);
+        assert_eq!(Config::parse("server javascript:alert(1)"), None);
     }
 }

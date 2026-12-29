@@ -89,7 +89,7 @@ func envInt(name string, fallback int64) int64 {
 }
 
 func run() error {
-	addr := flag.String("listen", env("ATRILO_LISTEN", "127.0.0.1:8484"), "address to serve on; 0.0.0.0:8484 for the whole network")
+	addr := flag.String("listen", env("ATRILO_LISTEN", ":8484"), "address to serve on; 127.0.0.1:8484 for this computer only")
 	data := flag.String("data", dataDir(), "library folder")
 	funnel := flag.Bool("tailscale", env("ATRILO_TAILSCALE", "") == "yes", "also serve at a Tailscale HTTPS address")
 	name := flag.String("tailscale-name", env("ATRILO_TAILSCALE_NAME", "atrilo"), "machine name on Tailscale (appears in a public certificate log)")
@@ -157,7 +157,11 @@ func run() error {
 	local := srv()
 	errs := make(chan error, 2)
 	go func() { errs <- local.Serve(ln) }()
-	fmt.Printf("Atrilo %s is at http://%s\n", version, ln.Addr())
+	if at := ln.Addr().(*net.TCPAddr); at.IP.IsUnspecified() {
+		fmt.Printf("Atrilo %s is listening on port %d. Open http://<this server's address>:%d\n", version, at.Port, at.Port)
+	} else {
+		fmt.Printf("Atrilo %s is at http://%s\n", version, at)
+	}
 	if s.SetupCode != "" {
 		fmt.Printf("Setup code: %s\n", s.SetupCode)
 	}
