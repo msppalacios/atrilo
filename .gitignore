@@ -1,7 +1,11 @@
 target/
 node_modules/
-dist/
 .DS_Store
 .env
 .env.*
 *.log
+server/internal/web/dist/*
+!server/internal/web/dist/placeholder.html
+bin/
+dist-shell/
+/dist/

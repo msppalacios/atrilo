@@ -1,0 +1,25 @@
+export type User = { id: number; name: string; owner: boolean; mayShare: boolean }
+export type State = { setup: boolean; version: string; user?: User }
+export type Book = {
+  id: number; title: string; author: string; format: string; cover: boolean; palette?: string[]
+  shelf: 'reading' | 'want' | 'finished'; fiction: boolean; blocks: number; words: number; position: number; opened: number
+}
+export type Chapter = { n: number; title: string; first: number; count: number; words: number }
+export type FullBook = Book & { chapters: Chapter[] }
+export type Block = { n: number; kind: 'p' | 'h' | 'quote' | 'li' | 'img'; text: string; src?: string }
+export type Kept = {
+  id: number; kind: 'underline' | 'echo'; book: number; title: string; author: string; block: number; text: string; note: string; created: number
+}
+export type Message = { id: number; role: 'user' | 'assistant'; content: string }
+export type ChatRow = { book: number; title: string; last: string; created: number }
+export type Sound = { id: string; name: string; line: string }
+export type Voice = { id: string; name: string; about: string }
+export type Named = { id: string; name: string }
+export type Service = { kind: 'chat' | 'voice'; provider: string; url: string; model: string; hasKey: boolean; shared: boolean; mine: boolean }
+export type Provider = { id: string; name: string; chat: boolean; voice: boolean; url: string; keyPage?: string; model?: string; voiceModel?: string; note?: string }
+export type Voices = {
+  sounds: Sound[]; builtin: Voice[]; audioProblem: string; builtinProblem: string; installed: Record<string, boolean>
+  service?: Service; serviceVoices?: Named[]; serviceProblem?: string
+}
+export type Mark = { b: number; f: number; t: number; s: number; e: number }
+export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'size' | 'theme' | 'speed' | 'streaks' | 'onboarded', string>>

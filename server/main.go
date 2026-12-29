@@ -1,0 +1,211 @@
+// Atrilo is a self-hosted smart book reader. This program is the whole server.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"mime"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	"tailscale.com/tsnet"
+
+	"github.com/msppalacios/atrilo/server/internal/api"
+	"github.com/msppalacios/atrilo/server/internal/audio"
+	"github.com/msppalacios/atrilo/server/internal/machine"
+	"github.com/msppalacios/atrilo/server/internal/store"
+	"github.com/msppalacios/atrilo/server/internal/voice"
+	"github.com/msppalacios/atrilo/server/internal/web"
+)
+
+var version = "dev"
+
+// The machine's own type table can be wrong for these.
+func init() {
+	for ext, typ := range map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+		".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"} {
+		if err := mime.AddExtensionType(ext, typ); err != nil {
+			panic(err)
+		}
+	}
+}
+
+func main() {
+	log.SetFlags(log.LstdFlags)
+	if len(os.Args) > 1 && os.Args[1] == "voice-worker" {
+		f := flag.NewFlagSet("voice-worker", flag.ExitOnError)
+		dir := f.String("dir", "", "voice files")
+		f.Parse(os.Args[2:])
+		if err := voice.Serve(*dir, os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func dataDir() string {
+	if d := os.Getenv("ATRILO_DATA"); d != "" {
+		return d
+	}
+	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
+		return filepath.Join(d, "atrilo")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "atrilo-data"
+	}
+	if d, err := os.UserConfigDir(); err == nil && filepath.Base(d) == "Application Support" {
+		return filepath.Join(d, "Atrilo")
+	}
+	return filepath.Join(home, ".local", "share", "atrilo")
+}
+
+func env(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func envInt(name string, fallback int64) int64 {
+	if n, err := strconv.ParseInt(os.Getenv(name), 10, 64); err == nil {
+		return n
+	}
+	return fallback
+}
+
+func run() error {
+	addr := flag.String("listen", env("ATRILO_LISTEN", "127.0.0.1:8484"), "address to serve on; 0.0.0.0:8484 for the whole network")
+	data := flag.String("data", dataDir(), "library folder")
+	funnel := flag.Bool("tailscale", env("ATRILO_TAILSCALE", "") == "yes", "also serve at a Tailscale HTTPS address")
+	name := flag.String("tailscale-name", env("ATRILO_TAILSCALE_NAME", "atrilo"), "machine name on Tailscale (appears in a public certificate log)")
+	cacheMB := flag.Int64("cache-mb", envInt("ATRILO_CACHE_MB", 0), "most space for saved speech, in MB (default: a tenth of the free space)")
+	child := flag.Bool("stop-with-stdin", false, "stop when standard input closes; the desktop apps use this")
+	showVersion := flag.Bool("version", false, "print the version")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return nil
+	}
+
+	st, err := store.Open(*data)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	player, err := audio.NewPlayer(filepath.Join(*data, "cache"))
+	if err != nil {
+		return err
+	}
+	defer player.Close()
+	size := machine.Measure(*data)
+	if *cacheMB > 0 {
+		size.CacheBytes = max(*cacheMB, 100) << 20
+	}
+	player.Limit.Store(size.CacheBytes)
+	player.Ahead = size.Ahead.Seconds()
+	go player.Trim()
+	voiceDir := filepath.Join(*data, "voice")
+	worker := &voice.Worker{Dir: voiceDir, Idle: size.Idle}
+	defer worker.Close()
+
+	s := &api.Server{Store: st, Player: player, Worker: worker, VoiceDir: voiceDir, Web: web.Files(), Version: version}
+	var users int
+	if err := st.DB.QueryRow("SELECT count(*) FROM users").Scan(&users); err != nil {
+		return err
+	}
+	if users == 0 {
+		s.SetupCode = setupCode()
+		if err := os.WriteFile(filepath.Join(*data, "setup-code"), []byte(s.SetupCode+"\n"), 0o600); err != nil {
+			return err
+		}
+	} else {
+		os.Remove(filepath.Join(*data, "setup-code"))
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if *child {
+		// However the app that started this ends, even by crashing, the pipe closes.
+		go func() {
+			io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
+	handler := s.Handler()
+	srv := func() *http.Server {
+		return &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
+	}
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	local := srv()
+	errs := make(chan error, 2)
+	go func() { errs <- local.Serve(ln) }()
+	fmt.Printf("Atrilo %s is at http://%s\n", version, ln.Addr())
+	if s.SetupCode != "" {
+		fmt.Printf("Setup code: %s\n", s.SetupCode)
+	}
+	if p := player.Ready(); p != nil {
+		fmt.Println("Note:", p)
+	}
+	if *funnel {
+		ts := &tsnet.Server{Hostname: *name, Dir: filepath.Join(*data, "tailscale"), UserLogf: log.Printf, Logf: func(string, ...any) {}}
+		defer ts.Close()
+		go func() {
+			for ctx.Err() == nil {
+				public, err := ts.ListenFunnel("tcp", ":443")
+				if err == nil {
+					address := "https://" + ts.CertDomains()[0]
+					s.Address.Store(&address)
+					fmt.Println("Atrilo is also at " + address)
+					errs <- srv().Serve(public)
+					return
+				}
+				log.Printf("Tailscale address not ready: %v (see https://tailscale.com/s/https and https://tailscale.com/s/no-funnel)", err)
+				select {
+				case <-ctx.Done():
+				case <-time.After(20 * time.Second):
+				}
+			}
+		}()
+	}
+	select {
+	case <-ctx.Done():
+		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		local.Shutdown(shut)
+		return nil
+	case err := <-errs:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	}
+}
+
+// setupCode is short enough to type and drawn from unambiguous characters.
+func setupCode() string {
+	const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	b := make([]byte, 8)
+	rand.Read(b)
+	for i := range b {
+		b[i] = letters[int(b[i])%len(letters)]
+	}
+	return string(b[:4]) + "-" + string(b[4:])
+}

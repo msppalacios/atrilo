@@ -1,0 +1,583 @@
+<script lang="ts">
+  import { ALargeSmall, ChevronLeft, Ellipsis, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
+  import { tick, untrack } from 'svelte'
+  import { del, get, patch, post, put } from '../lib/api'
+  import { app, set, wants } from '../lib/app.svelte'
+  import { play, player } from '../lib/player.svelte'
+  import { back, go, route } from '../lib/router.svelte'
+  import { oops, say } from '../lib/toast.svelte'
+  import type { Block, FullBook, Kept } from '../lib/types'
+  import Chat from '../ui/Chat.svelte'
+  import KeptList from '../ui/KeptList.svelte'
+  import Passage from '../ui/Passage.svelte'
+  import Player from '../ui/Player.svelte'
+  import ShareCard from '../ui/ShareCard.svelte'
+  import Sheet from '../ui/Sheet.svelte'
+
+  let { id, tab }: { id: number; tab: string } = $props()
+
+  const looks = [
+    ['night', 'Night'], ['paper', 'Paper'], ['sand', 'Sand'], ['dusk', 'Dusk'], ['clear', 'Clear'], ['strong', 'Strong'],
+  ]
+
+  let book = $state<FullBook | null>(null)
+  let blocks = $state<Block[]>([])
+  let n = $state(-1) // chapter shown
+  let at = $state(0) // block at the top of the page
+  let kept = $state<Kept[]>([])
+  let missing = $state(false)
+  let sheet = $state<'' | 'look' | 'chapters' | 'more' | 'note'>('')
+  let selection = $state<{ block: number; text: string; y: number } | null>(null)
+  let note = $state('')
+  let noteFor = $state(0)
+  let draft = $state('')
+  let sharing = $state<Kept | null>(null)
+  let short = $state(false)
+  let summary = $state('')
+  let shortening = $state(false)
+  let split = $state(matchMedia('(min-width: 1100px)').matches)
+  let wide = $state(matchMedia('(min-width: 1100px)').matches)
+  let article = $state<HTMLElement>()
+
+  const media = matchMedia('(min-width: 1100px)')
+  $effect(() => {
+    const change = () => (wide = media.matches)
+    media.addEventListener('change', change)
+    return () => media.removeEventListener('change', change)
+  })
+
+  const reloadKept = () => get<Kept[]>('/kept').then((k) => (kept = k)).catch(oops)
+
+  async function load() {
+    try {
+      const b = await get<FullBook>(`/books/${id}`)
+      const wanted = route.hash ? Number(route.hash.slice(1)) : b.position
+      at = wanted
+      book = b
+      await open((b.chapters.findLast((c) => c.first <= wanted) ?? b.chapters[0]).n, wanted)
+      // Opening a book puts it first in the library.
+      put(`/books/${id}/position`, { block: wanted }).catch(() => {})
+    } catch {
+      missing = true
+    }
+  }
+  untrack(load)
+  untrack(reloadKept)
+
+  async function open(chapter: number, block?: number) {
+    n = chapter
+    short = false
+    summary = ''
+    blocks = await get<Block[]>(`/books/${id}/chapters/${chapter}`)
+    await tick()
+    const first = book!.chapters[chapter]?.first
+    if (block !== undefined && block > first) article?.querySelector(`[data-n="${block}"]`)?.scrollIntoView({ block: 'start' })
+    else scrollTo(0, 0)
+  }
+
+  let chapter = $derived(book?.chapters.find((c) => c.n === n))
+  // A heading that only repeats the chapter's title is shown once, as the title.
+  let titled = $derived(blocks[0]?.kind === 'h' && blocks[0].text === chapter?.title ? blocks[0] : null)
+  let underlines = $derived(kept.filter((k) => k.book === id && k.kind === 'underline'))
+  let speaking = $derived(player.book?.id === id && player.block >= 0 && player.to >= 0 ? player.block : -1)
+
+  // Follow the voice: turn to its chapter and keep its paragraph in view.
+  $effect(() => {
+    const b = speaking
+    if (b < 0) return
+    untrack(() => {
+      const c = book?.chapters.findLast((c) => c.first <= b)
+      at = b
+      if (book) book.position = b
+      if (c && c.n !== n) {
+        open(c.n, b).catch(oops)
+        return
+      }
+      const el = article?.querySelector(`[data-n="${b}"]`)
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      if (r.top < 90 || r.bottom > innerHeight - 190) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
+  })
+
+  // Remember the place as the page is scrolled.
+  let timer: ReturnType<typeof setTimeout>
+  function scrolled() {
+    selection = null
+    if (tab !== 'read' && !wide) return
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      if (player.playing || !article) return
+      const top = [...article.querySelectorAll<HTMLElement>('[data-n]')].find((e) => e.getBoundingClientRect().bottom > 140)
+      if (!top || !book) return
+      const block = Number(top.dataset.n)
+      if (block === at) return
+      at = block
+      book.position = block
+      put(`/books/${id}/position`, { block }).catch(() => {})
+    }, 600)
+  }
+
+  function selected() {
+    const s = getSelection()
+    const text = s?.toString().replace(/\s+/g, ' ').trim()
+    if (!s || !text || s.rangeCount === 0) return void (selection = null)
+    const of = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-n]')
+    const a = of(s.anchorNode)
+    if (!a || a !== of(s.focusNode) || !article?.contains(a) || short) return void (selection = null)
+    const rect = s.getRangeAt(0).getBoundingClientRect()
+    selection = { block: Number(a.dataset.n), text: wholeWords(a.textContent ?? '', text), y: rect.bottom }
+  }
+
+  // Grow a selection to whole words.
+  function wholeWords(all: string, part: string) {
+    const text = all.replace(/\s+/g, ' ').trim()
+    let a = text.indexOf(part)
+    if (a < 0) return part
+    let b = a + part.length
+    while (a > 0 && text[a - 1] !== ' ') a--
+    while (b < text.length && text[b] !== ' ') b++
+    return text.slice(a, b)
+  }
+
+  async function underline(then?: 'note' | 'share') {
+    const s = selection
+    if (!s || !book) return
+    try {
+      const made = await post<{ id: number }>('/underlines', { book: id, block: s.block, text: s.text })
+      getSelection()?.removeAllRanges()
+      selection = null
+      await reloadKept()
+      if (then === 'note') {
+        noteFor = made.id
+        note = ''
+        sheet = 'note'
+      } else if (then === 'share') sharing = kept.find((k) => k.kind === 'underline' && k.id === made.id) ?? null
+    } catch (e) {
+      oops(e)
+    }
+  }
+
+  function askAbout() {
+    if (!selection) return
+    draft = `What does this mean: “${selection.text}”`
+    getSelection()?.removeAllRanges()
+    selection = null
+    if (wide) split = true
+    else go(`/book/${id}/chat`)
+  }
+
+  async function saveNote() {
+    await patch(`/underlines/${noteFor}`, { note }).catch(oops)
+    sheet = ''
+    reloadKept()
+  }
+
+  async function shorten(on: boolean) {
+    short = on
+    scrollTo(0, 0)
+    if (!on || summary || shortening) return
+    shortening = true
+    const asked = n
+    try {
+      const out = await post<{ text: string }>(`/books/${id}/chapters/${asked}/summary`)
+      if (n === asked) summary = out.text
+    } catch (e) {
+      oops(e)
+      short = false
+    } finally {
+      shortening = false
+    }
+  }
+
+  async function clearChat() {
+    await del(`/books/${id}/messages`).catch(oops)
+    sheet = ''
+    say('Chat cleared')
+    go(`/book/${id}`)
+  }
+
+  const tabs = $derived([['read', 'Read'], ...(wants.chat ? [['chat', 'Chat']] : []), ['kept', 'Kept']])
+  const show = (t: string) => go(t === 'read' ? `/book/${id}` : `/book/${id}/${t}`, true)
+  let look = $derived(app.settings.theme ?? 'night')
+  let size = $derived(Number(app.settings.size ?? 20))
+  const step = (by: number) => set({ size: String(Math.min(32, Math.max(15, size + by))) }).catch(oops)
+</script>
+
+<svelte:window onscroll={scrolled} />
+<svelte:document onselectionchange={selected} />
+
+{#if missing}
+  <div class="page plain"><h1 class="disp title">That book is not here</h1><button class="btn" style="margin-top:20px" onclick={() => go('/')}>Library</button></div>
+{:else if book}
+  <div class="book look-{look}" class:split={wide && split && wants.chat}>
+    <div class="column">
+      <div class="topfade"></div>
+      <header>
+        <button class="rnd gl" aria-label="Back to the library" onclick={() => back('/')}><ChevronLeft size={22} /></button>
+        {#if wide}
+          <span class="name">{book.title}</span>
+        {:else}
+          <nav class="seg gl">{#each tabs as [t, label] (t)}<button class:on={tab === t} onclick={() => show(t)}>{label}</button>{/each}</nav>
+        {/if}
+        <div class="right">
+          {#if wide || tab === 'read'}
+            <button class="rnd gl" aria-label="Chapters" onclick={() => (sheet = 'chapters')}><List size={20} /></button>
+            <button class="rnd gl" aria-label="How the page looks" onclick={() => (sheet = 'look')}><ALargeSmall size={20} /></button>
+            {#if wide && wants.chat}<button class="rnd gl" aria-label={split ? 'Hide chat' : 'Show chat'} onclick={() => (split = !split)}><PanelRight size={20} /></button>{/if}
+          {:else if tab === 'chat'}
+            <button class="rnd gl" aria-label="More" onclick={() => (sheet = 'more')}><Ellipsis size={20} /></button>
+          {:else}
+            <span style="width:44px"></span>
+          {/if}
+        </div>
+      </header>
+
+      {#if tab === 'read' || wide}
+        <article bind:this={article} class="lit in" style="font-size:{size}px;line-height:1.65">
+          {#if chapter}
+            {#if !short && titled}
+              <h1 class="disp" data-n={titled.n}><Passage text={titled.text} underlines={[]} spoken={speaking === titled.n ? { from: player.from, to: player.to } : null} /></h1>
+            {:else}
+              <h1 class="disp">{chapter.title || book.title}</h1>
+            {/if}
+            {#if !book.fiction && wants.chat}
+              <div class="length"><button class:on={!short} onclick={() => shorten(false)}>Full</button><button class:on={short} onclick={() => shorten(true)}>In short</button></div>
+            {/if}
+          {/if}
+          {#if short}
+            {#if summary}
+              {#each summary.split(/\n{2,}/) as p, i (i)}<p>{p}</p>{/each}
+              <p class="mut lossy">Shortened by a model. Details are lost, and it can be wrong.</p>
+            {:else}
+              <p class="mut lossy">Shortening this chapter…</p>
+            {/if}
+          {:else}
+            {#each titled ? blocks.slice(1) : blocks as b (b.n)}
+              {#if b.kind === 'img'}
+                <img src="/api/books/{id}/img/{b.src}" alt={b.text} />
+              {:else}
+                <svelte:element this={b.kind === 'h' ? 'h2' : b.kind === 'quote' ? 'blockquote' : 'p'} data-n={b.n} class={b.kind}>
+                  <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n).map((u) => u.text)} spoken={speaking === b.n ? { from: player.from, to: player.to } : null} />
+                </svelte:element>
+              {/if}
+            {/each}
+            <div class="turn">
+              {#if n > 0}<button class="btn g s" onclick={() => open(n - 1).catch(oops)}>Previous chapter</button>{/if}
+              {#if n < book.chapters.length - 1}<button class="btn g s" onclick={() => open(n + 1).catch(oops)}>Next chapter</button>{/if}
+            </div>
+          {/if}
+        </article>
+        <div class="bottomfade"></div>
+        {#if chapter && wants.voice && !short}
+          <div class="docked"><Player {book} {chapter} block={at} /></div>
+        {/if}
+      {:else if tab === 'chat'}
+        <div class="pad in"><Chat {book} {kept} {draft} changed={reloadKept} /></div>
+      {:else}
+        <div class="pad in"><h1 class="disp title">Kept</h1><KeptList kept={kept.filter((k) => k.book === id)} books={[book]} changed={reloadKept} /></div>
+      {/if}
+    </div>
+
+    {#if wide && split && wants.chat}
+      <aside><Chat {book} {kept} {draft} inset changed={reloadKept} /></aside>
+    {/if}
+  </div>
+
+  {#if selection}
+    <div class="gl pop" style="top:{Math.min(selection.y + 14, innerHeight - 190)}px" role="toolbar" aria-label="Selected words">
+      <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><PenLine size={20} />Underline</button>
+      <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('note')}><StickyNote size={20} />Note</button>
+      {#if wants.chat}<button onpointerdown={(e) => e.preventDefault()} onclick={askAbout}><MessageCircle size={20} />Ask</button>{/if}
+      <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('share')}><Share2 size={20} />Share</button>
+    </div>
+  {/if}
+
+  {#if sheet === 'look'}
+    <Sheet close={() => (sheet = '')}>
+      <div class="sizes">
+        <button aria-label="Smaller text" onclick={() => step(-1)} style="font-size:15px">A</button>
+        <button aria-label="Larger text" onclick={() => step(1)} style="font-size:23px">A</button>
+      </div>
+      <div class="swatches">
+        {#each looks as [key, label] (key)}
+          <button class="look-{key}" class:on={look === key} onclick={() => set({ theme: key }).catch(oops)}><span class="lit">Aa</span>{label}</button>
+        {/each}
+      </div>
+    </Sheet>
+  {:else if sheet === 'chapters'}
+    <Sheet close={() => (sheet = '')} title="Chapters">
+      {#each book.chapters as c (c.n)}
+        <button class="row" onclick={() => ((sheet = ''), show('read'), (at = c.first), open(c.n).catch(oops), player.playing && play(book!, c.first))}>
+          <span class="grow">{c.title || `Chapter ${c.n + 1}`}</span>
+          {#if c.n === n}<span class="tag">Here</span>{/if}
+        </button>
+      {/each}
+    </Sheet>
+  {:else if sheet === 'more'}
+    <Sheet close={() => (sheet = '')}>
+      <button class="row" onclick={clearChat}><span class="grow">Clear this chat</span></button>
+    </Sheet>
+  {:else if sheet === 'note'}
+    <Sheet close={() => (sheet = '')} title="Note">
+      <label class="field"><span>Only you can see it</span><textarea bind:value={note} rows="3" maxlength="4000"></textarea></label>
+      <button class="btn" style="width:100%;margin-top:16px" onclick={saveNote}>Save</button>
+    </Sheet>
+  {/if}
+  {#if sharing}<ShareCard kept={sharing} {book} close={() => (sharing = null)} />{/if}
+{/if}
+
+<style>
+  .book {
+    --page: #000;
+    --ink: #f1efeb;
+    min-height: 100dvh;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+  aside {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow: auto;
+    border-left: 1px solid var(--line);
+    padding: 80px 24px 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .column {
+    position: relative;
+    background: var(--page);
+    color: var(--ink);
+    min-height: 100dvh;
+    --fg: var(--ink);
+  }
+  .topfade {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(var(--top) + 70px);
+    background: linear-gradient(var(--page) 60%, transparent);
+    z-index: 3;
+    pointer-events: none;
+  }
+  .split .topfade,
+  .split .bottomfade,
+  .split .docked {
+    right: 420px;
+  }
+  header {
+    position: fixed;
+    top: var(--top);
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    z-index: 5;
+    color: #f1efeb;
+    --fg: #f1efeb;
+  }
+  .split header {
+    right: 436px;
+  }
+  header .name {
+    flex: 1;
+    font-weight: 600;
+    font-size: 15px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .right {
+    display: flex;
+    gap: 8px;
+  }
+  article,
+  .pad {
+    max-width: 660px;
+    margin: 0 auto;
+    padding: calc(var(--top) + 76px) 24px calc(var(--bot) + 190px);
+    overflow-wrap: break-word;
+  }
+  .pad {
+    padding-inline: 20px;
+    padding-bottom: 40px;
+  }
+  article h1 {
+    font-size: 36px;
+    line-height: 1.05;
+    margin-bottom: 18px;
+  }
+  article p,
+  article h2,
+  article blockquote {
+    margin-bottom: 0.7em;
+    hyphens: auto;
+    scroll-margin-top: calc(var(--top) + 80px);
+  }
+  article h2 {
+    font-size: 1.15em;
+  }
+  blockquote {
+    padding-left: 1em;
+    border-left: 2px solid var(--line);
+  }
+  article :global(.li) {
+    padding-left: 1em;
+  }
+  article img {
+    display: block;
+    max-width: 100%;
+    margin: 1em auto;
+    border-radius: 8px;
+  }
+  .length {
+    display: flex;
+    gap: 20px;
+    font-family: 'Inter Variable';
+    font-size: 15px;
+    margin-bottom: 18px;
+  }
+  .length button {
+    opacity: 0.55;
+  }
+  .length button.on {
+    opacity: 1;
+    font-weight: 600;
+  }
+  .lossy {
+    font-family: 'Inter Variable';
+    font-size: 14.5px;
+  }
+  .turn {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 32px;
+    font-family: 'Inter Variable';
+  }
+  .turn button {
+    color: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent);
+  }
+  .bottomfade {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 150px;
+    background: linear-gradient(transparent, var(--page) 70%);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .docked {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--bot);
+    padding: 0 16px;
+    max-width: 560px;
+    margin: 0 auto;
+    z-index: 6;
+    color: #f1efeb;
+    --fg: #f1efeb;
+  }
+  .pop {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    padding: 6px;
+    border-radius: 26px;
+    z-index: 20;
+    background: rgba(30, 30, 32, 0.94);
+  }
+  .pop button {
+    width: 78px;
+    height: 58px;
+    border-radius: 21px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+  .pop button:active {
+    background: var(--sel);
+  }
+  .sizes {
+    display: flex;
+    background: rgba(255, 255, 255, 0.07);
+    border-radius: 26px;
+    margin-bottom: 16px;
+  }
+  .sizes button {
+    flex: 1;
+    height: 52px;
+  }
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+  }
+  .swatches button {
+    height: 92px;
+    border-radius: 20px;
+    background: var(--page);
+    color: var(--ink);
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+  .swatches button.on {
+    box-shadow: 0 0 0 2px #f1efeb;
+  }
+  .swatches span {
+    font-size: 26px;
+  }
+  .look-night {
+    --page: #000;
+    --ink: #f1efeb;
+  }
+  .look-paper {
+    --page: #f7f5f1;
+    --ink: #181715;
+  }
+  .look-sand {
+    --page: #ece0c6;
+    --ink: #33291c;
+  }
+  .look-dusk {
+    --page: #25262b;
+    --ink: #c9c9cf;
+  }
+  .look-clear {
+    --page: #fff;
+    --ink: #000;
+  }
+  .look-strong {
+    --page: #fff;
+    --ink: #000;
+  }
+  .book.look-strong article {
+    font-weight: 650;
+  }
+  .book.look-paper,
+  .book.look-sand,
+  .book.look-clear,
+  .book.look-strong {
+    --line: rgba(0, 0, 0, 0.14);
+    --ul: #e2a100;
+  }
+</style>

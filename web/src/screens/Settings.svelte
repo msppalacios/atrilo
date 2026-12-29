@@ -1,0 +1,90 @@
+<script lang="ts">
+  import { ChevronRight } from '@lucide/svelte'
+  import { get } from '../lib/api'
+  import { app, set, wants } from '../lib/app.svelte'
+  import { go } from '../lib/router.svelte'
+  import { oops } from '../lib/toast.svelte'
+  import Avatar from '../ui/Avatar.svelte'
+  import Head from '../ui/Head.svelte'
+  import Toggle from '../ui/Toggle.svelte'
+
+  let people = $state(0)
+  if (app.user?.owner) get<unknown[]>('/people').then((p) => (people = p.length)).catch(oops)
+
+  const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
+  let voice = $derived.by(() => {
+    if (app.settings.useService === 'yes' && app.settings.serviceVoice) return app.settings.serviceVoice
+    const id = app.settings.voice ?? 'af_heart'
+    return id.slice(3, 4).toUpperCase() + id.slice(4)
+  })
+  let sound = $derived(app.settings.sound ? app.settings.sound[0].toUpperCase() + app.settings.sound.slice(1).replace('amp', 'amplight') : 'Off')
+</script>
+
+<main class="page plain">
+  <Head />
+  <button class="row me" onclick={() => go('/settings/profile')}>
+    <Avatar name={app.user!.name} size={64} />
+    <span class="grow"><strong class="disp">{app.user!.name}</strong><span class="mut">{app.user!.owner ? 'Owner' : 'Member'}</span></span>
+    <ChevronRight size={18} />
+  </button>
+
+  <h2 class="mut">Reading</h2>
+  <label class="row">
+    <span class="grow">Talking</span>
+    <select value={app.settings.talking ?? 'both'} onchange={(e) => set({ talking: e.currentTarget.value }).catch(oops)}>
+      {#each talking as [id, name] (id)}<option value={id}>{name}</option>{/each}
+    </select>
+  </label>
+  {#if wants.voice}
+    <button class="row" onclick={() => go('/voices')}><span class="grow">Voice</span><span class="val">{voice}<ChevronRight size={17} /></span></button>
+    <button class="row" onclick={() => go('/sounds')}><span class="grow">Background sound</span><span class="val">{sound}<ChevronRight size={17} /></span></button>
+  {/if}
+  <div class="row">
+    <span class="grow">Reading days</span>
+    <Toggle on={app.settings.streaks !== 'no'} label="Reading days" change={(on) => set({ streaks: on ? 'yes' : 'no' }).catch(oops)} />
+  </div>
+
+  <h2 class="mut">{app.user!.owner ? 'This server' : 'Your account'}</h2>
+  {#if app.user!.owner}
+    <button class="row" onclick={() => go('/settings/people')}><span class="grow">People</span><span class="val">{people || ''}<ChevronRight size={17} /></span></button>
+  {/if}
+  <button class="row" onclick={() => go('/settings/services')}><span class="grow">Services and usage</span><ChevronRight size={17} /></button>
+  <div class="row"><span class="grow">Address</span><span class="val">{location.host}</span></div>
+
+  <footer>
+    <button class="mut" onclick={() => go('/settings/credits')}>Credits</button>
+    <span class="mut">Atrilo {app.version}</span>
+  </footer>
+</main>
+
+<style>
+  .me {
+    padding: 8px 0 20px;
+  }
+  .me .grow {
+    display: grid;
+  }
+  .me strong {
+    font-size: 28px;
+  }
+  h2 {
+    font-size: 13.5px;
+    font-weight: 500;
+    margin: 22px 0 2px;
+  }
+  select {
+    color: #bdbab4;
+    text-align: right;
+    appearance: none;
+  }
+  option {
+    background: #111112;
+  }
+  footer {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    margin-top: 30px;
+    font-size: 14px;
+  }
+</style>

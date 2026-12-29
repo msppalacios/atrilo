@@ -8,6 +8,19 @@ skip() {
   [[ -z "${CI:-}" ]]
 }
 
+# The screens come first: the server embeds what they build.
+if command -v pnpm >/dev/null; then
+  echo "== web"
+  (
+    cd web
+    pnpm install --frozen-lockfile --silent
+    pnpm check --output machine | { grep -E "ERROR|COMPLETED" || true; }
+    pnpm build --logLevel warn
+  )
+else
+  skip "pnpm is not installed"
+fi
+
 if command -v go >/dev/null; then
   while IFS= read -r mod; do
     dir=$(dirname "$mod")
@@ -26,14 +39,15 @@ else
   skip "Go is not installed"
 fi
 
-# The only Rust part is Linux-only.
-if [[ $(uname) == Linux && -f linux/Cargo.toml ]]; then
+# The only Rust part is Linux-only. It embeds a screen that the web build makes.
+if [[ $(uname) == Linux && -f web/dist-shell/choose.html ]]; then
   if command -v cargo >/dev/null && pkg-config --exists gtk4 webkitgtk-6.0; then
     echo "== rust: linux"
     (
       cd linux
       cargo fmt --check
       cargo clippy --locked --quiet -- -D warnings
+      cargo test --locked --quiet
     )
   else
     skip "Rust, GTK 4 or WebKitGTK 6 is missing"
