@@ -109,15 +109,15 @@ p{text-wrap:pretty}
   .sh{gap:12px}.sh b{font-size:1.3em;white-space:nowrap}
   .hero{grid-template-columns:minmax(0,520px);gap:0;text-align:center}
   .intro{display:contents}
-  .hero h1{order:1;margin-bottom:28px;text-align:left}
-  .show{order:2;height:460px;border-radius:28px;text-align:left}
-  .caption{order:3;display:block;margin-top:24px;font-size:19px;font-weight:600;color:#fff}
-  .says{order:4;display:flex;justify-content:center;gap:2px;margin:6px 0 0}
+  .hero h1{order:1;text-align:left}
+  .show{order:4;height:460px;border-radius:28px;text-align:left;margin-top:18px}
+  .caption{order:2;display:block;margin-top:26px;text-align:left;font-size:18px;font-weight:600;color:#fff}
+  .says{order:3;display:flex;gap:2px;margin:2px 0 0 -6px}
   .says button{display:block;width:auto;height:32px;padding:0 6px;font-size:0;line-height:0;transform:none;background:none}
   .says button[aria-pressed=true]{transform:none;background:none}
   .says button:before,.says button[aria-pressed=true]:before{content:"";position:static;display:block;width:8px;height:8px;margin:0;border-radius:4px;transform:none;background:rgba(255,255,255,.3);transition:width .4s cubic-bezier(.16,1,.3,1)}
   .says button[aria-pressed=true]:before{width:36px;background:linear-gradient(90deg,#fff calc(var(--read,0)*100%),rgba(255,255,255,.3) calc(var(--read,0)*100%))}
-  .act{order:5;display:block;margin:22px 0 0}
+  .act{order:5;display:block;margin:28px 0 0}
   .get-it{justify-content:center;height:56px;padding:0 24px}
   .get-it span{display:none}
   .fine{order:6;margin:16px auto 0;max-width:22em}
