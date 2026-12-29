@@ -26,11 +26,16 @@ function whileSeen(el, draw) {
 const seen = new IntersectionObserver((all) => all.forEach((e) => e.isIntersecting && (e.target.classList.add('seen'), seen.unobserve(e.target))), { rootMargin: '0px 0px -8% 0px' })
 $$('.reveal').forEach((el) => seen.observe(el))
 
-// The app's soundscape lines, in the sound card.
-const waves = $('.t-sound canvas')
-const lap = (seconds) => strings(waves, ['', '#163c53', '#fe8a60', '#ffbe9e'], seconds, { rows: 22, swell: 2, ground: '#0e0c0b', deep: true })
+// The app's soundscape lines, in the sound card. Each sound takes its turn, in its own color.
+const waves = $('.t-sound canvas'), names = $$('.t-sound .names span')
+const SOUNDS = [['#163c53', '#fe8a60', '#ffbe9e'], ['#1d3461', '#6f9ceb', '#cfe0ff'], ['#46245f', '#d9628f', '#ffb3b0'], ['#173f35', '#5fb59a', '#d4f0e4'], ['#4a2c12', '#e8a24c', '#ffe2b0']]
+const lap = (seconds) => {
+  const at = still ? 0 : Math.floor(seconds / 3.5) % SOUNDS.length
+  names.forEach((n, i) => n.classList.toggle('on', i === at))
+  strings(waves, ['', ...SOUNDS[at]], seconds * 2.6, { rows: 22, swell: 2, ground: '#0e0c0b', deep: true })
+}
 whileSeen(waves, lap)
-addEventListener('resize', () => lap(0))
+addEventListener('resize', () => lap(performance.now() / 1000))
 
 // The hero: the light of the app's setup screens behind four things Atrilo does.
 const hero = $('.hero'), sky = $('.hero .sky'), end = $('footer .sky'), says = $$('.says button'), heads = $$('.head'), scenes = $$('.sc')
@@ -129,6 +134,18 @@ new ResizeObserver(() => {
   wash.height = Math.round(wash.clientHeight * r)
   if (wash.width && wash.height) light(wash, { pal: ['#080665', '#2842c8', '#e1dacb', '#ded7c8'], seed: 1, cov: 1, shp: [1.4, 1.6, 1, 0.4], dim: 0.95, t: 2 })
 }).observe(wash)
+
+// The ask card: a question, a moment's thought, the answer word by word.
+const ask = $('.t-ask'), reply = split($('.t-ask .lit'))
+let asked
+whileSeen(ask, (seconds) => {
+  asked ??= seconds || undefined
+  const t = still ? 6 : (seconds - (asked ?? seconds)) % 9
+  ask.classList.toggle('asked', t > 0.5)
+  ask.classList.toggle('thinking', t > 1.1 && t < 2.3)
+  const upto = still ? reply.length : Math.floor(Math.max(0, t - 2.3) * 7)
+  reply.forEach((w, i) => w.classList.toggle('later', i >= upto))
+})
 
 // The bar is bare over the hero and turns to glass once you move on.
 const nav = $('.top nav')

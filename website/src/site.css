@@ -173,6 +173,20 @@ section.part{padding:clamp(72px,9vw,128px) 0 0;position:relative}
 .lengths{display:grid;gap:10px;margin-block:auto}
 .lengths span{display:flex;align-items:center;height:46px;padding:0 16px;border-radius:14px;font-weight:600;background:rgba(255,255,255,.1)}
 .lengths span:last-child{width:52%;background:var(--fg);color:#0b0908;white-space:nowrap}
+.t-ask .bubble{opacity:0;transform:translateY(10px);transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1)}
+.t-ask.asked .bubble{opacity:1;transform:none}
+.reply{display:grid}
+.reply>p{grid-area:1/1}
+.reply .dots{display:flex;gap:6px;align-self:start;padding-top:10px;opacity:0;transition:opacity .2s}
+.thinking .dots{opacity:1}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--mut);animation:dot 1s ease-in-out infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{50%{opacity:.3;transform:translateY(-4px)}}
+.t-ask .w{transition:opacity .25s}
+.t-ask .w.later{opacity:0}
+.t-sound .names span{opacity:.42;transition:opacity .5s}
+.t-sound .names span.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.t-ask .bubble{opacity:1;transform:none}.dots i{animation:none}}
 .t-sound .names{display:flex;flex-wrap:wrap;gap:2px 14px;font-family:Bricolage,sans-serif;font-weight:700;font-size:19px;color:var(--fg)}
 .t-sound canvas{display:block;flex:1;min-height:130px;width:calc(100% + 64px);margin-inline:-32px}
 .t-free{background:var(--acc);justify-content:flex-end}
