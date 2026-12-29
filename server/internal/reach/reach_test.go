@@ -8,6 +8,15 @@ import (
 
 func TestChoiceIsKept(t *testing.T) {
 	p := New(t.TempDir(), "atrilo-test", func(net.Listener) error { return nil }, func(string) {})
+	if p.Background() {
+		t.Fatal("running in the background must be off until chosen")
+	}
+	if err := p.SetBackground(true); err != nil || !p.Background() {
+		t.Fatal(err)
+	}
+	if err := p.SetBackground(false); err != nil || p.Background() {
+		t.Fatal(err)
+	}
 	p.Resume(false)
 	if p.State().Step != "off" {
 		t.Fatal(p.State())

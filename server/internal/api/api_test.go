@@ -313,7 +313,10 @@ func TestOneKeyForChatAndVoice(t *testing.T) {
 	}
 }
 
-type fakePhone struct{ on bool }
+type fakePhone struct{ on, background bool }
+
+func (f *fakePhone) Background() bool            { return f.background }
+func (f *fakePhone) SetBackground(on bool) error { f.background = on; return nil }
 
 func (f *fakePhone) State() reach.State {
 	if !f.on {
@@ -338,6 +341,10 @@ func TestPhoneAddress(t *testing.T) {
 	if got := ana.do("GET", "/api/phone/qr", nil, 200); !bytes.HasPrefix(got, []byte("\x89PNG")) {
 		t.Fatal("not a picture")
 	}
+	if got := string(ana.do("POST", "/api/background", map[string]any{"on": true}, 200)); !strings.Contains(got, "true") {
+		t.Fatal(got)
+	}
+	someone().do("POST", "/api/background", map[string]any{"on": false}, 401)
 	someone().do("GET", "/api/phone", nil, 401)
 	someone().do("POST", "/api/phone", map[string]any{"on": false}, 401)
 }

@@ -11,6 +11,8 @@ import (
 type Phone interface {
 	State() reach.State
 	Set(on bool) error
+	Background() bool
+	SetBackground(on bool) error
 }
 
 func (s *Server) phone(w http.ResponseWriter, _ *http.Request, _ *User) error {
@@ -54,4 +56,28 @@ func (s *Server) phoneCode(w http.ResponseWriter, _ *http.Request, _ *User) erro
 	w.Header().Set("Cache-Control", "no-store")
 	_, err = w.Write(code.PNG())
 	return err
+}
+
+// background is whether the desktop app keeps running after it is closed.
+func (s *Server) background(w http.ResponseWriter, _ *http.Request, _ *User) error {
+	if s.Phone == nil {
+		return errNotFound
+	}
+	return reply(w, map[string]bool{"on": s.Phone.Background()})
+}
+
+func (s *Server) setBackground(w http.ResponseWriter, r *http.Request, u *User) error {
+	var in struct {
+		On bool `json:"on"`
+	}
+	if err := read(w, r, &in); err != nil {
+		return err
+	}
+	if s.Phone == nil {
+		return errNotFound
+	}
+	if err := s.Phone.SetBackground(in.On); err != nil {
+		return err
+	}
+	return s.background(w, r, u)
 }

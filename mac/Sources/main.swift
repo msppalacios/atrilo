@@ -100,9 +100,9 @@ final class LocalServer {
 
     var answers: Bool { process.isRunning && !isFree(port) }
 
-    /// Whether phones can reach the library now, as chosen in Settings.
-    var servesPhone: Bool {
-        (try? String(contentsOf: data.appendingPathComponent("phone"), encoding: .utf8))?.hasPrefix("on") == true
+    /// Whether to stay when closed, as chosen in Settings. Off unless chosen.
+    var keepsRunning: Bool {
+        (try? String(contentsOf: data.appendingPathComponent("background"), encoding: .utf8))?.hasPrefix("on") == true
     }
 
     /// The code that makes the first account, so it need not be typed.
@@ -116,7 +116,7 @@ final class LocalServer {
     func stop() {
         guard process.isRunning else { return }
         try? input.fileHandleForWriting.close()
-        for _ in 0..<40 where process.isRunning { usleep(100_000) }
+        for _ in 0..<70 where process.isRunning { usleep(100_000) }
         if process.isRunning { kill(process.processIdentifier, SIGKILL) }
     }
 }
@@ -204,8 +204,27 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     func applicationWillTerminate(_ note: Notification) { server?.stop() }
 
-    // With the library reachable from a phone, closing the window keeps it so.
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { server?.servesPhone != true }
+    // Closing or quitting stops everything, unless the owner chose otherwise.
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { server?.keepsRunning != true }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if server?.keepsRunning != true { return true }
+        stayInMenuBar()
+        return false
+    }
+
+    @objc private func quit() {
+        if server?.keepsRunning == true { return stayInMenuBar() }
+        NSApp.terminate(nil)
+    }
+
+    private func stayInMenuBar() {
+        if status == nil { addStatusItem() }
+        // Nothing plays or draws behind a closed window.
+        view.evaluateJavaScript("dispatchEvent(new Event('atrilo-hidden'))")
+        window.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
+    }
 
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
         show()
@@ -213,6 +232,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 
     @objc private func show() {
+        NSApp.setActivationPolicy(.regular)
+        status.map { NSStatusBar.system.removeStatusItem($0) }
+        status = nil
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -224,7 +246,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         case .local(let phone):
             do {
                 server = try LocalServer(phone: phone)
-                if status == nil { addStatusItem() }
                 wait()
             } catch {
                 choose("The server did not start: \(error.localizedDescription)")
@@ -333,7 +354,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         item.button?.image = NSImage(systemSymbolName: "book", accessibilityDescription: "Atrilo")
         let menu = NSMenu()
         menu.addItem(withTitle: "Open Atrilo", action: #selector(show), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Quit Atrilo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Stop Atrilo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         item.menu = menu
         status = item
     }
@@ -357,7 +378,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                     sub.addItem(.separator())
                 } else {
                     let item = sub.addItem(withTitle: name, action: action, keyEquivalent: key)
-                    if action == #selector(reload) || action == #selector(startOver) { item.target = self }
+                    if action == #selector(reload) || action == #selector(startOver) || action == #selector(quit) { item.target = self }
                 }
             }
             holder.submenu = sub
@@ -367,7 +388,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             ("About Atrilo", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("", nil, ""),
             ("Change Where Books Are…", #selector(startOver), ""), ("", nil, ""),
             ("Hide Atrilo", #selector(NSApplication.hide(_:)), "h"),
-            ("Quit Atrilo", #selector(NSApplication.terminate(_:)), "q"),
+            ("Quit Atrilo", #selector(quit), "q"),
         ])
         // Without these, copy and paste do nothing in the window.
         menu("Edit", [

@@ -81,14 +81,14 @@ fn build(app: &Application) -> Rc<Shell> {
     downloads(&shell);
     actions(app, &shell);
 
-    // With the library reachable from a phone, closing the window keeps it so.
+    // Closing stops everything, unless the owner chose otherwise.
     let held = shell.clone();
     shell.window.connect_close_request(move |window| {
         let serving = held
             .server
             .borrow()
             .as_ref()
-            .is_some_and(|s| s.serves_phone());
+            .is_some_and(|s| s.keeps_running());
         if serving {
             window.set_visible(false);
             glib::Propagation::Stop

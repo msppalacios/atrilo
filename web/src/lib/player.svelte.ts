@@ -311,3 +311,6 @@ function metadata() {
   ]
   for (const [name, f] of actions) navigator.mediaSession.setActionHandler(name, f)
 }
+
+// The desktop app's window was put away but the library stays reachable.
+addEventListener('atrilo-hidden', () => stop())

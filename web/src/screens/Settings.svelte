@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChevronRight } from '@lucide/svelte'
-  import { get } from '../lib/api'
+  import { get, post } from '../lib/api'
   import type { Phone } from '../lib/types'
   import { app, set, wants } from '../lib/app.svelte'
   import { hosting } from '../lib/shell'
@@ -14,6 +14,11 @@
   let phone = $state('')
   if (app.user?.owner && hosting) get<Phone>('/phone').then((p) => (phone = p.step === 'ready' ? 'On' : p.step === 'off' ? 'Set up' : 'Finish setup')).catch(() => {})
   if (app.user?.owner) get<unknown[]>('/people').then((p) => (people = p.length)).catch(oops)
+
+  // The desktop app stops when it is closed, unless this is on.
+  let background = $state(false)
+  if (app.user?.owner && hosting) get<{ on: boolean }>('/background').then((b) => (background = b.on)).catch(() => {})
+  const keep = (on: boolean) => post<{ on: boolean }>('/background', { on }).then((b) => (background = b.on)).catch(oops)
 
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
   let voice = $derived.by(() => {
@@ -56,6 +61,10 @@
   {#if hosting}
     {#if app.user!.owner}
       <button class="row" onclick={() => go('/settings/phone')}><span class="grow">Phone</span><span class="val">{phone}<ChevronRight size={17} /></span></button>
+      <div class="row">
+        <span class="grow">Keep running when closed<br /><small class="mut">{background ? 'Phones reach this computer while it is awake.' : 'Off: closing Atrilo stops it, and phones cannot reach it.'}</small></span>
+        <Toggle on={background} label="Keep running when closed" change={keep} />
+      </div>
     {/if}
   {:else}
     <div class="row"><span class="grow">Address</span><span class="val">{location.host}</span></div>

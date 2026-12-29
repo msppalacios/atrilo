@@ -59,6 +59,26 @@ func (p *Phone) Resume(ask bool) {
 	}
 }
 
+func (p *Phone) background() string { return filepath.Join(p.data, "background") }
+
+// Background reports whether the desktop app keeps running once it is closed.
+// The apps read the same file.
+func (p *Phone) Background() bool {
+	b, err := os.ReadFile(p.background())
+	return err == nil && strings.TrimSpace(string(b)) == "on"
+}
+
+// SetBackground chooses it. Off unless chosen.
+func (p *Phone) SetBackground(on bool) error {
+	if !on {
+		if err := os.Remove(p.background()); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return os.WriteFile(p.background(), []byte("on\n"), 0o600)
+}
+
 // State says where things stand.
 func (p *Phone) State() State {
 	p.mu.Lock()

@@ -70,9 +70,9 @@ impl Local {
         })
     }
 
-    /// Whether phones can reach the library now, as chosen in Settings.
-    pub fn serves_phone(&self) -> bool {
-        std::fs::read_to_string(self.data.join("phone")).is_ok_and(|s| s.starts_with("on"))
+    /// Whether to stay when closed, as chosen in Settings. Off unless chosen.
+    pub fn keeps_running(&self) -> bool {
+        std::fs::read_to_string(self.data.join("background")).is_ok_and(|s| s.starts_with("on"))
     }
 
     pub fn ready(&mut self) -> bool {

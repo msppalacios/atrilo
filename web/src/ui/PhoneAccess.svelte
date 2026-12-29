@@ -37,7 +37,7 @@
 {:else if phone.step === 'starting'}
   <p class="sub waiting" role="status">Getting your address</p>
 {:else if phone.step === 'ready'}
-  <p class="sub">Scan this with your phone's camera, sign in, then add Atrilo to your home screen. It works while this {computer} is awake and Atrilo is running.</p>
+  <p class="sub">Scan this with your phone's camera, sign in, then add Atrilo to your home screen. It works while this {computer} is awake and Atrilo is open. To keep it reachable after closing, turn on Keep running when closed in Settings.</p>
   <img class="code" src={at('/api/phone/qr')} alt="Code for {phone.address}" />
   <p class="sub address">{phone.address}</p>
 {:else}

@@ -157,6 +157,8 @@ func (s *Server) Handler() http.Handler {
 	owner("GET /api/phone", s.phone)
 	owner("POST /api/phone", s.setPhone)
 	owner("GET /api/phone/qr", s.phoneCode)
+	owner("GET /api/background", s.background)
+	owner("POST /api/background", s.setBackground)
 	in("POST /api/play", s.play)
 	in("GET /api/play/{sid}/index.m3u8", s.playlist)
 	in("GET /api/play/{sid}/marks", s.marks)
