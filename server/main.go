@@ -16,20 +16,32 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
-
-	"tailscale.com/tsnet"
 
 	"atrilo/internal/api"
 	"atrilo/internal/audio"
 	"atrilo/internal/machine"
+	"atrilo/internal/reach"
 	"atrilo/internal/store"
 	"atrilo/internal/voice"
 	"atrilo/internal/web"
 )
 
 var version = "dev"
+
+// repository is where releases are published. Builds set it from REPOSITORY.
+var repository = ""
+
+// latestRelease is where to ask for the newest version, for a released build.
+func latestRelease() string {
+	path, ok := strings.CutPrefix(repository, "https://github.com/")
+	if !ok || version == "dev" || version == "0.0.0" || os.Getenv("ATRILO_UPDATE_CHECK") == "off" {
+		return ""
+	}
+	return "https://api.github.com/repos/" + path + "/releases/latest"
+}
 
 // The machine's own type table can be wrong for these.
 func init() {
@@ -54,9 +66,35 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
+		if err := resetPassword(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func resetPassword(args []string) error {
+	f := flag.NewFlagSet("reset-password", flag.ExitOnError)
+	data := f.String("data", dataDir(), "library folder")
+	f.Parse(args)
+	if f.NArg() != 1 {
+		return errors.New("usage: atrilo reset-password [-data folder] <name>")
+	}
+	st, err := store.Open(*data)
+	if err != nil {
+		return fmt.Errorf("%w; stop Atrilo first", err)
+	}
+	defer st.Close()
+	pass, err := api.ResetPassword(st, f.Arg(0))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("New password for %s: %s\nSign in with it, then change it in Settings.\n", f.Arg(0), pass)
+	return nil
 }
 
 func dataDir() string {
@@ -130,7 +168,8 @@ func run() error {
 	worker := &voice.Worker{Dir: voiceDir, Idle: size.Idle}
 	defer worker.Close()
 
-	s := &api.Server{Store: st, Player: player, Worker: worker, VoiceDir: voiceDir, Web: web.Files(), Version: version, BasePath: base}
+	s := &api.Server{Store: st, Player: player, Worker: worker, VoiceDir: voiceDir, Web: web.Files(), Version: version, BasePath: base,
+		Releases: &api.Releases{Latest: latestRelease(), Page: repository + "/releases/latest"}, Install: os.Getenv("ATRILO_INSTALL")}
 	var users int
 	if err := st.DB.QueryRow("SELECT count(*) FROM users").Scan(&users); err != nil {
 		return err
@@ -166,6 +205,14 @@ func run() error {
 	}
 	local := srv()
 	errs := make(chan error, 2)
+	phone := reach.New(*data, *name, func(ln net.Listener) error { return srv().Serve(ln) }, func(address string) {
+		if address == "" {
+			s.Address.Store(nil)
+		} else {
+			s.Address.Store(&address)
+		}
+	})
+	s.Phone = phone
 	go func() { errs <- local.Serve(ln) }()
 	if at := ln.Addr().(*net.TCPAddr); at.IP.IsUnspecified() {
 		fmt.Printf("Atrilo %s is listening on port %d. Open http://<this server's address>:%d%s\n", version, at.Port, at.Port, base)
@@ -178,27 +225,10 @@ func run() error {
 	if p := player.Ready(); p != nil {
 		fmt.Println("Note:", p)
 	}
-	if *funnel {
-		ts := &tsnet.Server{Hostname: *name, Dir: filepath.Join(*data, "tailscale"), UserLogf: log.Printf, Logf: func(string, ...any) {}}
-		defer ts.Close()
-		go func() {
-			for ctx.Err() == nil {
-				public, err := ts.ListenFunnel("tcp", ":443")
-				if err == nil {
-					address := "https://" + ts.CertDomains()[0]
-					s.Address.Store(&address)
-					fmt.Println("Atrilo is also at " + address)
-					errs <- srv().Serve(public)
-					return
-				}
-				log.Printf("Tailscale address not ready: %v (see https://tailscale.com/s/https and https://tailscale.com/s/no-funnel)", err)
-				select {
-				case <-ctx.Done():
-				case <-time.After(20 * time.Second):
-				}
-			}
-		}()
-	}
+	// -tailscale turns the phone address on the first time; after that the
+	// owner's choice in Settings stands.
+	phone.Resume(*funnel)
+	defer phone.Close()
 	select {
 	case <-ctx.Done():
 		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)

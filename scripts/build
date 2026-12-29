@@ -4,5 +4,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 (cd web && pnpm install --frozen-lockfile --silent && pnpm build --logLevel warn)
-(cd server && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${1:-dev}" -o ../bin/atrilo .)
+(cd server && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${1:-dev} -X main.repository=$(cat ../REPOSITORY)" -o ../bin/atrilo .)
 echo "built bin/atrilo"

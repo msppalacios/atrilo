@@ -1,9 +1,9 @@
 <script lang="ts">
   // The dock under the page: full while something plays, small while reading.
-  import { Pause, Play, RotateCcw, RotateCw, Waves } from '@lucide/svelte'
+  import { Pause, Play, RotateCcw, RotateCw, Timer, Waves } from '@lucide/svelte'
   import { app, set } from '../lib/app.svelte'
   import { clock, WPM } from '../lib/format'
-  import { play, player, setSpeed, skip, toggle } from '../lib/player.svelte'
+  import { play, player, setSpeed, skip, sleeper, sleepLeft, toggle } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import type { Chapter, FullBook } from '../lib/types'
 
@@ -20,6 +20,14 @@
     set({ speed: next }).catch(() => {})
     setSpeed(Number(next))
   }
+  let slow = $state(false)
+  $effect(() => {
+    if (!player.loading) return void (slow = false)
+    const later = setTimeout(() => (slow = true), 8000)
+    return () => clearTimeout(later)
+  })
+  // The minutes shown count down while it plays.
+  let minutes = $derived((player.block, sleepLeft()))
   let passed = $derived((inside / Math.max(1, chapter.count)) * total)
   let voice = $derived.by(() => {
     if (app.settings.useService === 'yes' && app.settings.serviceVoice) return app.settings.serviceVoice
@@ -37,6 +45,9 @@
 </script>
 
 <div class="gl dock" class:big={mine}>
+  {#if mine && player.loading}
+    <p class="starting" role="status">{slow ? 'Still starting. The first time, the voice takes a little longer.' : 'Starting the voice'}</p>
+  {/if}
   <div class="track">
     {#if mine}<span>{clock(passed)}</span>{/if}
     <input type="range" min="0" max={Math.max(0, chapter.count - 1)} value={inside} onchange={seek} aria-label="Place in the chapter" style="--at:{(inside / Math.max(1, chapter.count - 1)) * 100}%" />
@@ -57,7 +68,14 @@
         <button aria-label="Forward 15 seconds" onclick={() => skip(15)}><RotateCw size={24} /></button>
       </div>
     {/if}
-    {#if !recording}<button class="sounds" aria-label="Background sound" onclick={() => go('/sounds')}><Waves size={22} /></button>{/if}
+    <div class="side">
+      {#if mine}
+        <button class="sleep" aria-label={minutes ? `Sleep timer, ${minutes} minutes left` : 'Sleep timer'} title="Sleep timer" onclick={sleeper}>
+          <Timer size={21} />{#if minutes}<small>{minutes}</small>{/if}
+        </button>
+      {/if}
+      {#if !recording}<button class="sounds" aria-label="Soundscapes" title="Soundscapes" onclick={() => go('/sounds')}><Waves size={22} /></button>{/if}
+    </div>
     {#if !mine}<button class="rnd main" aria-label="Listen" onclick={start}><Play size={22} fill="currentColor" /></button>{/if}
   </div>
 </div>
@@ -75,6 +93,12 @@
     align-items: stretch;
     padding: 16px 20px 12px;
     gap: 6px;
+  }
+  .starting {
+    text-align: center;
+    font-size: 13px;
+    color: var(--mut);
+    animation: appear 0.3s var(--ease-out) backwards;
   }
   .track {
     flex: 1;
@@ -130,10 +154,21 @@
     align-items: center;
     gap: 24px;
   }
-  .sounds {
+  .side {
     justify-self: end;
     display: flex;
-    padding: 11px;
+    align-items: center;
+  }
+  .sounds,
+  .sleep {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 11px 8px;
+  }
+  .sleep small {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
   }
   .main {
     width: 56px;

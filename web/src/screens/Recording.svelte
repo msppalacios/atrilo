@@ -49,11 +49,12 @@
 </main>
 
 <style>
+  /* The light is the window's, not the column's. */
   .wash {
     position: absolute;
     top: 0;
-    left: 0;
-    right: 0;
+    left: calc(50% - 50vw);
+    right: calc(50% - 50vw);
     height: 420px;
     mask-image: linear-gradient(#000 45%, transparent);
   }

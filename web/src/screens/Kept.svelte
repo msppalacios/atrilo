@@ -5,6 +5,7 @@
   import { oops } from '../lib/toast.svelte'
   import type { Kept } from '../lib/types'
   import KeptList from '../ui/KeptList.svelte'
+  import Me from '../ui/Me.svelte'
   import TabBar from '../ui/TabBar.svelte'
 
   let kept = $state<Kept[] | null>(null)
@@ -16,8 +17,8 @@
   let shown = $derived((kept ?? []).filter((k) => (k.text + ' ' + k.note + ' ' + k.title).toLowerCase().includes(query.toLowerCase())))
 </script>
 
-<main class="page">
-  <div class="head"><h1 class="disp title">Kept</h1></div>
+<main class="page tabs">
+  <div class="head"><h1 class="disp title">Kept</h1><Me /></div>
   {#if searching}
     <label class="field in" style="margin-bottom:14px">
       <span><Search size={14} /> Search what you kept</span>

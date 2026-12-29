@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { cubicOut } from 'svelte/easing'
   import { fade, fly } from 'svelte/transition'
 
   let { close, title, children }: { close: () => void; title?: string; children: Snippet } = $props()
@@ -12,8 +13,8 @@
 </script>
 
 <dialog use:open oncancel={(e) => { e.preventDefault(); close() }} aria-label={title ?? 'Options'}>
-  <button class="shade" transition:fade={{ duration: 200 }} onclick={close} aria-label="Close" tabindex="-1"></button>
-  <div class="gl sheet" transition:fly={{ y: 40, duration: 280 }}>
+  <button class="shade" transition:fade|global={{ duration: 200 }} onclick={close} aria-label="Close" tabindex="-1"></button>
+  <div class="gl sheet" transition:fly|global={{ y: 40, duration: 280, easing: cubicOut }}>
     {#if title}<h2 class="disp">{title}</h2>{/if}
     {@render children()}
   </div>

@@ -48,15 +48,28 @@ fn main() -> glib::ExitCode {
 }
 
 fn build(app: &Application) -> Rc<Shell> {
+    // The pages are dark, so the window's buttons are drawn for dark too.
+    if let Some(settings) = gtk4::Settings::default() {
+        settings.set_gtk_application_prefer_dark_theme(true);
+    }
     let view = WebView::new();
     view.set_background_color(&gtk4::gdk::RGBA::BLACK);
+    if let Some(settings) = WebViewExt::settings(&view) {
+        let agent = settings.user_agent().unwrap_or_default();
+        let version = env!("CARGO_PKG_VERSION");
+        settings.set_user_agent(Some(&format!("{agent} AtriloApp/{version} (linux)")));
+    }
     let window = ApplicationWindow::builder()
         .application(app)
         .title("Atrilo")
         .default_width(1180)
         .default_height(780)
-        .child(&view)
+        .child(&edge_to_edge(&view))
         .build();
+    // No title bar of its own: the page reaches the top edge.
+    let hidden = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    hidden.set_visible(false);
+    window.set_titlebar(Some(&hidden));
     let shell = Rc::new(Shell {
         window,
         view,
@@ -68,10 +81,14 @@ fn build(app: &Application) -> Rc<Shell> {
     downloads(&shell);
     actions(app, &shell);
 
-    // With the library reachable from a phone, closing the window keeps it so.
+    // Closing stops everything, unless the owner chose otherwise.
     let held = shell.clone();
     shell.window.connect_close_request(move |window| {
-        let serving = held.server.borrow().as_ref().is_some_and(|s| s.phone);
+        let serving = held
+            .server
+            .borrow()
+            .as_ref()
+            .is_some_and(|s| s.keeps_running());
         if serving {
             window.set_visible(false);
             glib::Propagation::Stop
@@ -85,9 +102,29 @@ fn build(app: &Application) -> Rc<Shell> {
     shell
 }
 
+/// The page, with the window's buttons over its top right corner and a strip
+/// along the top that moves the window.
+fn edge_to_edge(view: &WebView) -> gtk4::Overlay {
+    let overlay = gtk4::Overlay::new();
+    overlay.set_child(Some(view));
+    let strip = gtk4::WindowHandle::new();
+    let space = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    space.set_height_request(32);
+    strip.set_child(Some(&space));
+    strip.set_valign(gtk4::Align::Start);
+    overlay.add_overlay(&strip);
+    let buttons = gtk4::WindowControls::new(gtk4::PackType::End);
+    buttons.set_halign(gtk4::Align::End);
+    buttons.set_valign(gtk4::Align::Start);
+    buttons.set_margin_top(6);
+    buttons.set_margin_end(8);
+    overlay.add_overlay(&buttons);
+    overlay
+}
+
 fn start(shell: &Rc<Shell>, config: Config) {
     match config {
-        Config::Unset => choose(shell, ""),
+        Config::Unset => greet(shell),
         Config::Server(url) => open(shell, &url, &url),
         Config::Local { phone } => match server::Local::start(phone) {
             Ok(local) => {
@@ -100,6 +137,12 @@ fn start(shell: &Rc<Shell>, config: Config) {
     }
 }
 
+/// The first start: the greeting, then where the books are.
+fn greet(shell: &Shell) {
+    shell.origin.borrow_mut().clear();
+    shell.view.load_html(CHOOSE, None);
+}
+
 /// Loads the first screen, with what went wrong if something did.
 fn choose(shell: &Shell, problem: &str) {
     let note = format!(
@@ -107,9 +150,12 @@ fn choose(shell: &Shell, problem: &str) {
         glib::markup_escape_text(problem)
     );
     shell.origin.borrow_mut().clear();
-    shell
-        .view
-        .load_html(&CHOOSE.replacen("<!--problem-->", &note, 1), None);
+    shell.view.load_html(
+        &CHOOSE
+            .replacen("<!--problem-->", &note, 1)
+            .replacen("<body data-first>", "<body>", 1),
+        None,
+    );
 }
 
 fn open(shell: &Shell, origin: &str, url: &str) {

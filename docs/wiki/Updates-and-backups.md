@@ -2,6 +2,8 @@
 
 Everything is in one folder: books, accounts, notes and the key that protects your service keys. Keep backups private.
 
+**Settings** says when a newer version is out.
+
 ## Docker
 
 Run these from the `atrilo` folder.

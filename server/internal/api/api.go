@@ -12,8 +12,10 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"atrilo/internal/audio"
@@ -34,8 +36,13 @@ type Server struct {
 	Version   string
 	// BasePath is the path the site is under, such as "/atrilo", or empty.
 	BasePath string
+	Releases *Releases
+	// Install is how this server was installed: docker, package, repo or app.
+	Install string
 	// Address is where other devices reach this server, once that is known.
 	Address atomic.Pointer[string]
+	// Phone is the address for phones, where this server offers to make one.
+	Phone Phone
 
 	limiter limiter
 	import1 sync.Mutex // one heavy import at a time
@@ -108,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/settings", s.getSettings)
 	in("PUT /api/settings", s.putSettings)
 	in("GET /api/days", s.days)
+	in("GET /api/updates", s.updates)
 
 	in("GET /api/books", s.books)
 	in("POST /api/books", s.addBook)
@@ -137,6 +145,9 @@ func (s *Server) Handler() http.Handler {
 	in("POST /api/books/{id}/chapters/{n}/summary", s.summary)
 
 	in("GET /api/services", s.services)
+	owner("GET /api/local", s.local)
+	in("GET /api/voices/storage", s.voiceStorage)
+	owner("DELETE /api/voices/download", s.removeVoice)
 	in("PUT /api/services/{kind}", s.putService)
 	in("DELETE /api/services/{kind}", s.deleteService)
 	in("POST /api/services/check", s.checkService)
@@ -150,6 +161,13 @@ func (s *Server) Handler() http.Handler {
 	in("PUT /api/books/{id}/lines/{block}", s.putLine)
 	in("GET /api/voices", s.voices)
 	in("POST /api/voices/download", s.downloadVoice)
+	in("GET /api/voices/download", s.downloadProgress)
+	in("GET /api/sounds/{id}", s.soundFile)
+	owner("GET /api/phone", s.phone)
+	owner("POST /api/phone", s.setPhone)
+	owner("GET /api/phone/qr", s.phoneCode)
+	owner("GET /api/background", s.background)
+	owner("POST /api/background", s.setBackground)
 	in("POST /api/play", s.play)
 	in("GET /api/play/{sid}/index.m3u8", s.playlist)
 	in("GET /api/play/{sid}/marks", s.marks)
@@ -188,6 +206,9 @@ func respond(w http.ResponseWriter, err error) {
 	if !errors.As(err, &f) {
 		if errors.Is(err, sql.ErrNoRows) {
 			f = errNotFound
+		} else if errors.Is(err, syscall.ENOSPC) || strings.Contains(err.Error(), "disk is full") {
+			log.Printf("error: %v", err)
+			f = fail{http.StatusInsufficientStorage, "There is not enough free space. Free some and try again."}
 		} else {
 			log.Printf("error: %v", err)
 			f = fail{http.StatusInternalServerError, "something went wrong; the details are in Atrilo's log"}

@@ -7,6 +7,7 @@
   import type { ChatRow } from '../lib/types'
   import Cover from '../ui/Cover.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import Me from '../ui/Me.svelte'
   import TabBar from '../ui/TabBar.svelte'
 
   let chats = $state<ChatRow[] | null>(null)
@@ -16,8 +17,9 @@
   const bookOf = (id: number) => app.books?.find((b) => b.id === id)
 </script>
 
-<main class="page">
-  <div class="head"><h1 class="disp title">Chats</h1></div>
+<main class="page tabs">
+  <div class="head"><h1 class="disp title">Chats</h1><Me /></div>
+  <div class="column">
   {#each chats ?? [] as c (c.book)}
     <button class="row chat in" onclick={() => go(`/book/${c.book}/chat`)}>
       {#if bookOf(c.book)}<Cover book={bookOf(c.book)!} width={46} />{/if}
@@ -25,6 +27,7 @@
     </button>
   {/each}
   {#if chats && !chats.length}<p class="empty">Ask a book something and the chat shows up here.</p>{/if}
+  </div>
 </main>
 
 {#if picking}
@@ -39,6 +42,10 @@
 <TabBar on="/chats" action={() => (picking = true)} />
 
 <style>
+  .column {
+    max-width: 640px;
+    margin: 0 auto;
+  }
   .chat {
     align-items: flex-start;
     padding: 16px 0;

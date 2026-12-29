@@ -11,12 +11,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
+	"syscall"
 )
 
 const (
@@ -84,6 +87,40 @@ func Installed(dir, id string) bool {
 	return true
 }
 
+// How far the download under way has got, in bytes.
+var got, want atomic.Int64
+
+// Progress reports the bytes fetched and expected. Both are zero when nothing
+// is being fetched, and want is zero if the size is not known.
+func Progress() (done, total int64) { return got.Load(), want.Load() }
+
+// size asks how large the files still missing are, or gives zero if one will not say.
+func size(ctx context.Context, files []file, dir string) (total int64) {
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(dir, f.name)); err == nil {
+			continue
+		}
+		req, err := http.NewRequestWithContext(ctx, "HEAD", f.url, nil)
+		if err != nil {
+			return 0
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK || res.ContentLength <= 0 {
+			return 0
+		}
+		total += res.ContentLength
+	}
+	return total
+}
+
+type counter struct{}
+
+func (counter) Write(p []byte) (int, error) { got.Add(int64(len(p))); return len(p), nil }
+
 // Ensure downloads anything missing for a voice, checking every checksum.
 func Ensure(ctx context.Context, dir, id string) error {
 	v, ok := Find(id)
@@ -96,24 +133,39 @@ func Ensure(ctx context.Context, dir, id string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	for _, f := range []file{
+	files := []file{
 		{modelRepo + "onnx/model_quantized.onnx", "c0c02b3299fd97c34ea92a98e6d41eaa1a739c8f77bf685aac34bd7b34c1132c", "model.onnx"},
 		{modelRepo + "tokenizer.json", "77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34", "tokenizer.json"},
 		{modelRepo + "voices/" + v.ID + ".bin", v.sum, v.ID + ".bin"},
-	} {
+	}
+	rt := platform()
+	lib := filepath.Join(dir, rt.lib)
+	_, missing := os.Stat(lib)
+	library := file{ortRepo + rt.archive, rt.sum, rt.archive}
+	if missing != nil {
+		files = append(files, library)
+	}
+	// What a download cut off by a stop left behind.
+	left, _ := filepath.Glob(filepath.Join(dir, "download-*"))
+	for _, p := range left {
+		os.Remove(p)
+	}
+	got.Store(0)
+	want.Store(size(ctx, files, dir))
+	defer func() {
+		got.Store(0)
+		want.Store(0)
+	}()
+	for _, f := range files {
+		borrow(f, filepath.Join(dir, f.name))
 		if err := fetch(ctx, f, filepath.Join(dir, f.name)); err != nil {
 			return err
 		}
 	}
-	rt := platform()
-	lib := filepath.Join(dir, rt.lib)
-	if _, err := os.Stat(lib); err == nil {
+	if missing == nil {
 		return nil
 	}
 	tgz := filepath.Join(dir, rt.archive)
-	if err := fetch(ctx, file{ortRepo + rt.archive, rt.sum, ""}, tgz); err != nil {
-		return err
-	}
 	defer os.Remove(tgz)
 	return unpackLibrary(tgz, lib)
 }
@@ -128,7 +180,7 @@ func fetch(ctx context.Context, f file, dest string) error {
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("downloading the voice: %w", err)
+		return unreached(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -141,8 +193,11 @@ func fetch(ctx context.Context, f file, dest string) error {
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(res.Body, 1<<29)); err != nil {
-		return fmt.Errorf("downloading the voice: %w", err)
+	if _, err := io.Copy(io.MultiWriter(tmp, h, counter{}), io.LimitReader(res.Body, 1<<29)); err != nil {
+		if errors.Is(err, syscall.ENOSPC) {
+			return errors.New("there is not enough free space for the voice; free some and try again")
+		}
+		return unreached(err)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != f.sum {
 		return fmt.Errorf("the download of %s does not match its checksum", path.Base(f.url))
@@ -151,6 +206,13 @@ func fetch(ctx context.Context, f file, dest string) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), dest)
+}
+
+// unreached says a download failed in words a reader can act on. The cause is kept
+// for the log.
+func unreached(err error) error {
+	log.Printf("voice download: %v", err)
+	return errors.New("the voice could not be downloaded; check the internet connection and try again")
 }
 
 // unpackLibrary takes the one versioned shared library out of the release tarball.

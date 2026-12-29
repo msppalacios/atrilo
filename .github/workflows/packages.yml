@@ -42,8 +42,10 @@ jobs:
           # Nothing from Homebrew may be needed to run them.
           ! otool -L "$bin/ffmpeg" "$bin/espeak-ng" | grep -E "/opt/homebrew|/usr/local"
           (cd server && PATH=$bin:$PATH ESPEAK_DATA_PATH=$bin go test -count=1 ./internal/audio ./internal/api ./internal/voice)
-      - name: Read a book aloud
-        run: scripts/smoke "$PWD/bin/mac/Atrilo.app/Contents/Resources/bin/atrilo"
+      - name: Read a book aloud, and hear it in the app's web view
+        run: |
+          swiftc -O mac/test/play.swift -o bin/mac/play
+          SMOKE_THEN=$PWD/bin/mac/play scripts/smoke "$PWD/bin/mac/Atrilo.app/Contents/Resources/bin/atrilo"
       - name: Start the app
         run: |
           defaults write io.github.msppalacios.Atrilo place local
@@ -52,9 +54,12 @@ jobs:
           curl -fs http://127.0.0.1:8484 >/dev/null
           sleep 5
           screencapture -x mac-app.png || true
-          pkill -x Atrilo
-          sleep 5
-          ! pgrep -x atrilo
+          # Quitting, as Cmd+Q does, leaves nothing running.
+          osascript -e 'tell application "Atrilo" to quit'
+          sleep 8
+          ! pgrep -fl 'Atrilo.app/Contents'
+          # Nothing is set to start by itself.
+          ! ls ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons 2>/dev/null | grep -i atrilo
       - name: Keep the disk image
         uses: actions/upload-artifact@v7
         with:

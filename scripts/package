@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 what=${1:?usage: scripts/package server|linux <version>}
 version=${2:?version}
-url=https://github.com/msppalacios/atrilo
+url=$(cat REPOSITORY)
 dist=$PWD/dist
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -15,7 +15,7 @@ mkdir -p "$dist"
 
 server() { # os arch out
   (cd server && GOOS=$1 GOARCH=$2 CGO_ENABLED=0 go build -trimpath \
-    -ldflags "-s -w -X main.version=$version" -o "$3" .)
+    -ldflags "-s -w -X main.version=$version -X main.repository=$url" -o "$3" .)
 }
 
 case $what in

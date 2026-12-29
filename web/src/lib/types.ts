@@ -1,4 +1,5 @@
 export type User = { id: number; name: string; owner: boolean; mayShare: boolean }
+export type Updates = { latest: string; page?: string; server?: string; install?: string }
 export type State = { setup: boolean; version: string; user?: User }
 export type Book = {
   id: number; title: string; author: string; format: string; cover: boolean; palette?: string[]
@@ -26,3 +27,5 @@ export type Mark = { b: number; f: number; t: number; s: number; e: number }
 export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'size' | 'theme' | 'speed' | 'streaks' | 'onboarded', string>>
 export type Person = { id: number; name: string; about: string; voice: string }
 export type Line = { q: number; text: string; who: number }
+
+export type Phone = { step: 'off' | 'starting' | 'signin' | 'allow' | 'ready' | 'error'; link?: string; address?: string; error?: string }

@@ -31,9 +31,9 @@ If its title matches one of your books, Atrilo offers to put them together. The 
 
 To separate them, hold the book in the library (or right-click it) and choose **Separate the audiobook**.
 
-## Background sound
+## Soundscapes
 
-Five sounds play quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. There is also a sleep timer.
+Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. There is also a sleep timer.
 
 ## Offline
 
