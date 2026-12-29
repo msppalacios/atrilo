@@ -1,0 +1,39 @@
+# Troubleshooting
+
+## Look at the log
+
+```sh
+journalctl -u atrilo -e        # packages
+docker compose logs            # Docker
+```
+
+## The page does not open
+
+- Check that Atrilo is running: `systemctl status atrilo` or `docker compose ps`.
+- Open the port in the server's firewall and in your host's control panel.
+- From the server itself, `curl -I http://127.0.0.1:8484` should answer.
+
+## Atrilo does not start
+
+If the log says the port is taken, [choose another](Configuration).
+
+## I lost the setup code
+
+```sh
+sudo cat /var/lib/atrilo/setup-code     # packages
+docker compose logs                     # Docker
+```
+
+The code is gone once the first account exists.
+
+## Nothing plays
+
+The first play downloads the voice, about 100 MB. If you installed from a tarball, check that FFmpeg and espeak-ng are installed.
+
+## A book is refused
+
+Only EPUB and PDF files without copy protection work.
+
+## Behind a proxy, chat answers arrive all at once
+
+Turn off buffering. See [HTTPS and reverse proxies](Reverse-proxy).

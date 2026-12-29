@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{title}} · Atrilo</title>
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<header class="top"><nav class="gl" aria-label="Main">
+  <a class="brand" href="../">Atrilo</a>
+  <a class="wide" href="../#features">Features</a>
+  <a href="index.html">Guides</a>
+  <a href="https://github.com/msppalacios/atrilo">GitHub</a>
+  <a class="cta" href="../#download">Download</a>
+</nav></header>
+<main class="wrap guide">
+  <aside aria-label="Guides">{{nav}}</aside>
+  <article class="doc">{{body}}</article>
+</main>
+<script>
+for (const pre of document.querySelectorAll('.doc pre')) {
+  const b = document.createElement('button')
+  b.className = 'copy'
+  b.textContent = 'Copy'
+  const text = pre.textContent
+  b.onclick = () => navigator.clipboard.writeText(text).then(() => ((b.textContent = 'Copied'), setTimeout(() => (b.textContent = 'Copy'), 1500)))
+  pre.append(b)
+}
+const here = document.querySelector('aside [aria-current]'), side = here.parentElement
+side.scrollLeft = here.offsetLeft - side.offsetLeft - 20
+</script>
+</body>
+</html>

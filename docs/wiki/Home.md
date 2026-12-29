@@ -1,0 +1,36 @@
+# Atrilo documentation
+
+Atrilo is a free, open source, self-hosted smart book reader. It reads your EPUB and PDF books and your own audiobooks aloud, answers questions about them, and keeps the lines you love. It runs on your Mac, your Linux computer or your server, and opens in any browser.
+
+## Install
+
+- [Mac](Install-on-Mac)
+- [Linux app](Install-on-Linux)
+- [Docker](Install-with-Docker)
+- [Linux server packages](Install-server-packages)
+
+## Get started
+
+- [A server from scratch](Server-setup)
+- [First steps](First-steps)
+- [Phones and access away from home](Phones-and-remote-access)
+
+## Using Atrilo
+
+- [Listening](Listening)
+- [Chat and summaries](Chat-and-summaries)
+- [Underlines, Echoes and cards](Keeping-and-sharing)
+- [Family and friends](Family-and-friends)
+- [Models: free and paid](Models)
+
+## Administration
+
+- [Configuration](Configuration)
+- [HTTPS and reverse proxies](Reverse-proxy)
+- [Update, back up and remove](Updates-and-backups)
+- [Privacy and security](Privacy)
+
+## Help
+
+- [Troubleshooting](Troubleshooting)
+- [FAQ](FAQ)

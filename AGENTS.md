@@ -14,6 +14,7 @@ holds the approved design (`docs/design/`) and the plan.
 | `docs/` | Decisions, plan, approved design. |
 | `server/` | The Go server: accounts, books, audio, voice, chat. |
 | `web/` | The screens, built into the server. |
+| `website/` | The website and its wiki pages (`docs/wiki/`). Not published yet. |
 | `linux/` | The Linux app. |
 | `mac/` | The Mac app, built on a Mac. |
 | `packaging/`, `Dockerfile` | What releases and containers carry. |

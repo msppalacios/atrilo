@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Atrilo · The books you own, wide awake.</title>
+<meta name="description" content="Listen to your books, ask them anything, keep the lines you love. Free, open source and self-hosted.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="site.css">
+<script>document.documentElement.classList.add('js')</script>
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<header class="top"><nav class="gl" aria-label="Main">
+  <a class="brand" href="#">Atrilo</a>
+  <a class="wide" href="#features">Features</a>
+  <a href="wiki/index.html">Guides</a>
+  <a href="https://github.com/msppalacios/atrilo">GitHub</a>
+  <a class="cta" href="#download">Download</a>
+</nav></header>
+
+<main>
+<section class="hero">
+  <canvas class="light" data-pal="#06006d,#1e3bd5,#06006d,#000000" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div>
+      <h1>The books you own, wide awake.</h1>
+      <p class="lead">Atrilo reads them to you, answers when you ask, and holds on to the lines you love. Free, open source and yours to host.</p>
+      <div class="btns"><a class="btn" href="#download">Get Atrilo</a><a class="btn g" href="#listen">Hear it read</a></div>
+    </div>
+    <div>
+      <div class="phone demo" id="listen">
+        <div class="screen">
+          <div class="page"><h3>Loomings</h3><p class="lit" id="read">Call me Ishmael. Some years ago, never mind how long precisely, having little or no money in my purse, and nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the world.</p></div>
+          <div class="fade"></div>
+          <div class="bar gl">
+            <span class="track"><i></i></span>
+            <button class="play" aria-label="Play the sample"><svg class="go" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg><svg class="pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <p class="note">Press play. That is Heart, the built-in voice.</p>
+    </div>
+  </div>
+</section>
+
+<section class="part" id="features">
+  <div class="wrap two">
+    <div class="reveal">
+      <h2>Eyes busy? Keep reading.</h2>
+      <p class="lead">Every word lights up as you hear it. Look away whenever you like, and pick up on the page where the voice left off.</p>
+      <p class="lead mut">The built-in voice runs on your own machine. No account, no meter, nothing sent away.</p>
+    </div>
+    <div class="phone reveal"><img src="assets/shots/play.webp" width="780" height="1688" loading="lazy" alt="Atrilo reading Moby-Dick aloud, the current words highlighted"></div>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap two flip">
+    <div class="reveal">
+      <h2>Ask the book.</h2>
+      <p class="lead">Lost the thread? Missed the joke? Ask, and get an answer drawn from the pages, without spoiling what is ahead.</p>
+      <div class="chips" role="group" aria-label="Example questions">
+        <button aria-pressed="true" data-a="Because the gloom has built up. When he has to stop himself doing it, he knows it is time to go to sea.">Why does he talk about knocking hats off?</button>
+        <button aria-pressed="false" data-a="The sea. He says that going is how he drives off a dark mood before it gets the better of him.">What is he running from?</button>
+        <button aria-pressed="false" data-a="The narrator, who asks to be called Ishmael. So far he has said he is short of money and restless on shore.">Who is speaking?</button>
+      </div>
+      <div class="talk" aria-live="polite"><p class="q"></p><p class="a lit"></p></div>
+      <p class="mut" style="font-size:14px">Example answers.</p>
+    </div>
+    <div class="phone reveal"><img src="assets/shots/chat.webp" width="780" height="1688" loading="lazy" alt="A question about Moby-Dick and its answer in Atrilo"></div>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap two">
+    <div class="reveal">
+      <h2>Keep the good parts.</h2>
+      <p class="lead">Underline a line. Save an answer as an Echo. Then send either one into the world as a card worth posting.</p>
+      <div class="pick" role="group" aria-label="Choose a line">
+        <button aria-pressed="true" data-q="It is a damp, drizzly November in my soul.">November</button>
+        <button aria-pressed="false" data-q="Call me Ishmael.">Ishmael</button>
+        <button aria-pressed="false" data-q="Almost all men in their degree, some time or other, cherish very nearly the same feelings towards the ocean with me.">The ocean</button>
+      </div>
+      <div class="shapes" role="group" aria-label="Card shape">
+        <button aria-pressed="true" data-shape="">Portrait</button>
+        <button aria-pressed="false" data-shape="square">Square</button>
+        <button aria-pressed="false" data-shape="story">Story</button>
+      </div>
+    </div>
+    <figure class="card reveal">
+      <canvas class="light" data-pal="#06006d,#1e3bd5,#06006d,#04033a" data-full aria-hidden="true"></canvas>
+      <blockquote class="lit">It is a damp, drizzly November in my soul.</blockquote>
+      <figcaption><img src="assets/covers/moby.webp" width="400" height="600" alt=""><span><b>Moby-Dick</b><br>Herman Melville</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="part short">
+  <div class="wrap two flip">
+    <div class="reveal">
+      <h2>Short on time? Read it in short.</h2>
+      <p class="lead">Turn a non-fiction chapter into one about half as long, argument and examples intact. Details are lost and a model can be wrong, so the full text is one tap back.</p>
+      <p class="lead mut">Novels are left alone.</p>
+    </div>
+    <div class="paper reveal">
+      <h3>The wandering mind</h3>
+      <div class="len" role="group" aria-label="Length"><button aria-pressed="true" data-len="full">Full</button><button aria-pressed="false" data-len="short">In short</button></div>
+      <div class="text lit" data-is="full"><p>Sit down to read and within a page you are somewhere else. You are answering a message you have not opened, or replaying something you said on Tuesday. Your eyes keep moving. Nothing goes in.</p><p>It is tempting to call this a failure of will. It is closer to weather. A mind left alone drifts toward whatever is unfinished, and there is always something unfinished.</p><p>The useful question is not how to stop drifting. It is how to notice, and how to come back without a fight.</p></div>
+      <template data-len="short"><p>Minds drift toward unfinished things. That is normal, not weak will. What helps is noticing, then coming back without scolding yourself.</p></template>
+    </div>
+  </div>
+</section>
+
+<section class="part sound" id="sound">
+  <canvas class="strings" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <h2>Set the room.</h2>
+    <p class="now-playing" aria-live="polite">Pick a sound. It plays quietly under the voice.</p>
+  </div>
+  <div class="wrap sounds" role="group" aria-label="Background sounds">
+    <button aria-pressed="false" data-sound="shore" data-line="Waves on a beach.">Shore</button>
+    <button aria-pressed="false" data-sound="rain" data-line="Steady rain.">Rain</button>
+    <button aria-pressed="false" data-sound="drift" data-line="Soft, bright and slow.">Drift</button>
+    <button aria-pressed="false" data-sound="hush" data-line="A low, quiet tone.">Hush</button>
+    <button aria-pressed="false" data-sound="lamp" data-line="Warm and slow, for the evening.">Lamplight</button>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap reveal">
+    <h2>Read your way.</h2>
+    <p class="lead">Your narrator, your cast, your commute.</p>
+  </div>
+  <div class="rail" tabindex="0" role="region" aria-label="More ways to listen">
+    <figure><div class="shot fit"><img src="assets/shots/audiobook.webp" loading="lazy" alt="Choosing your own recording as the narrator"></div><figcaption><h3>Your audiobooks</h3><p>Own the recording? Let it narrate, with the page following along.</p></figcaption></figure>
+    <figure><div class="shot low"><img src="assets/shots/offline.webp" loading="lazy" alt="Saving chapters to a phone"></div><figcaption><h3>No signal, no problem</h3><p>Save chapters to your phone and listen anywhere.</p></figcaption></figure>
+    <figure><div class="shot"><img src="assets/shots/cast.webp" loading="lazy" alt="The cast of characters and their voices"></div><figcaption><h3>A voice for every character</h3><p>For books that have them. They appear as you meet them.</p></figcaption></figure>
+    <figure><div class="shot fit"><img src="assets/shots/expressive.webp" loading="lazy" alt="Expressiveness and character voice settings"></div><figcaption><h3>As dramatic as you like</h3><p>Turn expression up or down, with voice services that support it.</p></figcaption></figure>
+    <figure><div class="shot"><img src="assets/shots/voices.webp" loading="lazy" alt="The list of built-in voices"></div><figcaption><h3>Seven voices built in</h3><p>Or bring any voice service you like.</p></figcaption></figure>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap">
+    <div class="reveal">
+      <h2>One shelf for everyone.</h2>
+      <p class="lead">EPUB and PDF, on your computer or your server, open in any browser. Invite the people at home; each gets a library of their own.</p>
+    </div>
+    <div class="window reveal"><img src="assets/shots/desk-library.webp" width="1800" height="1125" loading="lazy" alt="The Atrilo library on a computer"></div>
+    <div class="facts reveal">
+      <div><h3>Private libraries</h3><p>Books are never shared between people. Underlines and Echoes can be, as cards.</p></div>
+      <div><h3>Reading days</h3><p>A quiet count of the days you read, and a shelf for what comes next. Turn it off if you like.</p></div>
+      <div><h3>As quiet as you want</h3><p>Voice, chat, both or neither. With both off, Atrilo is a calm, plain reader.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="part" id="models">
+  <div class="wrap two">
+    <div class="reveal">
+      <h2>Free to run. Honestly.</h2>
+      <p class="lead">The voice is built in. For chat, bring any model: one on your own computer, a free tier online, or a paid one you already use.</p>
+      <p class="lead mut">Free online services may train on what you send them.</p>
+      <a class="more" href="wiki/models.html">Which are free, and how to add them</a>
+    </div>
+    <ul class="rows reveal">
+      <li><span>Built-in voice</span><span>Free, on your machine</span></li>
+      <li><span>Ollama</span><span>Free, on your computer</span></li>
+      <li><span>Google AI Studio</span><span>Free tier</span></li>
+      <li><span>Cloudflare Workers AI</span><span>Free daily allowance</span></li>
+      <li><span>Groq</span><span>Free tier</span></li>
+      <li><span>OpenRouter</span><span>Some free models</span></li>
+      <li><span>OpenAI, Anthropic, ElevenLabs</span><span>Your account</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap two">
+    <div class="reveal">
+      <h2>Your books stay home.</h2>
+      <p class="lead">Atrilo runs on a machine you control. Books, notes and accounts live there, behind your sign-in.</p>
+      <a class="more" href="wiki/privacy.html">What leaves it, and when</a>
+    </div>
+    <div class="reveal">
+      <h2>Open, all of it.</h2>
+      <p class="lead">Free software under AGPL-3.0. Read the code, change it, run your own.</p>
+      <a class="more" href="https://github.com/msppalacios/atrilo">See the code on GitHub</a>
+    </div>
+  </div>
+</section>
+
+<section class="part" id="download">
+  <div class="wrap">
+    <div class="reveal"><h2>Get Atrilo.</h2></div>
+    <div class="get reveal">
+      <article data-os="mac"><h3>Mac</h3><p>Apple silicon, macOS 14 or later.</p><a class="btn" data-file="apple-silicon.dmg" href="https://github.com/msppalacios/atrilo/releases/latest">Download</a><a href="wiki/install-on-mac.html">How to install</a></article>
+      <article data-os="linux"><h3>Linux</h3><p>Ubuntu 24.04, Debian 13, Fedora 40 or later.</p><a class="btn" href="https://github.com/msppalacios/atrilo/releases/latest">Download</a><a href="wiki/install-on-linux.html">How to install</a></article>
+      <article data-os="server"><h3>Server</h3><p>Docker or packages, for a VPS or a machine at home.</p><a class="btn g" href="https://github.com/msppalacios/atrilo/releases/latest">Download</a><a href="wiki/server-setup.html">Server setup, step by step</a></article>
+    </div>
+    <p class="note">On a phone there is nothing to download: open your library in the browser. <a href="wiki/phones-and-remote-access.html">How</a></p>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <div class="links"><a href="wiki/index.html">Guides</a><a href="https://github.com/msppalacios/atrilo">GitHub</a><a href="https://github.com/msppalacios/atrilo/releases">Releases</a><a href="https://github.com/msppalacios/atrilo/blob/main/LICENSE">AGPL-3.0</a></div>
+  <details><summary>Credits</summary>
+    <p>Built-in voice: <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a> (Apache 2.0). Text: Herman Melville, <i>Moby-Dick</i>.</p>
+    <p>Sounds, each trimmed, leveled and looped. Shore: <a href="https://freesound.org/people/jedg/sounds/505813/">Beach atmos gentle waves up close</a> by jedg and <a href="https://freesound.org/people/jackmichaelking/sounds/610326/">Busy gentle waves</a> by jackmichaelking (CC0). Rain: <a href="https://freesound.org/people/kyles/sounds/451154/">rain medium on group with leaves</a> by kyles and <a href="https://freesound.org/people/1888software/sounds/554576/">rain on veranda roof and window glass</a> by 1888software (CC0). Drift: <a href="https://leerosevere.bandcamp.com/album/music-for-podcasts">Featherlight</a> by Lee Rosevere. Hush: <a href="https://chriszabriskie.com/honor/">I Am Running a Marathon…</a> by Chris Zabriskie. Lamplight: <a href="https://chriszabriskie.com/honor/">The Sun Is Scheduled to Come Out Tomorrow</a> by Chris Zabriskie (the last three <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
+  </details>
+</div></footer>
+</body>
+</html>
