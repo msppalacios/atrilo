@@ -57,11 +57,20 @@ fn build(app: &Application) -> Rc<Shell> {
     view.set_background_color(&gtk4::gdk::RGBA::BLACK);
     if let Some(settings) = WebViewExt::settings(&view) {
         // Installed with the package source, the app can update itself.
-        let sources = ["/etc/apt/sources.list.d/atrilo.sources", "/etc/yum.repos.d/atrilo.repo"];
-        let updates = if sources.iter().any(|f| std::path::Path::new(f).exists()) { " AtriloUpdates" } else { "" };
+        let sources = [
+            "/etc/apt/sources.list.d/atrilo.sources",
+            "/etc/yum.repos.d/atrilo.repo",
+        ];
+        let updates = if sources.iter().any(|f| std::path::Path::new(f).exists()) {
+            " AtriloUpdates"
+        } else {
+            ""
+        };
         let agent = settings.user_agent().unwrap_or_default();
         let version = env!("CARGO_PKG_VERSION");
-        settings.set_user_agent(Some(&format!("{agent} AtriloApp/{version} (linux){updates}")));
+        settings.set_user_agent(Some(&format!(
+            "{agent} AtriloApp/{version} (linux){updates}"
+        )));
     }
     let window = ApplicationWindow::builder()
         .application(app)
@@ -270,15 +279,17 @@ fn update(shell: &Rc<Shell>) {
         }
     };
     let shell = shell.clone();
-    process.clone().wait_check_async(gio::Cancellable::NONE, move |done| {
-        shell.updating.set(false);
-        match done {
-            Ok(()) => restart(&shell),
-            // 126: the password prompt was closed.
-            Err(_) if process.has_exited() && process.exit_status() == 126 => {}
-            Err(problem) => failed(&shell, &problem.to_string()),
-        }
-    });
+    process
+        .clone()
+        .wait_check_async(gio::Cancellable::NONE, move |done| {
+            shell.updating.set(false);
+            match done {
+                Ok(()) => restart(&shell),
+                // 126: the password prompt was closed.
+                Err(_) if process.has_exited() && process.exit_status() == 126 => {}
+                Err(problem) => failed(&shell, &problem.to_string()),
+            }
+        });
 }
 
 fn failed(shell: &Shell, problem: &str) {
