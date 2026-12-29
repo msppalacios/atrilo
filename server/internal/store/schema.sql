@@ -152,3 +152,17 @@ CREATE TABLE IF NOT EXISTS cast_done (
   chapter INTEGER NOT NULL,
   PRIMARY KEY (book_id, chapter)
 );
+-- One part of an audiobook of one's own. A book of format 'audio' counts its
+-- place in seconds, so blocks is its length and a chapter starts at a second.
+CREATE TABLE IF NOT EXISTS tracks (
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  n INTEGER NOT NULL,
+  file TEXT NOT NULL,
+  start REAL NOT NULL, -- where the chapter begins inside the file
+  PRIMARY KEY (book_id, n)
+);
+-- An audiobook put together with the book it reads.
+CREATE TABLE IF NOT EXISTS recordings (
+  audio_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+  book_id INTEGER NOT NULL UNIQUE REFERENCES books(id) ON DELETE CASCADE
+);

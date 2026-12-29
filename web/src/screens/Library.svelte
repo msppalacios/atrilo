@@ -25,7 +25,8 @@
   loadBooks().catch(oops)
   get<string[]>('/days').then((d) => (days = d)).catch(() => {})
 
-  let books = $derived(app.books ?? [])
+  // An audiobook put together with its book is reached from that book.
+  let books = $derived((app.books ?? []).filter((b) => !b.of))
   let current = $derived(books.find((b) => b.opened > 0 && b.shelf === 'reading') ?? books[0])
   let shown = $derived(
     books.filter((b) => {
@@ -62,6 +63,13 @@
     const b = editing
     if (!b) return
     await patch(`/books/${b.id}`, { title: b.title, author: b.author, shelf: b.shelf, fiction: b.fiction }).catch(oops)
+    editing = null
+    await loadBooks().catch(oops)
+  }
+
+  async function apart() {
+    if (!editing) return
+    await del(`/books/${editing.id}/recording`).catch(oops)
     editing = null
     await loadBooks().catch(oops)
   }
@@ -117,10 +125,10 @@
               <h2 class="disp" class:long={current.title.length > 17} class:longer={current.title.length > 30}>{current.title}</h2>
               <p>{current.author}</p>
               <div class="actions">
-                {#if app.settings.talking !== 'chat' && app.settings.talking !== 'neither'}
+                {#if current.format === 'audio' || (app.settings.talking !== 'chat' && app.settings.talking !== 'neither')}
                   <button class="rnd play" aria-label="Listen" onclick={() => listen(current)}><Play size={18} fill="currentColor" /></button>
                 {/if}
-                <button class="read" onclick={() => go(`/book/${current.id}`)}>Read</button>
+                <button class="read" onclick={() => go(`/book/${current.id}`)}>{current.format === 'audio' ? 'Open' : 'Read'}</button>
               </div>
             </div>
           </div>
@@ -137,7 +145,7 @@
     {#if app.books && !books.length}
       <div class="first">
         <h2 class="disp">Add your<br />first book</h2>
-        <p class="mut">EPUB or PDF.</p>
+        <p class="mut">EPUB, PDF or an audiobook.</p>
         <AddBook done={() => loadBooks().catch(oops)}>
           {#snippet children(pick, busy)}<button class="btn" onclick={pick} disabled={busy}>{busy ? 'Adding…' : 'Choose a file'}</button>{/snippet}
         </AddBook>
@@ -179,10 +187,15 @@
       <span>Shelf</span>
       <select bind:value={editing.shelf}><option value="reading">Reading</option><option value="want">Want to read</option><option value="finished">Finished</option></select>
     </label>
+    {#if editing.recording}
+      <button class="row" onclick={apart}><span class="grow">Separate the audiobook</span></button>
+    {/if}
+    {#if editing.format !== 'audio'}
     <div class="row">
       <span class="grow">Fiction<br /><small class="mut">Shortened chapters are for non-fiction.</small></span>
       <Toggle on={editing.fiction} label="Fiction" change={(v) => editing && (editing.fiction = v)} />
     </div>
+    {/if}
     <div class="edit">
       <button class="btn" onclick={save}>Save</button>
       <button class="btn g" onclick={() => (sure ? remove() : (sure = true))}>{sure ? 'Remove the book and its notes' : 'Remove'}</button>

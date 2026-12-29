@@ -27,6 +27,8 @@ let done = false
 let start = 0
 let turn = 0
 let saved = -1
+/** The file of one's own recording now loaded, or ''. */
+let file = ''
 let timer: ReturnType<typeof setInterval> | undefined
 
 // Apple devices keep native streams playing with the screen locked.
@@ -40,9 +42,54 @@ function teardown() {
   marks = []
   done = false
   session = ''
+  file = ''
+}
+
+const recorded = (b: FullBook | null) => b?.format === 'audio'
+
+/** The chapter holding a second of a recording. */
+const chapterAt = (b: FullBook, second: number) => Math.max(0, b.chapters.findLastIndex((c) => c.first <= second))
+
+// A recording's place is a second; a chapter is a stretch of one file.
+function playRecording(book: FullBook, second: number) {
+  second = Math.max(0, Math.min(second, book.blocks - 1))
+  const n = chapterAt(book, second)
+  const track = book.tracks![n]
+  const offset = track.start + second - book.chapters[n].first
+  if (file !== track.file || player.book?.id !== book.id) {
+    turn++
+    teardown()
+    player.book = book
+    player.loading = true
+    file = track.file
+    audio.src = at(`/api/books/${book.id}/audio/${n}`)
+  }
+  player.block = second
+  player.from = player.to = -1
+  audio.currentTime = offset
+  audio.playbackRate = Number(app.settings.speed ?? 1)
+  audio.play().catch((e) => e.name !== 'AbortError' && fail(new Error('This recording cannot be played here.')))
+  metadata()
+}
+
+function followRecording(book: FullBook) {
+  const t = audio.currentTime
+  const i = book.tracks!.findLastIndex((x) => x.file === file && x.start <= t + 0.25)
+  if (i < 0) return
+  const c = book.chapters[i]
+  const second = Math.min(book.blocks - 1, c.first + Math.floor(t - book.tracks![i].start))
+  const turned = chapterAt(book, player.block) !== i
+  player.block = second
+  if (turned) metadata()
+  if (Math.abs(second - saved) >= 5) {
+    saved = second
+    book.position = second
+    put(`/books/${book.id}/position`, { block: second }).catch(() => {})
+  }
 }
 
 export async function play(book: FullBook, block: number) {
+  if (recorded(book)) return playRecording(book, block)
   const mine = ++turn
   teardown()
   player.book = book
@@ -107,6 +154,11 @@ async function poll() {
 }
 
 function follow() {
+  if (player.sleep && Date.now() > player.sleep) {
+    player.sleep = 0
+    audio.pause()
+  }
+  if (recorded(player.book)) return followRecording(player.book!)
   const t = audio.currentTime
   let lo = 0
   let hi = marks.length
@@ -126,10 +178,6 @@ function follow() {
       put(`/books/${player.book.id}/position`, { block: m.b }).catch(() => {})
     }
   }
-  if (player.sleep && Date.now() > player.sleep) {
-    player.sleep = 0
-    audio.pause()
-  }
 }
 
 let frame = 0
@@ -148,13 +196,20 @@ audio.addEventListener('pause', () => {
   player.playing = false
   cancelAnimationFrame(frame)
 })
-audio.addEventListener('waiting', () => (player.loading = !!session))
+audio.addEventListener('waiting', () => (player.loading = !!session || !!file))
 // Frames stop when the screen is off; this keeps the place and the timer going.
 audio.addEventListener('timeupdate', () => document.hidden && follow())
 audio.addEventListener('ended', () => {
   const book = player.book
   const last = marks.at(-1)
   player.playing = false
+  if (recorded(book)) {
+    // On to the next file, if there is one.
+    const next = book!.tracks!.findIndex((x, i) => i > chapterAt(book!, player.block) && x.file !== file)
+    if (next >= 0) playRecording(book!, book!.chapters[next].first)
+    else stop()
+    return
+  }
   if (book && last && last.b + 1 < book.blocks && last.b >= start) play(book, last.b + 1)
   else stop()
 })
@@ -162,12 +217,13 @@ audio.addEventListener('ended', () => {
 export function toggle() {
   if (audio.paused) {
     // A stream left for long is gone from the server; start again from the same place.
-    if (!session && player.book) play(player.book, player.block)
+    if (!session && !file && player.book) play(player.book, player.block)
     else audio.play().catch(() => player.book && play(player.book, player.block))
   } else audio.pause()
 }
 
 export function skip(seconds: number) {
+  if (recorded(player.book)) return playRecording(player.book!, player.block + seconds)
   const end = audio.seekable.length ? audio.seekable.end(audio.seekable.length - 1) : audio.duration
   audio.currentTime = Math.max(0, Math.min(audio.currentTime + seconds, end - 0.5))
   follow()
@@ -175,7 +231,7 @@ export function skip(seconds: number) {
 
 /** Starts the stream again, after the voice or sound changed. */
 export function restart() {
-  if (player.book && session) play(player.book, Math.max(player.block, 0))
+  if (player.book && session && !recorded(player.book)) play(player.book, Math.max(player.block, 0))
 }
 
 export function setSpeed(speed: number) {

@@ -98,7 +98,7 @@ nginx:
             proxy_http_version 1.1;
             proxy_buffering off;
             proxy_read_timeout 600s;
-            client_max_body_size 200m;
+            client_max_body_size 2g;
         }
     }
 

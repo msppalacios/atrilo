@@ -78,6 +78,11 @@
         <h1 class="disp">How this book is read</h1>
       </div>
 
+      {#if book.recording}
+        <button class="row" onclick={() => go(`/book/${book!.recording}`)}>
+          <span class="grow">Your recording<br /><small class="mut">It keeps its own place.</small></span><ChevronRight size={17} />
+        </button>
+      {/if}
       <button class="row" onclick={() => (picking = true)}>
         <span class="grow">Narrator</span><span class="val">{narrator}<ChevronRight size={17} /></span>
       </button>
