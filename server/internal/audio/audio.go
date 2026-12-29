@@ -305,13 +305,15 @@ func (j *Job) Segment(name string) (string, bool) {
 
 func (p *Player) run(ctx context.Context, j *Job, blocks []Block, v Voice, sound string) error {
 	args := []string{"-v", "error", "-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "-i", "pipe:0"}
-	filter := "[0:a]loudnorm=I=-18:TP=-2,aresample=44100,aformat=channel_layouts=stereo"
+	// A voice alone needs one channel and half the data of a voice over a soundscape.
+	filter, bitrate := "[0:a]loudnorm=I=-18:TP=-2,aresample=44100", "64k"
 	if sound != "" {
+		filter, bitrate = filter+",aformat=channel_layouts=stereo", "112k"
 		args = append(args, "-stream_loop", "-1", "-i", filepath.Join(p.dir, "sounds", sound+".mp3"))
 		// The files sit at -20 LUFS; this puts them 16 dB under the voice.
 		filter += "[v];[1:a]aresample=44100,volume=-13.6dB[b];[v][b]amix=inputs=2:duration=first:normalize=0"
 	}
-	args = append(args, "-filter_complex", filter+"[out]", "-map", "[out]", "-c:a", "aac", "-b:a", "112k",
+	args = append(args, "-filter_complex", filter+"[out]", "-map", "[out]", "-c:a", "aac", "-b:a", bitrate,
 		"-f", "hls", "-hls_time", strconv.Itoa(segment), "-hls_playlist_type", "event", "-hls_flags", "temp_file",
 		"-hls_segment_filename", filepath.Join(j.dir, "s%05d.ts"), filepath.Join(j.dir, "index.m3u8"))
 	cmd := exec.CommandContext(ctx, p.ffmpeg, args...)
