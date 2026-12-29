@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/crypto/argon2"
 
-	"github.com/msppalacios/atrilo/server/internal/store"
+	"atrilo/internal/store"
 )
 
 const (

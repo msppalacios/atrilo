@@ -17,8 +17,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/msppalacios/atrilo/server/internal/audio"
-	"github.com/msppalacios/atrilo/server/internal/book"
+	"atrilo/internal/audio"
+	"atrilo/internal/book"
 )
 
 // audioFormat names FFmpeg's reader for a file that starts like this.
