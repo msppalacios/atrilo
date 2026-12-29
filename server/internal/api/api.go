@@ -12,8 +12,10 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"atrilo/internal/audio"
@@ -200,6 +202,9 @@ func respond(w http.ResponseWriter, err error) {
 	if !errors.As(err, &f) {
 		if errors.Is(err, sql.ErrNoRows) {
 			f = errNotFound
+		} else if errors.Is(err, syscall.ENOSPC) || strings.Contains(err.Error(), "disk is full") {
+			log.Printf("error: %v", err)
+			f = fail{http.StatusInsufficientStorage, "There is not enough free space. Free some and try again."}
 		} else {
 			log.Printf("error: %v", err)
 			f = fail{http.StatusInternalServerError, "something went wrong; the details are in Atrilo's log"}

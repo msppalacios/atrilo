@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -140,7 +141,11 @@ func (s Service) do(ctx context.Context, method, address string, body any) (*htt
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, fmt.Errorf("could not reach the service: %w", err)
+		log.Printf("%s: %v", s.Provider, err)
+		if errors.Is(err, context.Canceled) {
+			return nil, err
+		}
+		return nil, errors.New("could not reach the service; check the address and the internet connection")
 	}
 	if res.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 2000))

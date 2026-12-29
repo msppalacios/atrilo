@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path"
@@ -18,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 )
 
 const (
@@ -143,6 +145,11 @@ func Ensure(ctx context.Context, dir, id string) error {
 	if missing != nil {
 		files = append(files, library)
 	}
+	// What a download cut off by a stop left behind.
+	left, _ := filepath.Glob(filepath.Join(dir, "download-*"))
+	for _, p := range left {
+		os.Remove(p)
+	}
 	got.Store(0)
 	want.Store(size(ctx, files, dir))
 	defer func() {
@@ -173,7 +180,7 @@ func fetch(ctx context.Context, f file, dest string) error {
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("downloading the voice: %w", err)
+		return unreached(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -187,7 +194,10 @@ func fetch(ctx context.Context, f file, dest string) error {
 	defer tmp.Close()
 	h := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(tmp, h, counter{}), io.LimitReader(res.Body, 1<<29)); err != nil {
-		return fmt.Errorf("downloading the voice: %w", err)
+		if errors.Is(err, syscall.ENOSPC) {
+			return errors.New("there is not enough free space for the voice; free some and try again")
+		}
+		return unreached(err)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != f.sum {
 		return fmt.Errorf("the download of %s does not match its checksum", path.Base(f.url))
@@ -196,6 +206,13 @@ func fetch(ctx context.Context, f file, dest string) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), dest)
+}
+
+// unreached says a download failed in words a reader can act on. The cause is kept
+// for the log.
+func unreached(err error) error {
+	log.Printf("voice download: %v", err)
+	return errors.New("the voice could not be downloaded; check the internet connection and try again")
 }
 
 // unpackLibrary takes the one versioned shared library out of the release tarball.
