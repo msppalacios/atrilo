@@ -69,7 +69,7 @@ fn build(app: &Application) -> Rc<Shell> {
         let agent = settings.user_agent().unwrap_or_default();
         let version = env!("CARGO_PKG_VERSION");
         settings.set_user_agent(Some(&format!(
-            "{agent} AtriloApp/{version} (linux){updates}"
+            "{agent} AtriloApp/{version} (linux) AtriloWays{updates}"
         )));
     }
     let window = ApplicationWindow::builder()
@@ -92,6 +92,7 @@ fn build(app: &Application) -> Rc<Shell> {
     });
 
     links(&shell);
+    unreachable(&shell);
     downloads(&shell);
     actions(app, &shell);
 
@@ -230,6 +231,25 @@ fn links(shell: &Rc<Shell>) {
             .unwrap_or_default();
         if let Some(wanted) = uri.strip_prefix("atrilo://") {
             decision.ignore();
+            // The ways out of the sign-in screen.
+            if !held.origin.borrow().is_empty() {
+                match wanted.trim_end_matches('/') {
+                    "choose" => {
+                        held.server.borrow_mut().take();
+                        choose(&held, "");
+                        return true;
+                    }
+                    "reset" => {
+                        new_password(&held);
+                        return true;
+                    }
+                    "fresh" => {
+                        empty_library(&held);
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
             // Settings offers the update; the system asks for the password.
             if wanted.starts_with("update") {
                 if !held.origin.borrow().is_empty() {
@@ -268,6 +288,108 @@ fn chosen(shell: &Rc<Shell>, wanted: &str) {
         eprintln!("atrilo: the choice was not saved: {problem}");
     }
     start(shell, config);
+}
+
+/// Asks the person at this computer before doing something.
+fn confirm(shell: &Rc<Shell>, title: &str, detail: &str, action: &str, then: Action) {
+    let held = shell.clone();
+    gtk4::AlertDialog::builder()
+        .message(title)
+        .detail(detail)
+        .buttons(["Cancel", action])
+        .cancel_button(0)
+        .modal(true)
+        .build()
+        .choose(Some(&shell.window), gio::Cancellable::NONE, move |answer| {
+            if matches!(answer, Ok(1)) {
+                then(&held);
+            }
+        });
+}
+
+/// Opens the page that sets a new password, with a code only this app could
+/// have left for the server.
+fn new_password(shell: &Rc<Shell>) {
+    if shell.server.borrow().is_none() {
+        return;
+    }
+    confirm(
+        shell,
+        "Choose a new password?",
+        "Everyone signed in as the owner is signed out.",
+        "Continue",
+        Box::new(|shell| {
+            let Some((data, url)) = shell
+                .server
+                .borrow()
+                .as_ref()
+                .map(|s| (s.data.clone(), s.url.clone()))
+            else {
+                return;
+            };
+            let code = format!(
+                "{}{}",
+                glib::uuid_string_random(),
+                glib::uuid_string_random()
+            );
+            if let Err(problem) = private_file(&data.join("reset-code"), &code) {
+                eprintln!("atrilo: no reset code was written: {problem}");
+                return;
+            }
+            open(shell, &url, &format!("{url}/reset#{code}"));
+        }),
+    );
+}
+
+fn private_file(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?
+        .write_all(text.as_bytes())
+}
+
+/// Sets the library aside, under another name, and starts again.
+fn empty_library(shell: &Rc<Shell>) {
+    let Some(data) = shell.server.borrow().as_ref().map(|s| s.data.clone()) else {
+        return;
+    };
+    let mut old = data.with_file_name("atrilo old");
+    let mut n = 2;
+    while old.exists() {
+        old = data.with_file_name(format!("atrilo old {n}"));
+        n += 1;
+    }
+    let name = old.file_name().unwrap_or_default().to_string_lossy();
+    let detail =
+        format!("Your books and accounts are kept in the folder “{name}”, beside the new one.");
+    confirm(
+        shell,
+        "Start with an empty library?",
+        &detail,
+        "Start over",
+        Box::new(move |shell| {
+            shell.server.borrow_mut().take();
+            if let Err(problem) = std::fs::rename(&data, &old) {
+                eprintln!("atrilo: the library was not moved: {problem}");
+                return choose(
+                    shell,
+                    "Your library could not be moved. Nothing was changed.",
+                );
+            }
+            // The downloaded voice moves along, so it is not downloaded twice.
+            let _ = std::fs::create_dir_all(&data);
+            let _ = std::fs::rename(old.join("voice"), data.join("voice"));
+            if let Err(problem) = Config::Unset.save() {
+                eprintln!("atrilo: the choice was not saved: {problem}");
+            }
+            greet(shell);
+        }),
+    );
 }
 
 /// Installs the new version, then starts it.
@@ -318,6 +440,24 @@ fn restart(shell: &Rc<Shell>) {
     if let Some(app) = shell.window.application() {
         app.quit();
     }
+}
+
+/// A server that cannot be reached leads back to the first screen, not to a
+/// page of the web view's own.
+fn unreachable(shell: &Rc<Shell>) {
+    let held = shell.clone();
+    shell.view.connect_load_failed(move |_, _, uri, error| {
+        let ours = !held.origin.borrow().is_empty() && held.server.borrow().is_none();
+        if !ours || error.matches(webkit6::NetworkError::Cancelled) {
+            return false;
+        }
+        eprintln!("atrilo: {uri} was not reached: {error}");
+        choose(
+            &held,
+            "That server cannot be reached. Check the address and your connection.",
+        );
+        true
+    });
 }
 
 /// Saves what the page offers for download, such as a share card.

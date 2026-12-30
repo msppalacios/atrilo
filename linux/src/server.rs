@@ -14,7 +14,7 @@ const PORT: u16 = 8484;
 pub struct Local {
     child: Child,
     port: u16,
-    data: PathBuf,
+    pub data: PathBuf,
     last: Arc<Mutex<String>>,
     pub url: String,
 }

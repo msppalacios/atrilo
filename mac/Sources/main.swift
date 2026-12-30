@@ -61,7 +61,7 @@ final class LocalServer {
     let url: URL
     let phone: Bool
     private let port: UInt16
-    private let data: URL
+    let data: URL
     private let input = Pipe()
     /// What went wrong, in the server's words for people.
     private(set) var problem = ""
@@ -191,7 +191,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         let settings = WKWebViewConfiguration()
         settings.mediaTypesRequiringUserActionForPlayback = []
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        settings.applicationNameForUserAgent = "AtriloApp/\(version) (mac)" + (updater == nil ? "" : " AtriloUpdates")
+        settings.applicationNameForUserAgent = "AtriloApp/\(version) (mac) AtriloWays" + (updater == nil ? "" : " AtriloUpdates")
         view = WKWebView(frame: .zero, configuration: settings)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -332,6 +332,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if url.scheme == "atrilo" {
             decisionHandler(.cancel)
+            // The ways out of the sign-in screen.
+            if ["choose", "reset", "fresh"].contains(url.host) && origin != nil {
+                guard action.sourceFrame.isMainFrame else { return }
+                if url.host == "choose" { startOver() }
+                if url.host == "reset" { newPassword() }
+                if url.host == "fresh" { emptyLibrary() }
+                return
+            }
             // Settings offers the update; Sparkle asks before installing.
             if url.host == "update" {
                 if origin != nil && action.sourceFrame.isMainFrame { updater?.checkForUpdates(nil) }
@@ -400,6 +408,60 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 
     @objc private func checkForUpdates() { updater?.checkForUpdates(nil) }
+
+    /// Asks the person at this Mac, then opens the page that sets a new
+    /// password, with a code only this app could have left for the server.
+    private func newPassword() {
+        guard let server, confirm("Choose a new password?", "Everyone signed in as the owner is signed out.", "Continue") else { return }
+        let code = UUID().uuidString + UUID().uuidString
+        let file = server.data.appendingPathComponent("reset-code")
+        FileManager.default.createFile(atPath: file.path, contents: Data(code.utf8), attributes: [.posixPermissions: 0o600])
+        if let page = URL(string: "/reset#\(code)", relativeTo: server.url) { open(server.url, at: page) }
+    }
+
+    /// Sets the library aside, under another name, and starts again.
+    private func emptyLibrary() {
+        guard let data = server?.data else { return }
+        let files = FileManager.default
+        var old = data.deletingLastPathComponent().appendingPathComponent("Atrilo old")
+        var n = 2
+        while files.fileExists(atPath: old.path) {
+            old = data.deletingLastPathComponent().appendingPathComponent("Atrilo old \(n)")
+            n += 1
+        }
+        guard confirm("Start with an empty library?", "Your books and accounts are kept in the folder “\(old.lastPathComponent)”, beside the new one.", "Start over") else { return }
+        stopServer()
+        do {
+            try files.moveItem(at: data, to: old)
+            // The downloaded voice moves along, so it is not downloaded twice.
+            try? files.createDirectory(at: data, withIntermediateDirectories: true)
+            try? files.moveItem(at: old.appendingPathComponent("voice"), to: data.appendingPathComponent("voice"))
+            Place.unset.save()
+            choose(first: true)
+        } catch {
+            NSLog("The library was not moved: %@", error.localizedDescription)
+            choose("Your library could not be moved. Nothing was changed.")
+        }
+    }
+
+    private func confirm(_ title: String, _ detail: String, _ action: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: action)
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    // A server that cannot be reached leads back to the first screen, not to an
+    // empty window.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let code = (error as NSError).code
+        // Cancelled, or handed to a download: nothing failed.
+        guard server == nil, origin != nil, code != NSURLErrorCancelled, code != 102 else { return }
+        NSLog("The server was not reached: %@", error.localizedDescription)
+        choose("That server cannot be reached. Check the address and your connection.")
+    }
 
     private func menus() -> NSMenu {
         let bar = NSMenu()

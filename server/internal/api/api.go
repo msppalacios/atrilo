@@ -91,6 +91,8 @@ func (s *Server) Handler() http.Handler {
 	public("POST /api/join", s.join)
 	// A new server takes a backup in place of its setup.
 	public("POST /api/restore", s.restore)
+	// A new password for the owner, asked for at the desktop app.
+	public("POST /api/reset", s.ownerReset)
 
 	// Signed in.
 	in := func(pattern string, h handler) {
