@@ -186,6 +186,18 @@
     // The list is loaded again after a change, and the same button then stands for the new copy.
     return { update: (b: Book) => (book = b) }
   }
+  // On a wide window the light falls away below what is written in the header: a
+  // pale one only once the dark ink has ended, any other from well above it.
+  let words = $state<HTMLDivElement>()
+  let headed = $state(0)
+  let pale = $state(false)
+  let ink = $state(400)
+  $effect(() => {
+    void [headed, current?.id]
+    const end = words?.querySelector('.hero .actions')
+    if (words && end) ink = end.getBoundingClientRect().bottom - words.getBoundingClientRect().top
+  })
+  const fall = $derived<[number, number]>(pale ? [ink + 40, ink + 360] : [ink * 0.35, ink + 160])
 </script>
 
 {#snippet add()}
@@ -226,8 +238,11 @@
 {#if wide && app.books && books.length && current}
   <main class="desk" class:alone>
     <header>
-      {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} shp={[0.55, 1, 1, 0.4]} dim={0.94} />{/key}
-      <div class="inner">
+      <!-- The light runs well past the header and falls away over a long reach. -->
+      <div class="lightbox" style:height="{Math.ceil(fall[1] / 0.86)}px">
+        {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} {fall} dim={0.94} onpale={(p) => (pale = p)} />{/key}
+      </div>
+      <div class="inner" bind:this={words} bind:clientHeight={headed}>
         <div class="head">
           <h1 class="disp title">Library</h1>
           <div class="buttons">
@@ -260,7 +275,8 @@
       </div>
     </header>
 
-    <div class="inner body">
+    <!-- What follows starts where the light is nearly gone. -->
+    <div class="inner body" style:padding-top="{Math.max(14, fall[0] + (pale ? 190 : 0) - headed)}px">
       {#if alone}
         <div class="foot">
           <AddBook done={added}>
@@ -675,17 +691,17 @@
     border-radius: 0;
     min-height: 500px;
     padding-bottom: 0;
+    overflow: visible;
   }
-  /* The light runs out into the page. */
-  .desk header::after {
-    content: '';
+  .lightbox {
     position: absolute;
+    top: 0;
     left: 0;
     right: 0;
-    bottom: 0;
-    height: 130px;
-    background: linear-gradient(transparent, var(--bg));
     pointer-events: none;
+  }
+  .desk .body {
+    position: relative;
   }
   .desk header .inner {
     z-index: 1;
@@ -851,6 +867,8 @@
   }
   .foot {
     display: flex;
+    flex-wrap: wrap;
+    gap: 20px 40px;
     justify-content: space-between;
     align-items: center;
     border-top: 1px solid var(--line);

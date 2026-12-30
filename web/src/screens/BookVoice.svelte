@@ -88,10 +88,11 @@
     set({ speed: v }).catch(oops)
     setSpeed(Number(v))
   }
+  let pale = $state(false)
 </script>
 
 <main class="page">
-  {#if book}<div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} {book} /></div>{/if}
+  {#if book}<div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} {book} fall={pale ? [180, 440] : undefined} onpale={(p) => (pale = p)} /></div>{/if}
   <div class="over">
     <Head fallback="/book/{id}" />
     {#if book && data}
@@ -193,10 +194,14 @@
     height: 340px;
     mask-image: linear-gradient(#000 45%, transparent);
   }
-  /* A pale light holds only the title: the list under it is written light. */
+  /* A pale light holds only the title, then falls away before the list, which
+     is written light. */
   .wash:global([data-pale]) {
-    height: 190px;
-    mask-image: linear-gradient(#000 86%, transparent);
+    height: 510px;
+    mask-image: none;
+  }
+  .wash:global([data-pale]) + .over .what {
+    margin-bottom: 170px;
   }
   .page {
     position: relative;

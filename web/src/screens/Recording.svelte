@@ -22,10 +22,11 @@
 
   let at = $derived(player.book?.id === id && player.block >= 0 ? player.block : (book?.position ?? 0))
   let chapter = $derived(book?.chapters.findLast((c) => c.first <= at) ?? book?.chapters[0])
+  let pale = $state(false)
 </script>
 
 <main class="page">
-  {#if book}<div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} {book} /></div>{/if}
+  {#if book}<div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} {book} fall={pale ? [270, 540] : undefined} onpale={(p) => (pale = p)} /></div>{/if}
   <div class="over">
     <Head fallback="/" />
     {#if book}
@@ -58,10 +59,14 @@
     height: 420px;
     mask-image: linear-gradient(#000 45%, transparent);
   }
-  /* A pale light holds only the title: the list under it is written light. */
+  /* A pale light holds only the title, then falls away before the list, which
+     is written light. */
   .wash:global([data-pale]) {
-    height: 272px;
-    mask-image: linear-gradient(#000 86%, transparent);
+    height: 610px;
+    mask-image: none;
+  }
+  .wash:global([data-pale]) + .over .what {
+    margin-bottom: 170px;
   }
   .page {
     position: relative;

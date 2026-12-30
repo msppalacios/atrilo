@@ -5,7 +5,10 @@
   import { light, mix, type Light } from '../lib/light'
   import type { Book } from '../lib/types'
 
-  let { pal, seed = 1, book, setup = false, shp, dim }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number } = $props()
+  let { pal, seed = 1, book, setup = false, shp, dim, fall, onpale }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number
+    /** Where the light starts to fall away and where it is gone, in pixels from the top. */
+    fall?: [number, number]
+    onpale?: (pale: boolean) => void } = $props()
 
   // What the cover's picture says, once it has been read.
   let read = $state<{ at: [number, number]; hues: string[]; colors: { hex: string; share: number }[] }>({ at: [0.5, 0.5], hues: [], colors: [] })
@@ -26,6 +29,7 @@
   $effect(() => {
     const host = box.parentElement
     host?.toggleAttribute('data-pale', pale)
+    onpale?.(pale)
     return () => host?.removeAttribute('data-pale')
   })
 
@@ -49,10 +53,11 @@
     canvas.style.width = wide + 'px'
     canvas.style.left = setup ? Math.min(0, (w - wide) * 0.58) + 'px' : '0px'
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const falls: Light['shp'] | undefined = fall && [fall[0] / h + 0.06, fall[1] / h, 1, 0.4]
     const draw = (seconds: number) => {
       const turn = (2 * Math.PI * seconds) / 16
       if (!setup)
-        return light(canvas, { ...made, seed, cov: 1, shp: (!made.pale && shp) || [1.4, 1.6, 1, 0.4], dim: dim ?? 0.94, t: 2 + 4.5 * Math.sin(turn), mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)] })
+        return light(canvas, { ...made, seed, cov: 1, shp: falls ?? ((!made.pale && shp) || [1.4, 1.6, 1, 0.4]), dim: dim ?? 0.94, t: 2 + 4.5 * Math.sin(turn), mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)] })
       const m = 0.85 * (0.5 - 0.5 * Math.cos(turn))
       return light(canvas, {
         pal: MOBY.map((c, i) => mix(c, ROSE[i], m)),
