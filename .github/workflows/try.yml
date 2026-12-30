@@ -1,0 +1,15 @@
+name: try-iphone
+on: {push: {branches: [feature/try-iphone]}}
+permissions: {contents: read}
+jobs:
+  try:
+    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - run: |
+          git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
+          bash try/phone.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: "phone-${{ matrix.os }}", path: shots}
