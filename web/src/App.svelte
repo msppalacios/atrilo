@@ -23,6 +23,7 @@
   import People from './screens/People.svelte'
   import Services from './screens/Services.svelte'
   import Credits from './screens/Credits.svelte'
+  import Updates from './screens/Updates.svelte'
   import PhoneSetup from './screens/PhoneSetup.svelte'
 
   let offline = $state(false)
@@ -77,6 +78,8 @@
       <Services />
     {:else if route.path === '/settings/backup'}
       <Backup />
+    {:else if route.path === '/settings/updates'}
+      <Updates />
     {:else if route.path === '/settings/credits'}
       <Credits />
     {:else}

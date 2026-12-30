@@ -7,7 +7,7 @@
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Updates } from '../lib/types'
-  import { notices, type Notice } from '../lib/updates'
+  import { notices } from '../lib/updates'
   import Avatar from '../ui/Avatar.svelte'
   import Head from '../ui/Head.svelte'
   import Toggle from '../ui/Toggle.svelte'
@@ -32,20 +32,8 @@
     sure = false
   }
 
-  let updates = $state<Notice[]>([])
-  get<Updates>('/updates').then((u) => (updates = notices(u))).catch(() => {})
-  let checked = $state<'' | 'checking' | 'latest' | 'found' | 'failed'>('')
-  async function check() {
-    checked = 'checking'
-    try {
-      const u = await get<Updates>('/updates?now')
-      updates = notices(u)
-      checked = u.failed ? 'failed' : updates.length ? 'found' : 'latest'
-    } catch {
-      checked = 'failed'
-    }
-  }
-  const CHECKED = { '': '', checking: 'Checking', latest: 'Up to date', found: 'See above', failed: 'Could not check. Try again later.' }
+  let ready = $state(false)
+  get<Updates>('/updates').then((u) => (ready = notices(u).length > 0)).catch(() => {})
 
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
   let voice = $derived.by(() => {
@@ -63,13 +51,6 @@
     <span class="grow"><strong class="disp">{app.user!.name}</strong><span class="mut">{app.user!.owner ? 'Owner' : 'Member'}</span></span>
     <ChevronRight size={18} />
   </button>
-
-  {#each updates as n (n.title + n.how)}
-    <div class="row">
-      <span class="grow">{n.title}<br /><small class="mut">{n.how}</small></span>
-      {#if n.action}<a class="val" href={n.action.href} target={n.action.href.startsWith("https:") ? "_blank" : undefined} rel="noreferrer noopener">{n.action.label}</a>{/if}
-    </div>
-  {/each}
 
   <h2 class="mut">Reading</h2>
   <label class="row">
@@ -113,11 +94,7 @@
     <div class="row"><span class="grow">Address</span><span class="val">{location.host}</span></div>
   {/if}
 
-  <h2 class="mut">Updates</h2>
-  <div class="row">
-    <span class="grow">Atrilo {app.version}<br /><small class="mut" role="status">{CHECKED[checked]}</small></span>
-    <button class="mut" disabled={checked === 'checking'} onclick={check}>Check for updates</button>
-  </div>
+  <button class="row" onclick={() => go('/settings/updates')}><span class="grow">Updates</span><span class="val">{ready ? 'Ready' : ''}<ChevronRight size={17} /></span></button>
 
   <footer>
     <button class="mut" onclick={() => go('/settings/credits')}>Credits</button>
