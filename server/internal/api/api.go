@@ -146,6 +146,10 @@ func (s *Server) Handler() http.Handler {
 	in("PUT /api/books/{id}/position", s.position)
 	in("GET /api/books/{id}/search", s.search)
 
+	in("GET /api/wants", s.wants)
+	in("POST /api/wants", s.addWant)
+	in("DELETE /api/wants/{id}", s.deleteWant)
+
 	in("GET /api/kept", s.kept)
 	in("POST /api/underlines", s.addUnderline)
 	in("PATCH /api/underlines/{id}", s.noteUnderline)

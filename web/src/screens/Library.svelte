@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight, Play, Plus } from '@lucide/svelte'
+  import { Bookmark, ChevronRight, Play, Plus } from '@lucide/svelte'
   import { del, get, patch, put, post } from '../lib/api'
   import { app, loadBooks } from '../lib/app.svelte'
   import { left, paletteOf, progress } from '../lib/format'
@@ -22,7 +22,36 @@
   let sure = $state(false)
   let days = $state<string[]>([])
 
+  // Titles kept for later that there is no file for yet.
+  type Want = { id: number; title: string; author: string }
+  let wants = $state<Want[]>([])
+  let adding = $state<{ title: string; author: string } | null>(null)
+  let wanted = $state<Want | null>(null)
+  const loadWants = () => get<Want[]>('/wants').then((w) => (wants = w)).catch(oops)
+
+  // Adding a book can take its title off that list.
+  const added = () => Promise.all([loadBooks().catch(oops), loadWants()])
+
+  async function keepWant() {
+    if (!adding) return
+    try {
+      await post('/wants', adding)
+      adding = null
+      await loadWants()
+    } catch (e) {
+      oops(e)
+    }
+  }
+
+  async function dropWant() {
+    if (!wanted) return
+    await del(`/wants/${wanted.id}`).catch(oops)
+    wanted = null
+    await loadWants()
+  }
+
   loadBooks().catch(oops)
+  loadWants()
   get<string[]>('/days').then((d) => (days = d)).catch(() => {})
 
   // An audiobook put together with its book is reached from that book.
@@ -35,8 +64,9 @@
       return b.id !== current?.id
     }),
   )
+  // Want to read is always there: it is where a title without a file is added.
   let shelves = $derived(
-    ([['reading', 'Reading'], ['want', 'Want to read'], ['finished', 'Finished']] as const).filter(([id]) => books.some((b) => b.shelf === id)),
+    ([['reading', 'Reading'], ['want', 'Want to read'], ['finished', 'Finished']] as const).filter(([id]) => id === 'want' || books.some((b) => b.shelf === id)),
   )
   // The last two weeks, oldest first.
   let week = $derived(
@@ -60,7 +90,7 @@
   let tab = $state<'reading' | 'want' | 'finished'>('reading')
   let rest = $derived(books.filter((b) => b.id !== current?.id))
   let grid = $derived(query || searching ? shown : rest.filter((b) => b.shelf === tab))
-  let alone = $derived(books.length === 1 && !searching && !query)
+  let alone = $derived(books.length === 1 && !wants.length && !searching && !query)
 
   // Days in a row, counting back from today, or from yesterday if today has none yet.
   let streak = $derived.by(() => {
@@ -159,9 +189,28 @@
 </script>
 
 {#snippet add()}
-  <AddBook done={() => loadBooks().catch(oops)}>
+  <AddBook done={added}>
     {#snippet children(pick, busy, status)}<button class="rnd gl" aria-label={busy ? status : 'Add a book'} title={busy ? status : undefined} onclick={pick} disabled={busy}>{#if busy}<small>{status.match(/\d+%/)?.[0] ?? '…'}</small>{:else}<Plus size={22} />{/if}</button>{/snippet}
   </AddBook>
+{/snippet}
+
+{#snippet later(high: number)}
+  {#each wants as w (w.id)}
+    <li class="in">
+      <button onclick={() => (wanted = w)}>
+        <span class="slot"><span class="blank" style="height:{high}px"></span></span>
+        <span class="name">{w.title}</span>
+        <span class="mut by">{w.author || 'Not in your library yet'}</span>
+      </button>
+    </li>
+  {/each}
+  <li class="in">
+    <button onclick={() => (adding = { title: '', author: '' })}>
+      <span class="slot"><span class="blank" style="height:{high}px"><Plus size={24} /></span></span>
+      <span class="name">Add a title</span>
+      <span class="mut by">No file needed</span>
+    </button>
+  </li>
 {/snippet}
 
 {#snippet reading()}
@@ -214,7 +263,7 @@
     <div class="inner body">
       {#if alone}
         <div class="foot">
-          <AddBook done={() => loadBooks().catch(oops)}>
+          <AddBook done={added}>
             {#snippet children(pick, busy, status)}
               <button class="another" onclick={pick} disabled={busy}>
                 <span class="plus"><Plus size={24} /></span>
@@ -222,6 +271,10 @@
               </button>
             {/snippet}
           </AddBook>
+          <button class="another" onclick={() => (adding = { title: '', author: '' })}>
+            <span class="plus"><Bookmark size={22} /></span>
+            <span><strong>Want to read</strong><small class="mut">Add a title, no file needed.</small></span>
+          </button>
           {@render reading()}
         </div>
       {:else}
@@ -229,7 +282,7 @@
           <div class="tabline">
             <div class="tabsrow" role="tablist">
               {#each TABS as [id, name] (id)}
-                <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id)}>{name}<small class="mut">{rest.filter((b) => b.shelf === id).length}</small></button>
+                <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id)}>{name}<small class="mut">{rest.filter((b) => b.shelf === id).length + (id === 'want' ? wants.length : 0)}</small></button>
               {/each}
             </div>
             {@render reading()}
@@ -245,8 +298,9 @@
               </button>
             </li>
           {/each}
+          {#if tab === 'want' && !query && !searching}{@render later(222)}{/if}
         </ul>
-        {#if !grid.length}<p class="empty">{query ? 'No book matches.' : tab === 'reading' ? 'No other book on the go.' : tab === 'want' ? 'Nothing on this list yet.' : 'No finished books yet.'}</p>{/if}
+        {#if !grid.length && (query || tab !== 'want')}<p class="empty">{query ? 'No book matches.' : tab === 'reading' ? 'No other book on the go.' : 'No finished books yet.'}</p>{/if}
       {/if}
     </div>
   </main>
@@ -258,7 +312,7 @@
       <div class="head">
         <h1 class="disp title">Library</h1>
         <div class="buttons">
-          <AddBook done={() => loadBooks().catch(oops)}>
+          <AddBook done={added}>
             {#snippet children(pick, busy, status)}<button class="rnd gl" aria-label={busy ? status : 'Add a book'} title={busy ? status : undefined} onclick={pick} disabled={busy}>{#if busy}<small>{status.match(/\d+%/)?.[0] ?? '…'}</small>{:else}<Plus size={22} />{/if}</button>{/snippet}
           </AddBook>
           <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} person={app.user!} /></button>
@@ -293,12 +347,12 @@
       <div class="first">
         <h2 class="disp">Add your<br />first book</h2>
         <p class="mut">EPUB, PDF or an audiobook.</p>
-        <AddBook done={() => loadBooks().catch(oops)}>
+        <AddBook done={added}>
           {#snippet children(pick, busy, status)}<button class="btn" onclick={pick} disabled={busy}>{busy ? status : 'Choose a file'}</button>{/snippet}
         </AddBook>
       </div>
     {:else}
-      {#if shelves.length > 1 && !query}
+      {#if books.length && !query}
         <div class="shelves">
           <button class:on={shelf === 'all'} onclick={() => (shelf = 'all')}>All</button>
           {#each shelves as [id, name] (id)}<button class:on={shelf === id} onclick={() => (shelf = id)}>{name}</button>{/each}
@@ -314,6 +368,7 @@
             </button>
           </li>
         {/each}
+        {#if shelf === 'want' && !query}{@render later(160)}{/if}
       </ul>
       {#if query && !shown.length}<p class="empty">No book matches.</p>{/if}
       {#if app.settings.streaks !== 'no' && days.length > 0 && !query}
@@ -353,6 +408,21 @@
       <button class="btn" onclick={save}>Save</button>
       <button class="btn g" onclick={() => (sure ? remove() : (sure = true))}>{sure ? 'Remove the book and its notes' : 'Remove'}</button>
     </div>
+  </Sheet>
+{/if}
+
+{#if adding}
+  <Sheet close={() => (adding = null)} title="Want to read" kind="form">
+    <label class="field"><span>Title</span><input bind:value={adding.title} maxlength="200" /></label>
+    <label class="field"><span>Author</span><input bind:value={adding.author} maxlength="200" /></label>
+    <div class="edit"><button class="btn" disabled={!adding.title.trim()} onclick={keepWant}>Add</button></div>
+  </Sheet>
+{/if}
+
+{#if wanted}
+  <Sheet close={() => (wanted = null)} title={wanted.title} kind="form">
+    <p class="mut">{wanted.author ? wanted.author + '. ' : ''}Not in your library yet.</p>
+    <div class="edit"><button class="btn g" onclick={dropWant}>Remove from the list</button></div>
   </Sheet>
 {/if}
 
@@ -514,6 +584,16 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .blank {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 2 / 3;
+    max-width: 100%;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px var(--s2);
+    color: var(--mut);
   }
   .days {
     width: 100%;

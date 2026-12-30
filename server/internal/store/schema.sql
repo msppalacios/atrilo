@@ -122,6 +122,13 @@ CREATE TABLE IF NOT EXISTS reading_days (
   day TEXT NOT NULL,
   PRIMARY KEY (user_id, day)
 );
+-- Titles someone wants to read and has no file for.
+CREATE TABLE IF NOT EXISTS wants (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT ''
+);
 -- How one book is read, where it differs from the person's settings.
 CREATE TABLE IF NOT EXISTS book_settings (
   book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,

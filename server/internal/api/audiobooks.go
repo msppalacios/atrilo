@@ -180,6 +180,9 @@ func (s *Server) addAudio(w http.ResponseWriter, r *http.Request, u *User, hash,
 		return err
 	}
 	done = true
+	if err := s.arrived(u.ID, bid); err != nil {
+		return err
+	}
 	row, err := s.ownedID(u, bid)
 	if err != nil {
 		return err

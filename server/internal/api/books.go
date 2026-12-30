@@ -144,6 +144,9 @@ func (s *Server) addBook(w http.ResponseWriter, r *http.Request, u *User) error 
 	if err != nil {
 		return err
 	}
+	if err := s.arrived(u.ID, bid); err != nil {
+		return err
+	}
 	row, err := s.ownedID(u, bid)
 	if err != nil {
 		return err
