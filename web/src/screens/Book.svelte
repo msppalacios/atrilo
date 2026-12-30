@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { looks } from '../lib/looks'
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
   import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, RotateCcw, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
@@ -17,10 +18,6 @@
   import Sheet from '../ui/Sheet.svelte'
 
   let { id, tab }: { id: number; tab: string } = $props()
-
-  const looks = [
-    ['night', 'Night'], ['paper', 'Paper'], ['sand', 'Sand'], ['dusk', 'Dusk'], ['clear', 'Clear'], ['strong', 'Strong'],
-  ]
 
   let book = $state<FullBook | null>(null)
   let blocks = $state<Block[]>([])
@@ -315,7 +312,7 @@
             {:else}
               <h1 class="disp">{chapter.title || book.title}</h1>
             {/if}
-            {#if !book.fiction && wants.chat}
+            {#if !book.fiction && wants.chat && app.settings.short !== 'no'}
               <div class="length"><button class:on={!short} onclick={() => shorten(false)}>Full</button><button class:on={short} onclick={() => shorten(true)}>In short</button></div>
             {/if}
           {/if}
@@ -384,7 +381,7 @@
         <button aria-label="Reset text size" title="Reset" onclick={() => set({ size: '20' }).catch(oops)} disabled={size === 20}><RotateCcw size={18} /></button>
       </div>
       <div class="swatches">
-        {#each looks as [key, label] (key)}
+        {#each looks as { id: key, name: label } (key)}
           <button class="look-{key}" class:on={look === key} onclick={() => set({ theme: key }).catch(oops)}><span class="lit">Aa</span>{label}</button>
         {/each}
       </div>

@@ -235,7 +235,7 @@ func (s *Server) usage(w http.ResponseWriter, _ *http.Request, u *User) error {
 }
 
 var settingKeys = map[string]bool{"talking": true, "voice": true, "serviceVoice": true, "useService": true, "sound": true, "soundLevel": true,
-	"size": true, "theme": true, "speed": true, "streaks": true, "onboarded": true}
+	"size": true, "theme": true, "speed": true, "streaks": true, "short": true, "onboarded": true}
 
 func (s *Server) settings(uid int64) (map[string]string, error) {
 	rows, err := s.Store.DB.Query("SELECT key, value FROM settings WHERE user_id = ?", uid)

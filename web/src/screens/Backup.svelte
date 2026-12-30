@@ -26,7 +26,7 @@
 </script>
 
 <main class="page plain">
-  <Head title="Backup" fallback="/settings" />
+  <Head title="Backup and moving" fallback="/settings" />
   <p class="mut">Every account, its books, notes and chats in one file. Keep it private.</p>
   <a class="btn" href={at('/api/backup')} download>Download a backup</a>
 

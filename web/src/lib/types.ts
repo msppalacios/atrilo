@@ -24,7 +24,7 @@ export type Voices = {
   service?: Service; serviceVoices?: Named[]; serviceProblem?: string; expressive?: boolean
 }
 export type Mark = { b: number; f: number; t: number; s: number; e: number }
-export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'soundLevel' | 'size' | 'theme' | 'speed' | 'streaks' | 'onboarded', string>>
+export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'soundLevel' | 'size' | 'theme' | 'speed' | 'streaks' | 'short' | 'onboarded', string>>
 export type Person = { id: number; name: string; about: string; voice: string }
 export type Line = { q: number; text: string; who: number }
 

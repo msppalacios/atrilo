@@ -52,6 +52,6 @@ canvas,img{animation:appear .3s var(--ease-out) backwards}
 ::view-transition-old(tabs){display:none}
 ::view-transition-new(tabs){animation:none}
 @supports not (view-transition-name:none){main{animation:appear .22s var(--ease-out) backwards}}
-@media (min-width:900px){.page{padding-top:96px;padding-bottom:60px}.page.tabs{max-width:none;padding-top:var(--row);padding-left:56px;padding-right:56px}.page.tabs>.head{min-height:48px;margin-bottom:40px}.settings>.page{max-width:none;margin:0;padding-left:260px;padding-right:max(40px,calc(100% - 820px))}}
+@media (min-width:900px){.page{padding-top:96px;padding-bottom:60px}.page.tabs{max-width:none;padding-top:var(--row);padding-left:56px;padding-right:56px}.page.tabs>.head{min-height:48px;margin-bottom:40px}.settings>.page{max-width:none;margin:0;padding-top:calc(var(--top) + 72px);padding-left:calc(260px + max(40px,(100% - 940px) / 2));padding-right:max(40px,(100% - 940px) / 2)}.settings>.page>.head{display:none}.settings>.page>.lead{font-size:15.5px;margin-bottom:8px}}
 @media (max-width:899px){.wide{display:none}}
 @media (prefers-reduced-motion:reduce){.in{animation-name:appear}*,*:before,*:after{animation-iteration-count:1!important;transition-property:opacity,color,background-color,border-color!important}}

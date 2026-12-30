@@ -1,0 +1,37 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+
+  let { title, about, children }: { title: string; about?: string; children: Snippet } = $props()
+</script>
+
+<div class="setting">
+  <div><strong>{title}</strong>{#if about}<p class="mut">{about}</p>{/if}</div>
+  <div class="control">{@render children()}</div>
+</div>
+
+<style>
+  .setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 32px;
+    min-height: 72px;
+    padding: 14px 0;
+  }
+  strong {
+    font-size: 15.5px;
+    font-weight: 500;
+  }
+  p {
+    font-size: 13.5px;
+    line-height: 1.45;
+    margin-top: 4px;
+    max-width: 420px;
+  }
+  .control {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+</style>

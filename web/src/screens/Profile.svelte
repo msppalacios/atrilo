@@ -35,7 +35,7 @@
 </script>
 
 <main class="page plain">
-  <Head title="Your account" fallback="/settings" />
+  <Head title="Profile" fallback="/settings" />
   <form onsubmit={change}>
     <label class="field"><span>Current password</span><input type="password" bind:value={old} required autocomplete="current-password" /></label>
     <label class="field"><span>New password</span><input type="password" bind:value={next} required minlength="8" autocomplete="new-password" /></label>
