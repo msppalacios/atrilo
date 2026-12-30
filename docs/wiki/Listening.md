@@ -6,7 +6,7 @@ Open a book and press play. Words light up as they are read, and your place is s
 
 Seven English voices are built in. Choose one under **Voices**, and set the speed from 0.8× to 2×.
 
-To use an online voice instead, add a voice service under **Services and usage** ([Models](Models)).
+To use an online voice instead, add a voice service under **Settings**, then **Services and usage** (on a computer, **Settings > Voice**). See [Models](Models).
 
 To give one book its own narrator, open it and tap the narrator's name in the player.
 
@@ -33,7 +33,11 @@ To separate them, hold the book in the library (or right-click it) and choose **
 
 ## Soundscapes
 
-Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. There is also a sleep timer.
+Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. Pick one and set its volume on the soundscape screen.
+
+## Sleep timer
+
+Choose the moon in the player, then **15**, **30** or **45 minutes**, **1 hour** or **End of chapter**.
 
 ## Offline
 
