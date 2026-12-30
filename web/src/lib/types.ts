@@ -20,7 +20,10 @@ export type Message = { id: number; role: 'user' | 'assistant'; content: string 
 export type ChatRow = { book: number; title: string; last: string; created: number }
 export type Sound = { id: string; name: string; line: string }
 export type Voice = { id: string; name: string; about: string }
-export type Named = { id: string; name: string }
+export type Named = { id: string; name: string; plan?: 'free' | 'paid'; pick?: boolean }
+/** How a model would run on the computer that holds the library. Only the owner is told what that has. */
+export type Suits = 'well' | 'slowly' | 'not'
+export type Storage = { kept: number; needed: number; voice: Suits; chat: Suits; host?: { cpus: number; memory: number; free: number } }
 export type Service = { kind: 'chat' | 'voice'; provider: string; url: string; model: string; hasKey: boolean; shared: boolean; mine: boolean }
 export type Provider = { id: string; name: string; chat: boolean; voice: boolean; url: string; keyPage?: string; model?: string; voiceModel?: string; note?: string }
 export type Voices = {

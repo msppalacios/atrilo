@@ -4,18 +4,18 @@
   import { go } from '../lib/router.svelte'
   import type { Book, FullBook } from '../lib/types'
   import Cover from '../ui/Cover.svelte'
-  import { fade } from 'svelte/transition'
   // First visit of an account: what Atrilo does, what to do with books, then the
   // voice, a model for chat, a book, and the phone.
-  import { ArrowRight, BookOpen, Headphones, MessageCircle, MessagesSquare } from '@lucide/svelte'
+  import { ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Headphones, MessageCircle, MessagesSquare } from '@lucide/svelte'
   import { get } from '../lib/api'
   import { app, loadBooks, set, wants } from '../lib/app.svelte'
   import { oops } from '../lib/toast.svelte'
-  import type { Provider, Voices } from '../lib/types'
+  import type { Provider, Service, Storage, Voices } from '../lib/types'
+  import Fit from '../ui/Fit.svelte'
   import LocalModels from '../ui/LocalModels.svelte'
   import ProviderIcon from '../ui/ProviderIcon.svelte'
   import ServiceSheet from '../ui/ServiceSheet.svelte'
-  import Tour from '../ui/Tour.svelte'
+  import Story from '../ui/Story.svelte'
   import { downloadVoice, type Amount } from '../lib/download'
   import Progress from '../ui/Progress.svelte'
   import { hosting } from '../lib/shell'
@@ -30,40 +30,67 @@
     ['chat', 'Ask', 'Read yourself, and chat about the book.', MessageCircle],
     ['neither', 'Just read', 'No voices or chat. Nothing to set up.', BookOpen],
   ] as const
-  // The owner saw the tour before making the account.
-  let step = $state<'tour' | 'ways' | 'voice' | 'model' | 'book' | 'phone' | 'ready'>(app.user?.owner ? 'ways' : 'tour')
+  // The computer keeping the library is where a phone is added.
+  const keeper = hosting && !!app.user?.owner
+
+  type Step = 'story' | 'ways' | 'voice' | 'model' | 'book' | 'phone'
+  // The owner saw the story before making the account.
+  let step = $state<Step | 'ready'>(app.user?.owner ? 'ways' : 'story')
   let providers = $state<Provider[]>([])
-  let adding = $state('')
+  let services = $state<{ chat?: Service; voice?: Service }>({})
+  let adding = $state<{ id: string; kind: 'chat' | 'voice' } | null>(null)
   // Programs listed above their provider rows, which then drop out.
   let found = $state<string[]>([])
-  let needed = $state(0)
+  let host = $state<Storage>()
   let voices = $state<Voices | null>(null)
   let downloading = $state(false)
   let amount = $state<Amount>({ done: 0, total: 0 })
+  // Reads with a service of theirs in place of the built-in voice.
+  let elsewhere = $state(false)
+  // A server that has its voice and its models already has nothing to ask about.
+  let had = $state({ voice: false, chat: false })
 
-  async function pick(way: string) {
-    await set({ talking: way }).catch(oops)
-    if (wants.voice) {
-      voices = await get<Voices>('/voices').catch(() => null)
-      const v = voices
-      if (v && !v.builtinProblem && !v.installed.af_heart) {
-        needed = await get<{ needed: number }>('/voices/storage').then((s) => s.needed, () => 0)
-        return void (step = 'voice')
-      }
-    }
-    await model()
+  let installed = $derived(!!voices?.installed.af_heart)
+  const refresh = () =>
+    Promise.all([
+      get<Voices>('/voices').then((v) => (voices = v)),
+      get<Storage>('/voices/storage').then((s) => (host = s)),
+      get<{ providers: Provider[]; services: { chat?: Service; voice?: Service } }>('/services').then((s) => ((providers = s.providers), (services = s.services))),
+    ])
+  const known = refresh().then(() => (had = { voice: installed || !!services.voice, chat: !!services.chat })).catch(oops)
+
+  // The steps this person will pass through, and how far they have come. Any of
+  // those can be gone back to; none ahead of them can be jumped to.
+  let order = $derived<Step[]>([
+    'ways',
+    ...(wants.voice && !had.voice ? (['voice'] as const) : []),
+    ...((wants.chat && !had.chat) || elsewhere ? (['model'] as const) : []),
+    'book',
+    ...(keeper ? (['phone'] as const) : []),
+  ])
+  let reached = $state<Step[]>(['ways'])
+  let at = $derived(order.indexOf(step as Step))
+  let ahead = $derived(at < 0 ? undefined : order[at + 1])
+  function open(to: Step) {
+    if (!reached.includes(to)) reached.push(to)
+    step = to
+  }
+  const next = (from: Step) => {
+    const to = order[order.indexOf(from) + 1]
+    if (to) open(to)
+    else ready()
   }
 
-  // A chat needs a model, unless one is already set up.
-  async function model() {
-    if (wants.chat) {
-      const s = await get<{ providers: Provider[]; services: { chat?: unknown } }>('/services').catch(() => null)
-      if (s && !s.services.chat) {
-        providers = s.providers.filter((p) => p.chat)
-        return void (step = 'model')
-      }
-    }
-    step = 'book'
+  let picked = $state('')
+  async function pick(way: string) {
+    await known
+    await set({ talking: way }).then(() => {
+      // Another way has other steps, and those are still to be taken.
+      if (way !== picked) reached = ['ways']
+      picked = way
+      elsewhere = false
+      next('ways')
+    }, oops)
   }
 
   async function download() {
@@ -71,24 +98,31 @@
     try {
       amount = { done: 0, total: 0 }
       await downloadVoice('af_heart', (a) => (amount = a))
-      await model()
+      await refresh()
+      if (step === 'voice') next('voice')
     } catch (e) {
       oops(e)
     } finally {
       downloading = false
     }
   }
+  function useService() {
+    elsewhere = true
+    next('voice')
+  }
 
-  // The computer keeping the library is where a phone is added.
-  const keeper = hosting && !!app.user?.owner
+  const uses = (p: Provider) => (['chat', 'voice'] as const).filter((k) => services[k]?.provider === p.id)
+  let offered = $derived(providers.filter((p) => !found.includes(p.id) && ((wants.chat && p.chat) || (wants.voice && p.voice))))
+  // Opened for the job that is still missing.
+  const add = (p: Provider) => (adding = { id: p.id, kind: uses(p)[0] ?? (p.chat && wants.chat && (!services.chat || !p.voice) ? 'chat' : p.voice && wants.voice ? 'voice' : 'chat') })
+  const named = (s?: Service) => s && `${providers.find((p) => p.id === s.provider)?.name ?? s.provider}${s.model ? ', ' + s.model.split('/').at(-1) : ''}`
 
   // The book just added, to start from once setup is done.
   let first = $state<FullBook | null>(null)
   async function added(b: Book) {
     await loadBooks().catch(oops)
     first = await get<FullBook>(`/books/${b.id}`).catch(() => null)
-    if (keeper) step = 'phone'
-    else await ready()
+    next('book')
   }
   async function ready() {
     if (first && (wants.voice || wants.chat || first.format === 'audio')) step = 'ready'
@@ -101,9 +135,6 @@
     await finish()
   }
 
-  // The steps this person will pass through, for the marks at the top.
-  let order = $derived(['ways', 'voice', 'model', 'book', ...(keeper ? ['phone'] : [])])
-
   const length = (b: FullBook) => duration(b.format === 'audio' ? (b.blocks / 60) * WPM : b.words)
 
   async function finish() {
@@ -112,14 +143,18 @@
   }
 </script>
 
-<div class="on">
-  <!-- The tour is on black, as drawn; the light comes up with the first question. -->
-  {#if step !== 'tour'}<div class="glow" transition:fade={{ duration: 500 }}><Gradient pal={MOBY} setup /></div>{/if}
-  <div class="body" class:wide={step === 'model'}>
-    {#if step === 'tour'}
-      <Tour done={() => (step = 'ways')} />
-    {:else}
-      <div class="steps">{#each order as id, i (id)}<i class:done={step === 'ready' || i <= order.indexOf(step)}></i>{/each}</div>
+{#if step === 'story'}
+  <Story done={() => (step = 'ways')} />
+{/if}
+<div class="on" hidden={step === 'story'}>
+  <div class="glow"><Gradient pal={MOBY} setup /></div>
+  <div class="body" class:wide={step === 'model'} class:broad={step === 'phone'}>
+    {#if step !== 'story'}
+      <nav aria-label="Setup">
+        <button aria-label="Back" disabled={step !== 'ready' && at < 1} onclick={() => (step = step === 'ready' ? order[order.length - 1] : order[at - 1])}><ChevronLeft size={22} /></button>
+        <div class="steps">{#each order as id, i (id)}<button aria-label="Step {i + 1} of {order.length}" aria-current={id === step ? 'step' : undefined} disabled={!reached.includes(id)} onclick={() => (step = id)}><i class:done={step === 'ready' || i <= at}></i></button>{/each}</div>
+        <button aria-label="Forward" disabled={!ahead || !reached.includes(ahead)} onclick={() => ahead && (step = ahead)}><ChevronRight size={22} /></button>
+      </nav>
     {/if}
     {#if step === 'ways'}
       <section class="in">
@@ -128,7 +163,7 @@
           <button class="row" onclick={() => pick(id)}>
             <Icon size={22} />
             <span class="grow"><strong>{title}</strong><span class="sub">{line}</span></span>
-            <ArrowRight size={20} />
+            {#if picked === id}<Check size={20} />{:else}<ArrowRight size={20} />{/if}
           </button>
         {/each}
         <p class="sub note">You can change this later in Settings.</p>
@@ -136,36 +171,65 @@
     {:else if step === 'voice'}
       <section class="in">
         <h1 class="disp">Get the voice</h1>
-        <p class="sub">A voice that runs on {keeper ? 'this computer' : 'your server'}, free and private. It is a download of {needed ? `about ${needed} MB` : 'about 130 MB'}, once. You can remove it in Settings.</p>
-        {#if downloading}
-          <Progress {amount} label="Downloading" />
+        {#if installed}
+          <p class="sub">The voice is downloaded and ready to read.</p>
+          <button class="btn" onclick={() => next('voice')}>Continue</button>
+        {:else if voices?.builtinProblem}
+          <p class="sub">{voices.builtinProblem}</p>
+          <button class="btn" onclick={useService}>Use a voice service</button>
+          <button class="btn g" onclick={() => next('voice')}>Not now</button>
         {:else}
-          <button class="btn" onclick={download}>Download</button>
+          <p class="sub">A voice that runs on {keeper ? 'this computer' : 'your server'}, free and private. It is a download of {host?.needed ? `about ${host.needed} MB` : 'about 130 MB'}, once. You can remove it in Settings.</p>
+          {#if host}<Fit on={host} what="voice" />{/if}
+          {#if downloading}
+            <Progress {amount} label="Downloading" />
+            <button class="btn g" onclick={() => next('voice')}>Continue while it downloads</button>
+          {:else if host?.voice === 'not'}
+            <button class="btn" onclick={useService}>Use a voice service</button>
+            <button class="btn g" onclick={download}>Download anyway</button>
+            <button class="btn g" onclick={() => next('voice')}>Not now</button>
+          {:else}
+            <button class="btn" onclick={download}>Download</button>
+            <button class="btn g" onclick={useService}>Use a voice service instead</button>
+            <button class="btn g" onclick={() => next('voice')}>Not now</button>
+          {/if}
         {/if}
-        <button class="btn g" onclick={model} disabled={downloading}>Not now</button>
       </section>
     {:else if step === 'model'}
       <section class="in">
-        <h1 class="disp">Add a model<br />for chat</h1>
+        <h1 class="disp">{#if !wants.chat}Add a service <br />for the voice{:else if wants.voice}Choose your <br />models{:else}Add a model <br />for chat{/if}</h1>
         <p class="sub">Pick a service, get its key from the page it opens, then paste and check. Free ones may train on what you send.</p>
-        <LocalModels bind:found used={() => (step = 'book')} />
+        <div class="now">
+          {#if wants.chat}<p><span>Chat</span><strong class:none={!services.chat}>{named(services.chat) ?? 'Not set up'}</strong></p>{/if}
+          {#if wants.voice}<p><span>Voice</span><strong class:none={!services.voice && !installed}>{named(services.voice) ?? (installed ? 'Built-in, free' : downloading ? 'Built-in, downloading' : 'Not set up')}</strong></p>{/if}
+        </div>
+        {#if wants.chat && !services.chat}<LocalModels bind:found used={() => refresh().catch(oops)} />{/if}
         <div class="providers">
-          {#each providers.filter((p) => !found.includes(p.id)) as p (p.id)}
-            <button class="row" onclick={() => (adding = p.id)}>
+          {#each offered as p (p.id)}
+            <button class="row" onclick={() => add(p)}>
               <ProviderIcon id={p.id} />
-              <span class="grow"><strong>{p.name}</strong><span class="sub">{p.note}</span></span>
-              <ArrowRight size={18} />
+              <span class="grow"><strong>{p.name}</strong><span class="sub">{uses(p).length ? `In use for ${uses(p).join(' and ')}` : p.note}</span></span>
+              {#if uses(p).length}<Check size={18} />{:else}<ArrowRight size={18} />{/if}
             </button>
           {/each}
         </div>
-        <button class="btn g" onclick={() => (step = 'book')}>Not now</button>
+        {#if (!wants.chat || services.chat) && (!elsewhere || services.voice || installed)}
+          <button class="btn" onclick={() => next('model')}>Continue</button>
+        {:else}
+          <button class="btn g" onclick={() => next('model')}>Not now</button>
+        {/if}
       </section>
     {:else if step === 'book'}
       <section class="in">
         <h1 class="disp">Add your<br />first book</h1>
-        <p class="sub">EPUB, PDF or an audiobook.</p>
-        <AddBook done={added}>{#snippet children(pick, busy, status)}<button class="btn" onclick={pick} disabled={busy}>{busy ? status : 'Choose a file'}</button>{/snippet}</AddBook>
-        <button class="btn g" onclick={() => (keeper ? (step = 'phone') : finish())}>Later</button>
+        {#if first}
+          <p class="sub">{first.title} is in your library.</p>
+          <button class="btn" onclick={() => next('book')}>Continue</button>
+        {:else}
+          <p class="sub">EPUB, PDF or an audiobook.</p>
+        {/if}
+        <AddBook done={added}>{#snippet children(pick, busy, status)}<button class="btn" class:g={!!first} onclick={pick} disabled={busy}>{busy ? status : first ? 'Add another' : 'Choose a file'}</button>{/snippet}</AddBook>
+        {#if !first}<button class="btn g" onclick={() => next('book')}>Later</button>{/if}
       </section>
     {:else if step === 'ready' && first}
       <section class="in">
@@ -181,7 +245,7 @@
   </div>
 </div>
 {#if adding}
-  <ServiceSheet {providers} services={{}} kind="chat" start={adding} close={() => (adding = '')} saved={() => (step = 'book')} />
+  <ServiceSheet {providers} {services} kind={adding.kind} start={adding.id} close={() => (adding = null)} saved={() => refresh().catch(oops)} />
 {/if}
 
 <style>
@@ -201,19 +265,72 @@
     max-width: 400px;
     margin: 0 auto;
   }
+  .on[hidden] {
+    display: none;
+  }
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px -12px 0;
+    width: calc(100% + 24px);
+    max-width: 424px;
+    align-self: center;
+  }
+  nav > button {
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.2s;
+  }
+  nav > button:disabled {
+    opacity: 0.22;
+  }
   .steps {
     display: flex;
-    gap: 5px;
-    margin-top: 14px;
+    flex: 1;
+  }
+  .steps button {
+    flex: 1;
+    padding: 20px 2.5px;
+  }
+  .steps button:disabled {
+    opacity: 1;
   }
   .steps i {
-    flex: 1;
+    display: block;
     height: 2px;
     background: rgba(255, 255, 255, 0.22);
     transition: background 0.3s;
   }
   .steps i.done {
     background: #fff;
+  }
+  .now p {
+    display: flex;
+    gap: 14px;
+    padding: 5px 0;
+    font-size: 15px;
+  }
+  .now span {
+    width: 48px;
+    color: rgba(255, 255, 255, 0.66);
+  }
+  .now strong {
+    font-weight: 500;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .now .none {
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.66);
+  }
+  .body.broad {
+    max-width: 960px;
   }
   section {
     margin-top: auto;
@@ -234,6 +351,9 @@
   @media (min-width: 900px) {
     .body.wide {
       max-width: 820px;
+    }
+    .wide h1 br {
+      display: none;
     }
     .providers {
       display: grid;

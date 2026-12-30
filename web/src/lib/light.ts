@@ -62,9 +62,13 @@ const contexts = new WeakMap<HTMLCanvasElement, Ctx>()
 
 function context(canvas: HTMLCanvasElement): Ctx | null {
   const have = contexts.get(canvas)
-  if (have) return have
+  if (have) return have.g.isContextLost() ? null : have
   const g = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false })
-  if (!g) return null
+  if (!g || g.isContextLost()) return null
+  // The system may take the drawing away, when it switches graphics or sleeps.
+  // It is set up again once it is given back; without this it stays frozen.
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { once: true })
+  canvas.addEventListener('webglcontextrestored', () => contexts.delete(canvas), { once: true })
   const compile = (type: number, source: string) => {
     const shader = g.createShader(type)!
     g.shaderSource(shader, source)

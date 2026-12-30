@@ -7,8 +7,7 @@
   import { route } from '../lib/router.svelte'
   import { hosting, shell } from '../lib/shell'
   import Gradient from '../ui/Gradient.svelte'
-  import Opening from '../ui/Opening.svelte'
-  import Tour from '../ui/Tour.svelte'
+  import Story from '../ui/Story.svelte'
 
   const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']
 
@@ -23,9 +22,8 @@
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
   // Someone invited, or sent here by a desktop app that has greeted them, goes straight on.
+  // Everyone else first sees what Atrilo does, before the account is asked for.
   let started = $state(!!invite || !!given || !!reset)
-  // What Atrilo does, shown before the account is asked for.
-  let toured = $state(started)
   let name = $state('')
   let password = $state('')
   let code = $state(given)
@@ -84,15 +82,13 @@
 </script>
 
 {#if app.setup && !started}
-  <Opening onstart={() => (started = true)} />
-{:else if app.setup && !toured}
-  <div class="tour"><Tour done={() => (toured = true)} /></div>
+  <Story done={() => (started = true)} />
 {:else}
   <div class="form">
     <Gradient pal={MOBY} setup />
     <form class="in" onsubmit={submit}>
       {#if app.setup}
-        <button type="button" class="rnd gl" aria-label="Back" onclick={() => (started = toured = false)}><ChevronLeft size={22} /></button>
+        <button type="button" class="rnd gl" aria-label="Back" onclick={() => (started = false)}><ChevronLeft size={22} /></button>
         <h1 class="disp">Make it yours</h1>
         <p class="lead">You’re the owner. This account exists on your server and nowhere else.</p>
       {:else if invite}
@@ -137,12 +133,6 @@
 {/if}
 
 <style>
-  .tour {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    padding: var(--top) 24px var(--bot);
-  }
   .ways {
     display: grid;
     justify-items: center;

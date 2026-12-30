@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"atrilo/internal/ai"
+	"atrilo/internal/machine"
 	"atrilo/internal/voice"
 )
 
@@ -76,9 +78,16 @@ func modelsAt(ctx context.Context, url string) []ai.Option {
 	return out
 }
 
-// voiceStorage says what the built-in voice takes, or would take, on disk.
-func (s *Server) voiceStorage(w http.ResponseWriter, _ *http.Request, _ *User) error {
-	return reply(w, map[string]int64{"kept": voice.Kept(s.VoiceDir), "needed": int64(voice.Needed())})
+// voiceStorage says what the built-in voice takes, or would take, on disk, and
+// how it and a chat model would run on this computer.
+func (s *Server) voiceStorage(w http.ResponseWriter, _ *http.Request, u *User) error {
+	needed := int64(voice.Needed()) // in MB
+	host := machine.Look(filepath.Dir(s.VoiceDir))
+	out := map[string]any{"kept": voice.Kept(s.VoiceDir), "needed": needed, "voice": host.Voice(needed << 20), "chat": host.Chat()}
+	if u.Owner {
+		out["host"] = host
+	}
+	return reply(w, out)
 }
 
 func (s *Server) removeVoice(w http.ResponseWriter, _ *http.Request, _ *User) error {
