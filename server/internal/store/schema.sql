@@ -194,3 +194,10 @@ CREATE TABLE IF NOT EXISTS bookmarks (
   created INTEGER NOT NULL DEFAULT (unixepoch()),
   UNIQUE (user_id, book_id, block)
 );
+-- Where each passage of a book lies among meanings. Made again when missing.
+CREATE TABLE IF NOT EXISTS passages (
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  first INTEGER NOT NULL,
+  vector BLOB NOT NULL,
+  PRIMARY KEY (book_id, first)
+);

@@ -1,14 +1,17 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"atrilo/internal/ai"
@@ -89,31 +92,29 @@ func (s *Server) chats(w http.ResponseWriter, _ *http.Request, u *User) error {
 	return reply(w, out)
 }
 
-// How much of the book goes with a question. A model on this computer usually
-// reads only a few thousand words at once and drops the rest unsaid.
-func contextRunes(provider string) int {
-	if provider == "ollama" || provider == "lmstudio" {
-		return 12000
-	}
-	return 32000
-}
+// How much of the book goes with a question, in characters: a few well chosen
+// pages answer better than a whole chapter, sooner and for less.
+const (
+	nearRunes    = 3600  // around the reader's place
+	foundRunes   = 6400  // passages the question is about
+	chapterRunes = 24000 // when the question is about the chapter itself
+)
 
-// passages gathers what the model needs: the chapter up to the reader's place
-// and the paragraphs that match the question. Nothing past the reader's place is
-// included, unless the book is marked finished.
-func (s *Server) passages(b bookRow, question string, budget int) (string, error) {
-	seen := map[int]bool{}
-	used := 0
-	take := func(bl blockRow, limit int) bool {
-		n := utf8.RuneCountInString(bl.Text)
-		if bl.Kind == "img" || seen[bl.N] {
-			return false
+// Questions that no single passage answers.
+var wholeChapter = regexp.MustCompile(`(?i)\b(chapter|so far|summar\w*|recap|sum up|catch me up|remind me|what (just )?happened|main (idea|point|argument)s?|cap[ií]tulo|resum\w*|hasta ahora)\b`)
+
+// passages gathers what the model needs: what the reader has just read and the
+// passages the question is about. Nothing past the reader's place is included,
+// unless the book is marked finished.
+func (s *Server) passages(ctx context.Context, b bookRow, question, asked string, local bool) (string, error) {
+	near, about := nearRunes, foundRunes
+	if wholeChapter.MatchString(asked) {
+		near, about = chapterRunes, foundRunes/3
+		// A model on this computer usually reads only a few thousand words at
+		// once and drops the rest unsaid.
+		if local {
+			near = chapterRunes / 3
 		}
-		if used+n > limit {
-			return false
-		}
-		seen[bl.N], used = true, used+n
-		return true
 	}
 	// The place is the top of the page, so the few paragraphs under it count.
 	last := b.Position + 4
@@ -131,48 +132,82 @@ func (s *Server) passages(b bookRow, question string, budget int) (string, error
 	if err == nil {
 		first = min(first, start)
 	}
-	rows, err := s.Store.DB.Query("SELECT n, kind, text FROM blocks WHERE book_id = ? AND n BETWEEN ? AND ? ORDER BY n DESC", b.ID, first, b.Position+4)
+	rows, err := s.Store.DB.Query("SELECT n, text FROM blocks WHERE book_id = ? AND n BETWEEN ? AND ? AND kind != 'img' ORDER BY n DESC", b.ID, first, b.Position+4)
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
-	var near []string
-	for rows.Next() {
-		var bl blockRow
-		if err := rows.Scan(&bl.N, &bl.Kind, &bl.Text); err != nil {
+	seen := map[int]bool{}
+	var page []string
+	// Nearest first, so a long chapter loses its far end.
+	for used := 0; rows.Next(); {
+		var n int
+		var text string
+		if err := rows.Scan(&n, &text); err != nil {
 			return "", err
 		}
-		// Nearest first, so a long chapter loses its far end.
-		if take(bl, budget*2/3) {
-			near = append(near, bl.Text)
+		if used += utf8.RuneCountInString(text); used > near && len(page) > 0 {
+			break
 		}
+		seen[n] = true
+		page = append(page, text)
 	}
 	if err := rows.Err(); err != nil {
 		return "", err
 	}
-	slices.Reverse(near)
-	hits, err := s.find(b.ID, ftsQuery(question, " OR "), last, 30)
+	rows.Close()
+	slices.Reverse(page)
+	found, err := s.about(ctx, b, question, last)
 	if err != nil {
 		return "", err
 	}
-	var matching []blockRow
-	for _, h := range hits {
-		if take(h, budget) {
-			matching = append(matching, h)
+	var matching []passage
+	used := 0
+	for _, p := range found {
+		p = p.upTo(last)
+		if seen[p.First] && seen[p.Last] {
+			continue
+		}
+		if n := utf8.RuneCountInString(p.Text); used+n <= about {
+			matching, used = append(matching, p), used+n
 		}
 	}
-	slices.SortFunc(matching, func(a, b blockRow) int { return a.N - b.N })
+	slices.SortFunc(matching, func(a, b passage) int { return a.First - b.First })
 	var sb strings.Builder
 	sb.WriteString("<matching_passages>\n")
-	for _, h := range matching {
-		sb.WriteString(h.Text + "\n\n")
+	for _, p := range matching {
+		sb.WriteString(p.Text + "\n\n")
 	}
 	sb.WriteString("</matching_passages>\n<near_the_reader chapter=" + strconv.Quote(title) + ">\n")
-	for _, t := range near {
+	for _, t := range page {
 		sb.WriteString(t + "\n\n")
 	}
 	sb.WriteString("</near_the_reader>")
 	return sb.String(), nil
+}
+
+// Older turns are there to say what "he" and "that" mean, not to be read again.
+const (
+	pastTurns = 6
+	pastRunes = 700
+)
+
+func brief(text string, most int) string {
+	r := []rune(text)
+	if len(r) <= most {
+		return text
+	}
+	return string(r[:most]) + "…"
+}
+
+// getStudied places a book's passages while someone types their question.
+func (s *Server) getStudied(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	s.study(b)
+	return ok(w)
 }
 
 func system(b bookRow) string {
@@ -234,17 +269,35 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request, u *User) error {
 			attached.WriteString("\n> " + t)
 		}
 	}
-	passages, err := s.passages(b, in.Question+attached.String(), contextRunes(svc.Provider))
+	past, err := s.history(u.ID, b.ID, pastTurns)
 	if err != nil {
 		return err
 	}
-	past, err := s.history(u.ID, b.ID, 8)
+	// A short follow-up means little alone, so the question before it counts too.
+	about := in.Question + attached.String()
+	if len(strings.Fields(about)) < 8 {
+		for _, m := range slices.Backward(past) {
+			if m.Role == "user" {
+				about = m.Content + "\n" + about
+				break
+			}
+		}
+	}
+	// A book asked about for the first time may still be being placed.
+	select {
+	case <-s.study(b):
+	case <-time.After(2 * time.Second):
+	case <-r.Context().Done():
+		return r.Context().Err()
+	}
+	local := svc.Provider == "ollama" || svc.Provider == "lmstudio"
+	passages, err := s.passages(r.Context(), b, about, in.Question, local)
 	if err != nil {
 		return err
 	}
 	msgs := []ai.Message{{Role: "system", Content: system(b) + "\n\n" + passages}}
 	for _, m := range past {
-		msgs = append(msgs, ai.Message{Role: m.Role, Content: m.Content})
+		msgs = append(msgs, ai.Message{Role: m.Role, Content: brief(m.Content, pastRunes)})
 	}
 	question := in.Question
 	if attached.Len() > 0 {
