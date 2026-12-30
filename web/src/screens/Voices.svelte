@@ -250,7 +250,8 @@
       justify-content: center;
     }
     .voice {
-      width: 168px;
+      flex: 0 1 158px;
+      min-width: 140px;
       padding: 20px 8px;
     }
     .voice .disp {
