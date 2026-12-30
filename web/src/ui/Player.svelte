@@ -1,196 +1,161 @@
 <script lang="ts">
-  // The dock under the page: full while something plays, small while reading.
-  import { Check, Moon, Pause, Play, RotateCcw, RotateCw, Waves } from '@lucide/svelte'
+  // The bar under the page. It looks the same whether or not anything plays, and
+  // opens upward to hold what it offers: the voice, or the sleep timer.
+  import { Moon, Pause, Play, RotateCcw, RotateCw } from '@lucide/svelte'
+  import { untrack } from 'svelte'
+  import { cubicOut } from 'svelte/easing'
+  import { slide } from 'svelte/transition'
   import { get } from '../lib/api'
-  import { app, set } from '../lib/app.svelte'
+  import { app } from '../lib/app.svelte'
   import { clock, WPM } from '../lib/format'
-  import { play, player, setSpeed, skip, sleepFor, sleepLeft, toggle } from '../lib/player.svelte'
+  import { play, player, skip, sleepFor, sleepLeft, toggle } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
-  import type { Chapter, FullBook } from '../lib/types'
+  import type { Chapter, FullBook, Voices } from '../lib/types'
+  import Listening from './Listening.svelte'
+  import WavesIcon from './WavesIcon.svelte'
 
-  let { book, chapter, block }: { book: FullBook; chapter: Chapter; block: number } = $props()
+  // words is how long the chapter is as shown, where that is not its own length.
+  let { book, chapter, block, words, turn }: { book: FullBook; chapter: Chapter; block: number; words?: number; turn: (block: number) => void } = $props()
 
   let mine = $derived(player.book?.id === book.id && (player.playing || player.loading || player.block >= 0))
   let at = $derived(mine && player.block >= 0 ? player.block : block)
   let inside = $derived(Math.max(0, Math.min(chapter.count - 1, at - chapter.first)))
   let recording = $derived(book.format === 'audio')
-  let total = $derived(recording ? chapter.count : (chapter.words / WPM) * 60)
-  const speeds = ['1', '1.2', '1.5', '2', '0.8']
-  function faster() {
-    const next = speeds[(speeds.indexOf(app.settings.speed ?? '1') + 1) % speeds.length]
-    set({ speed: next }).catch(() => {})
-    setSpeed(Number(next))
-  }
-  let slow = $state(false)
-  $effect(() => {
-    if (!player.loading) return void (slow = false)
-    const later = setTimeout(() => (slow = true), 8000)
-    return () => clearTimeout(later)
-  })
+  let total = $derived(recording ? chapter.count : ((words ?? chapter.words) / WPM) * 60)
+  let passed = $derived((inside / Math.max(1, chapter.count)) * total)
   // The minutes shown count down while it plays.
   let minutes = $derived((player.block, sleepLeft()))
-  let passed = $derived((inside / Math.max(1, chapter.count)) * total)
+
   // This book's own narrator, where it has one, is the one that is heard.
   let own = $state<Record<string, string>>({})
-  $effect(() => {
-    get<Record<string, string>>(`/books/${book.id}/reading`).then((r) => (own = r), () => {})
-  })
+  let data = $state<Voices | null>(null)
+  const load = async () => void ([own, data] = await Promise.all([get<Record<string, string>>(`/books/${book.id}/reading`), get<Voices>('/voices')]))
+  untrack(() => load().catch(() => {}))
   let voice = $derived.by(() => {
     const chosen = { ...app.settings, ...own }
-    if (chosen.useService === 'yes' && chosen.serviceVoice) return chosen.serviceVoice
+    if (chosen.useService === 'yes' && chosen.serviceVoice) return data?.serviceVoices?.find((v) => v.id === chosen.serviceVoice)?.name ?? chosen.serviceVoice
     const id = chosen.voice ?? 'af_heart'
     return id.slice(3, 4).toUpperCase() + id.slice(4)
   })
-  let sound = $derived(app.settings.sound ? app.settings.sound[0].toUpperCase() + app.settings.sound.slice(1) : '')
-  let sleeping = $state(false)
-  const sleepFrom = (choice: number | 'chapter') => ((sleeping = false), sleepFor(choice))
+  let speed = $derived(app.settings.speed ?? '1')
 
-  function seek(e: Event) {
-    const n = chapter.first + Number((e.target as HTMLInputElement).value)
-    if (mine) play(book, n)
-    else document.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  let open = $state<'' | 'voice' | 'sleep'>('')
+  const show = (what: 'voice' | 'sleep') => (open = open === what ? '' : what)
+  const SLEEP = [[0, 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], ['chapter', 'Chapter end']] as const
+  let asleep = $derived(player.until ? 'chapter' : player.sleep ? 60 : 0)
+  let picked = $state<number | 'chapter'>(0)
+  function sleep(choice: number | 'chapter') {
+    picked = choice
+    sleepFor(choice, chapter)
+    open = ''
   }
 
-  const start = () => (mine ? toggle() : play(book, at))
+  function seek(n: number) {
+    if (mine) play(book, n)
+    else turn(n)
+  }
+  const step = (by: 1 | -1) => (mine ? skip(by * 15) : seek(Math.max(0, Math.min(book.blocks - 1, at + by))))
+  const press = () => (mine ? toggle() : play(book, at))
 </script>
 
-{#if sleeping}
-  <button class="away" aria-label="Close" tabindex="-1" onclick={() => (sleeping = false)}></button>
-  <div class="gl menu" role="menu" aria-label="Sleep timer">
-    {#each [[0, 'Off'], [15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], ['chapter', 'End of chapter']] as const as [choice, label] (label)}
-      <button role="menuitem" onclick={() => sleepFrom(choice)}>
-        {label}{#if choice === 0 ? !player.sleep && !player.until : choice === 'chapter' && player.until}<Check size={16} />{/if}
-      </button>
-    {/each}
-  </div>
-{/if}
-<div class="gl dock" class:big={mine}>
-  {#if mine && player.loading}
-    <p class="starting" role="status">{slow ? 'Still starting. The first time, the voice takes a little longer.' : 'Starting the voice'}</p>
+<svelte:window onkeydown={(e) => open && e.key === 'Escape' && (open = '')} />
+
+{#if open}<button class="away" aria-label="Close" tabindex="-1" onclick={() => (open = '')}></button>{/if}
+<div class="gl dock" class:open={!!open}>
+  {#if open === 'voice'}
+    <div class="drawer" role="group" aria-label="Voice" transition:slide={{ duration: 260, easing: cubicOut }}>
+      <Listening {book} {own} {data} changed={load} />
+    </div>
+  {:else if open === 'sleep'}
+    <div class="drawer" role="group" aria-label="Sleep timer" transition:slide={{ duration: 220, easing: cubicOut }}>
+      <div class="sleeps">
+        {#each SLEEP as [choice, label] (label)}
+          {@const on = choice === 0 ? !asleep : choice === 'chapter' ? asleep === 'chapter' : asleep === 60 && picked === choice}
+          <button class:on aria-pressed={on} onclick={() => sleep(choice)}>{label}</button>
+        {/each}
+      </div>
+    </div>
   {/if}
   <div class="track">
-    {#if mine}<span>{clock(passed)}</span>{/if}
-    <input type="range" min="0" max={Math.max(0, chapter.count - 1)} value={inside} onchange={seek} aria-label="Place in the chapter" style="--at:{(inside / Math.max(1, chapter.count - 1)) * 100}%" />
-    <span>{mine ? clock(total) : `${clock(total - passed)} left`}</span>
+    <span>{clock(passed)}</span>
+    <input type="range" min="0" max={Math.max(0, chapter.count - 1)} value={inside} onchange={(e) => seek(chapter.first + Number(e.currentTarget.value))} aria-label="Place in the chapter" style="--at:{(inside / Math.max(1, chapter.count - 1)) * 100}%" />
+    <span>{clock(total)}</span>
   </div>
   <div class="keys">
-    {#if mine}
-      {#if recording}
-        <button class="voice" aria-label="Speed" onclick={faster}>{app.settings.speed ?? '1'}×</button>
-      {:else}
-        <button class="voice" onclick={() => go(`/book/${book.id}/voice`)}>{voice}</button>
-      {/if}
-      <div class="mid">
-        <button aria-label="Back 15 seconds" onclick={() => skip(-15)}><RotateCcw size={24} /></button>
-        <button class="rnd main" aria-label={player.playing ? 'Pause' : player.loading ? 'Cancel' : 'Play'} onclick={toggle} class:loading={player.loading}>
-          {#if player.playing || player.loading}<Pause size={22} fill="currentColor" />{:else}<Play size={22} fill="currentColor" />{/if}
-        </button>
-        <button aria-label="Forward 15 seconds" onclick={() => skip(15)}><RotateCw size={24} /></button>
-      </div>
-    {/if}
+    <button class="voice" aria-label={recording ? `Speed, ${speed}` : `Voice, ${voice}`} aria-expanded={open === 'voice'} onclick={() => show('voice')}>
+      {#if recording}{speed}×{:else}<span>{voice}</span>{#if speed !== '1'}<small>{speed}×</small>{/if}{/if}
+    </button>
+    <div class="mid">
+      <button aria-label="Back 15 seconds" onclick={() => step(-1)}><RotateCcw size={24} /></button>
+      <button class="rnd main" aria-label={player.playing && mine ? 'Pause' : player.loading && mine ? 'Cancel' : 'Listen'} onclick={press} class:loading={mine && player.loading}>
+        {#if mine && (player.playing || player.loading)}<Pause size={22} fill="currentColor" />{:else}<Play size={22} fill="currentColor" />{/if}
+      </button>
+      <button aria-label="Forward 15 seconds" onclick={() => step(1)}><RotateCw size={24} /></button>
+    </div>
     <div class="side">
-      {#if mine}
-        <button class="sleep" aria-label={player.until ? 'Sleep timer: end of chapter' : minutes ? `Sleep timer, ${minutes} minutes left` : 'Sleep timer'} title="Sleep timer" aria-expanded={sleeping} onclick={() => (sleeping = !sleeping)}>
-          <Moon size={20} />{#if minutes}<small>{minutes}</small>{:else if player.until}<small>End</small>{/if}
-        </button>
-      {/if}
+      <button class="sleep" aria-label={player.until ? 'Sleep timer: end of chapter' : minutes ? `Sleep timer, ${minutes} minutes left` : 'Sleep timer'} title="Sleep timer" aria-expanded={open === 'sleep'} onclick={() => show('sleep')}>
+        <Moon size={20} />{#if minutes}<small>{minutes}</small>{:else if player.until}<small>End</small>{/if}
+      </button>
       {#if !recording}
-        <button class="sounds" aria-label={sound ? `Soundscape: ${sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds')}>
-          {#if sound}
-            <span class="waves" class:moving={player.playing} aria-hidden="true">{#each [0, 1, 2, 3] as i (i)}<i style="animation-delay:{-i * 0.37}s"></i>{/each}</span><small>{sound}</small>
-          {:else}
-            <Waves size={22} />
-          {/if}
+        <button class="sounds" aria-label={app.settings.sound ? `Soundscape: ${app.settings.sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds')}>
+          <WavesIcon moving={!!app.settings.sound && player.playing} />
         </button>
       {/if}
     </div>
-    {#if !mine}<button class="rnd main" aria-label="Listen" onclick={start}><Play size={22} fill="currentColor" /></button>{/if}
   </div>
 </div>
 
 <style>
   .dock {
+    position: relative;
     border-radius: 34px;
     display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 6px 6px 20px;
-  }
-  .dock.big {
     flex-direction: column;
-    align-items: stretch;
-    padding: 16px 20px 12px;
-    gap: 6px;
+    padding: 14px 18px 10px;
+    transition: background 0.26s;
+  }
+  /* Open, it is solid enough to read on, whatever the page behind. */
+  .dock.open {
+    background: rgba(24, 24, 26, 0.94);
   }
   .away {
     position: fixed;
     inset: 0;
     cursor: default;
   }
-  .menu {
-    position: absolute;
-    right: 24px;
-    bottom: calc(100% - 4px);
+  .drawer {
+    margin: 0 -6px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 12px;
+  }
+  .sleeps {
     display: grid;
-    min-width: 190px;
-    padding: 6px;
-    border-radius: 18px;
-    background: rgba(30, 30, 32, 0.96);
-    z-index: 2;
-    transform-origin: bottom right;
-    animation: appear 0.16s var(--ease-out) backwards;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding-bottom: 12px;
   }
-  .menu button {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    padding: 10px 12px;
-    border-radius: 12px;
+  .sleeps button {
+    height: 42px;
+    border-radius: 21px;
     font-size: 14.5px;
-    text-align: left;
-  }
-  .menu button:hover {
-    background: var(--sel);
-  }
-  .waves {
-    display: flex;
-    align-items: center;
-    gap: 2.5px;
-    height: 20px;
-  }
-  .waves i {
-    width: 2.5px;
-    height: 16px;
-    border-radius: 2px;
-    background: currentColor;
-    transform: scaleY(0.45);
-  }
-  .waves.moving i {
-    animation: wave 1.5s ease-in-out infinite;
-  }
-  @keyframes wave {
-    50% {
-      transform: scaleY(1);
-    }
-  }
-  .sounds small {
-    font-size: 13px;
-    margin-left: 5px;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .waves.moving i {
-      animation: none;
-    }
-  }
-  .starting {
-    text-align: center;
-    font-size: 13px;
     color: var(--mut);
-    animation: appear 0.3s var(--ease-out) backwards;
+    transition: background 0.2s, color 0.2s;
+  }
+  .sleeps button.on,
+  .sleeps button:hover {
+    background: var(--sel);
+    color: var(--fg);
+  }
+  @media (min-width: 560px) {
+    .sleeps {
+      grid-template-columns: repeat(6, auto);
+    }
+    .sleeps button {
+      white-space: nowrap;
+      padding: 0 12px;
+    }
   }
   .track {
-    flex: 1;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -221,22 +186,30 @@
     background: var(--fg);
   }
   .keys {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 8px;
-  }
-  .big .keys {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    margin-top: 4px;
   }
   .voice {
     justify-self: start;
+    display: flex;
+    gap: 5px;
+    max-width: 100%;
+    min-height: 44px;
+    align-items: center;
     font-size: 15.5px;
-    text-transform: capitalize;
-    max-width: 90px;
+  }
+  .voice span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .voice small {
+    font-size: 13px;
+    color: var(--mut);
+    font-variant-numeric: tabular-nums;
   }
   .mid {
     display: flex;

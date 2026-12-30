@@ -261,11 +261,17 @@ func (s *Server) getBook(w http.ResponseWriter, r *http.Request, u *User) error 
 	if err != nil {
 		return err
 	}
+	own, err := s.bookSettings(b.ID)
+	if err != nil {
+		return err
+	}
 	return reply(w, struct {
 		bookRow
 		Chapters []chapterRow `json:"chapters"`
 		Tracks   []trackRow   `json:"tracks,omitempty"`
-	}{b, chapters, tracks})
+		// Short says the person reads this one in short.
+		Short bool `json:"short,omitempty"`
+	}{b, chapters, tracks, own["short"] == "yes" && !b.Fiction})
 }
 
 func (s *Server) patchBook(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -560,7 +566,7 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 	now := time.Now()
 	var spent int64
 	if last, ok := s.seen.Swap(u.ID, now); ok {
-		if d := now.Sub(last.(time.Time)); d < 5*time.Minute {
+		if d := now.Sub(last.(time.Time)); d < 150*time.Second {
 			spent = int64(d.Round(time.Second).Seconds())
 		}
 	}

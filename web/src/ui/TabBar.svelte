@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { AudioLines, Bookmark, Library, MessageCircle, Search, SquarePen, X } from '@lucide/svelte'
+  import { AudioLines, Library, MessageCircle, Quote, Search, SquarePen, X } from '@lucide/svelte'
   import { go } from '../lib/router.svelte'
   import { wants } from '../lib/app.svelte'
 
@@ -18,7 +18,7 @@
     [
       { path: '/', name: 'Library', Icon: Library, show: true },
       { path: '/chats', name: 'Chats', Icon: MessageCircle, show: wants.chat },
-      { path: '/kept', name: 'Kept', Icon: Bookmark, show: true },
+      { path: '/kept', name: 'Kept', Icon: Quote, show: true },
       { path: '/voices', name: 'Voices', Icon: AudioLines, show: wants.voice },
     ].filter((t) => t.show),
   )

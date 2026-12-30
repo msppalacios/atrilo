@@ -45,7 +45,7 @@
     {/if}
   </div>
   {#if book && chapter}
-    <div class="docked"><Player {book} {chapter} block={at} /></div>
+    <div class="docked"><Player {book} {chapter} block={at} turn={(n) => play(book!, n)} /></div>
   {/if}
 </main>
 

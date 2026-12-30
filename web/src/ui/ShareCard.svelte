@@ -97,7 +97,7 @@
       c.fillText(wrap(c, kept.title, w - x - 84)[0], x, h - 150, w - x - 84)
       c.font = "400 34px 'Inter Variable'"
       c.globalAlpha = 0.86
-      c.fillText(kept.kind === 'echo' && kept.id ? `${kept.author}, answered by AI` : kept.author, x, h - 100, w - x - 84)
+      c.fillText(kept.kind === 'echo' && kept.id ? `${kept.author}, answered by AI` : kept.short ? `${kept.author}, shortened by AI` : kept.author, x, h - 100, w - x - 84)
       c.globalAlpha = 1
     }
     run().catch(oops)

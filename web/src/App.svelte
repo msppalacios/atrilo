@@ -15,8 +15,6 @@
   import Chats from './screens/Chats.svelte'
   import Kept from './screens/Kept.svelte'
   import Voices from './screens/Voices.svelte'
-  import BookVoice from './screens/BookVoice.svelte'
-  import Cast from './screens/Cast.svelte'
   import Sounds from './screens/Sounds.svelte'
   import Settings from './screens/Settings.svelte'
   import Reading from './screens/Reading.svelte'
@@ -34,17 +32,17 @@
     stop()
     signedOut()
   })
+  // The page in place before this script has gone; a failure is shown, never a black screen.
   boot().catch(() => (offline = true))
 
-  let reading = $derived(/^\/book\/(\d+)\/(voice|cast)$/.exec(route.path))
   let finished = $derived(/^\/book\/(\d+)\/finished$/.exec(route.path))
-  let book = $derived(/^\/book\/(\d+)(?:\/(chat|kept))?$/.exec(route.path))
+  let book = $derived(/^\/book\/(\d+)(?:\/(chat|kept|voice|cast))?$/.exec(route.path))
 </script>
 
 {#if offline}
   <div class="page plain"><h1 class="disp title">Atrilo cannot be reached</h1><p class="mut" style="margin:12px 0 24px">Check that it is running, then try again.</p><button class="btn" onclick={() => location.reload()}>Try again</button></div>
 {:else if !app.ready}
-  <div></div>
+  <div class="opening" role="status"><i></i><span>Opening Atrilo</span></div>
 {:else if !app.user}
   <Gate />
 {:else if !app.settings.onboarded}
@@ -53,12 +51,8 @@
   {#key finished[1]}<Finished id={Number(finished[1])} />{/key}
 {:else if route.path === '/days'}
   <Days />
-{:else if reading}
-  {#key reading[1]}
-    {#if reading[2] === 'voice'}<BookVoice id={Number(reading[1])} />{:else}<Cast id={Number(reading[1])} />{/if}
-  {/key}
 {:else if book}
-  {#key book[1]}<Opened id={Number(book[1])} tab={book[2] ?? 'read'} />{/key}
+  {#key book[1]}<Opened id={Number(book[1])} tab={book[2] === 'chat' || book[2] === 'kept' ? book[2] : 'read'} />{/key}
 {:else if route.path === '/chats'}
   <Chats />
 {:else if route.path === '/kept'}

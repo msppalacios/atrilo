@@ -10,6 +10,8 @@ export default defineConfig({
     emptyOutDir: true,
     // The page's security policy allows no data: fonts or scripts.
     assetsInlineLimit: 0,
+    // The bars' glass has two names: Safari's older one, and everyone else's.
+    cssTarget: ['chrome111', 'safari16.4', 'firefox114'],
     chunkSizeWarningLimit: 800,
   },
   server: {

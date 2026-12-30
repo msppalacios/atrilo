@@ -111,6 +111,10 @@ func (s *Server) shorten(ctx context.Context, u *User, b bookRow, n int, blocks 
 	if text, err := s.shortened(b.ID, n); !errors.Is(err, sql.ErrNoRows) {
 		return text, err
 	}
+	// The chapter's title is shown above the text already.
+	if len(blocks) > 0 && blocks[0].Kind == "h" {
+		blocks = blocks[1:]
+	}
 	// Someone who leaves the page has still paid for the answer: it is kept.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
