@@ -32,6 +32,7 @@ type bookRow struct {
 	Palette  json.RawMessage `json:"palette,omitempty"`
 	Shelf    string          `json:"shelf"`
 	Fiction  bool            `json:"fiction"`
+	Changed  bool            `json:"changed,omitempty"` // details differ from the file's own
 	Blocks   int             `json:"blocks"`
 	Words    int             `json:"words"`
 	Position int             `json:"position"`
@@ -46,11 +47,11 @@ type bookRow struct {
 
 const bookColumns = `id, title, author, format, cover, palette, shelf, fiction, blocks, words, position, opened, added, finished,
 	coalesce((SELECT audio_id FROM recordings WHERE book_id = books.id), 0),
-	coalesce((SELECT book_id FROM recordings WHERE audio_id = books.id), 0)`
+	coalesce((SELECT book_id FROM recordings WHERE audio_id = books.id), 0), was != ''`
 
 func scanBook(row interface{ Scan(...any) error }) (b bookRow, err error) {
 	var cover, palette string
-	err = row.Scan(&b.ID, &b.Title, &b.Author, &b.Format, &cover, &palette, &b.Shelf, &b.Fiction, &b.Blocks, &b.Words, &b.Position, &b.Opened, &b.Added, &b.Finished, &b.Recording, &b.Of)
+	err = row.Scan(&b.ID, &b.Title, &b.Author, &b.Format, &cover, &palette, &b.Shelf, &b.Fiction, &b.Blocks, &b.Words, &b.Position, &b.Opened, &b.Added, &b.Finished, &b.Recording, &b.Of, &b.Changed)
 	b.Cover = cover != ""
 	if palette != "" {
 		b.Palette = json.RawMessage(palette)
@@ -143,6 +144,9 @@ func (s *Server) addBook(w http.ResponseWriter, r *http.Request, u *User) error 
 	if err != nil {
 		return err
 	}
+	if err := s.arrived(u.ID, bid); err != nil {
+		return err
+	}
 	row, err := s.ownedID(u, bid)
 	if err != nil {
 		return err
@@ -165,8 +169,8 @@ func (s *Server) saveBook(uid int64, hash string, b *book.Book, original []byte)
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec("INSERT INTO books(user_id, title, author, format, hash, cover, palette, blocks, words) VALUES (?,?,?,?,?,?,?,?,?)",
-		uid, b.Title, b.Author, b.Format, hash, coverName, palette, total, b.Words())
+	res, err := tx.Exec("INSERT INTO books(user_id, title, author, format, hash, cover, palette, blocks, words, fiction, checked, colors) VALUES (?,?,?,?,?,?,?,?,?,?,1,2)",
+		uid, b.Title, b.Author, b.Format, hash, coverName, palette, total, b.Words(), b.Fiction())
 	if err != nil {
 		return 0, err
 	}
@@ -276,6 +280,11 @@ func (s *Server) patchBook(w http.ResponseWriter, r *http.Request, u *User) erro
 	if err := read(w, r, &in); err != nil {
 		return err
 	}
+	if in.Title != nil || in.Author != nil {
+		if err := s.remember(b.ID); err != nil {
+			return err
+		}
+	}
 	set := func(column string, v any) error {
 		_, err := s.Store.DB.Exec("UPDATE books SET "+column+" = ? WHERE id = ?", v, b.ID)
 		return err
@@ -308,6 +317,95 @@ func (s *Server) patchBook(w http.ResponseWriter, r *http.Request, u *User) erro
 		if err := set("fiction", *in.Fiction); err != nil {
 			return err
 		}
+		if err := set("checked", true); err != nil {
+			return err
+		}
+	}
+	return ok(w)
+}
+
+// remember keeps a book's own title and author from before the first change.
+func (s *Server) remember(id int64) error {
+	_, err := s.Store.DB.Exec("UPDATE books SET was = json_object('title', title, 'author', author) WHERE id = ? AND was = ''", id)
+	return err
+}
+
+// The cover the file came with, set aside before the first change of cover. An
+// empty file means it came with none.
+const firstCover = "cover.first.jpg"
+
+func (s *Server) putCover(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	raw, err := picture(w, r)
+	if err != nil {
+		return err
+	}
+	small, palette := book.Cover(raw)
+	if small == nil {
+		return bad("that file is not a picture Atrilo can read")
+	}
+	dir := s.Store.BookDir(b.ID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	current, first := filepath.Join(dir, "cover.jpg"), filepath.Join(dir, firstCover)
+	if _, err := os.Stat(first); errors.Is(err, os.ErrNotExist) {
+		old := []byte{}
+		if b.Cover {
+			if old, err = os.ReadFile(current); err != nil {
+				return err
+			}
+		}
+		if err := os.WriteFile(first, old, 0o600); err != nil {
+			return err
+		}
+	}
+	if err := s.remember(b.ID); err != nil {
+		return err
+	}
+	if err := os.WriteFile(current, small, 0o600); err != nil {
+		return err
+	}
+	if _, err := s.Store.DB.Exec("UPDATE books SET cover = 'cover.jpg', palette = ? WHERE id = ?", palette, b.ID); err != nil {
+		return err
+	}
+	return ok(w)
+}
+
+// original puts a book's title, author and cover back as the file had them.
+func (s *Server) original(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	if _, err := s.Store.DB.Exec(`UPDATE books SET title = json_extract(was, '$.title'), author = json_extract(was, '$.author'), was = ''
+		WHERE id = ? AND was != ''`, b.ID); err != nil {
+		return err
+	}
+	dir := s.Store.BookDir(b.ID)
+	old, err := os.ReadFile(filepath.Join(dir, firstCover))
+	if errors.Is(err, os.ErrNotExist) {
+		return ok(w)
+	}
+	if err != nil {
+		return err
+	}
+	cover, palette := "", ""
+	if len(old) > 0 {
+		_, palette = book.Cover(old)
+		cover = "cover.jpg"
+		if err := os.WriteFile(filepath.Join(dir, "cover.jpg"), old, 0o600); err != nil {
+			return err
+		}
+	}
+	if _, err := s.Store.DB.Exec("UPDATE books SET cover = ?, palette = ? WHERE id = ?", cover, palette, b.ID); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, firstCover)); err != nil {
+		return err
 	}
 	return ok(w)
 }
@@ -355,7 +453,8 @@ func (s *Server) cover(w http.ResponseWriter, r *http.Request, u *User) error {
 	if !b.Cover {
 		return errNotFound
 	}
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	// The cover can be changed, so a browser asks each time whether it has.
+	w.Header().Set("Cache-Control", "private, no-cache")
 	http.ServeFile(w, r, filepath.Join(s.Store.BookDir(b.ID), "cover.jpg"))
 	return nil
 }
@@ -443,7 +542,11 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 	if err != nil {
 		return err
 	}
-	var in struct{ Block int }
+	var in struct {
+		Block int
+		// Set by a player: whether the book is being heard.
+		Playing *bool
+	}
 	if err := read(w, r, &in); err != nil {
 		return err
 	}
@@ -467,6 +570,9 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 	}
 	if err := s.follow(u, b, in.Block); err != nil {
 		return err
+	}
+	if in.Playing != nil && s.hear(u, b.ID, r.UserAgent(), *in.Playing) {
+		return reply(w, map[string]bool{"pause": true})
 	}
 	return ok(w)
 }

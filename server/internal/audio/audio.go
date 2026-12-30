@@ -247,7 +247,7 @@ func (p *Player) start(owner int64, id string, blocks []Block, v Voice, sound st
 	if err := p.Ready(); err != nil {
 		return nil, err
 	}
-	if sound != "" && !isSound(sound) {
+	if name, _ := mixAt(sound); name != "" && !isSound(name) {
 		return nil, errors.New("unknown soundscape")
 	}
 	dir := filepath.Join(p.dir, "play", id)
@@ -281,6 +281,20 @@ func (p *Player) start(owner int64, id string, blocks []Block, v Voice, sound st
 		}
 	}()
 	return j, nil
+}
+
+// The files sit at -20 LUFS; the usual level puts them 16 dB under the voice.
+const usualLevel, usualDB = 70, -13.6
+
+// mixAt splits "rain@40" into the soundscape and how loud it is under the voice,
+// each step of the listener's 0 to 100 being 0.4 dB.
+func mixAt(sound string) (name string, db float64) {
+	name, at, _ := strings.Cut(sound, "@")
+	level, err := strconv.Atoi(at)
+	if err != nil {
+		level = usualLevel
+	}
+	return name, usualDB + float64(min(100, max(0, level))-usualLevel)*0.4
 }
 
 func isSound(id string) bool {
@@ -348,9 +362,9 @@ func (p *Player) run(ctx context.Context, j *Job, blocks []Block, v Voice, sound
 	filter, bitrate := "[0:a]loudnorm=I=-18:TP=-2,aresample=44100", "64k"
 	if sound != "" {
 		filter, bitrate = filter+",aformat=channel_layouts=stereo", "112k"
-		args = append(args, "-stream_loop", "-1", "-i", filepath.Join(p.dir, "sounds", sound+".mp3"))
-		// The files sit at -20 LUFS; this puts them 16 dB under the voice.
-		filter += "[v];[1:a]aresample=44100,volume=-13.6dB[b];[v][b]amix=inputs=2:duration=first:normalize=0"
+		name, db := mixAt(sound)
+		args = append(args, "-stream_loop", "-1", "-i", filepath.Join(p.dir, "sounds", name+".mp3"))
+		filter += fmt.Sprintf("[v];[1:a]aresample=44100,volume=%.1fdB[b];[v][b]amix=inputs=2:duration=first:normalize=0", db)
 	}
 	args = append(args, "-filter_complex", filter+"[out]", "-map", "[out]", "-c:a", "aac", "-b:a", bitrate)
 	out := []string{"-f", "hls", "-hls_time", strconv.Itoa(segment), "-hls_playlist_type", "event", "-hls_flags", "temp_file",

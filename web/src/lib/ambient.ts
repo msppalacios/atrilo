@@ -8,6 +8,14 @@ let on = 0
 let id = ''
 let changed: (id: string) => void = () => {}
 let timer: ReturnType<typeof setInterval> | undefined
+// How loud it is on its own. The usual level is 70 of 100.
+let full = 0.6
+export function level(of100: number) {
+  full = Math.pow(Math.min(100, Math.max(0, of100)) / 100, 1.5)
+  if (!id) return
+  clearInterval(Number(decks[on].dataset.ramp))
+  decks[on].volume = full
+}
 
 /** Told which soundscape is heard on its own, or ''. */
 export const onAmbient = (f: (id: string) => void) => {
@@ -33,7 +41,7 @@ function ramp(a: HTMLAudioElement, to: number, seconds: number) {
 function begin(deck: HTMLAudioElement, fade: number) {
   deck.src = at(`/api/sounds/${id}`)
   deck.volume = 0
-  return deck.play().then(() => ramp(deck, 1, fade))
+  return deck.play().then(() => ramp(deck, full, fade))
 }
 
 /** Starts a soundscape. Call it from a tap: phones allow sound no other way. */

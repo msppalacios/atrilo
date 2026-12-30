@@ -23,7 +23,7 @@
   <main class="page plain">
     <button class="rnd gl" aria-label="Close" onclick={() => go('/', true)}><X size={22} /></button>
     <div class="card in">
-      <div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} /></div>
+      <div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} {book} /></div>
       <div class="over">
         <Cover {book} width={110} />
         <div>
@@ -64,6 +64,10 @@
   .wash {
     position: absolute;
     inset: 0;
+  }
+  /* Everything on this card lies on the light. */
+  .wash:global([data-pale]) + .over :is(h1, p) {
+    color: #1c1710;
   }
   .over {
     position: relative;

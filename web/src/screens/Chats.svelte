@@ -3,6 +3,7 @@
   import { app, loadBooks } from '../lib/app.svelte'
   import { when } from '../lib/format'
   import { go } from '../lib/router.svelte'
+  import { keep, last } from '../lib/seen'
   import { oops } from '../lib/toast.svelte'
   import type { ChatRow } from '../lib/types'
   import Cover from '../ui/Cover.svelte'
@@ -10,9 +11,15 @@
   import Me from '../ui/Me.svelte'
   import TabBar from '../ui/TabBar.svelte'
 
-  let chats = $state<ChatRow[] | null>(null)
+  let chats = $state(last<ChatRow[]>('/chats'))
   let picking = $state(false)
-  get<ChatRow[]>('/chats').then((c) => (chats = c)).catch(oops)
+  let wanted = $state('')
+  // Books that can be asked about, the last opened first.
+  let askable = $derived((app.books ?? []).filter((b) => b.format !== 'audio').toSorted((a, b) => b.opened - a.opened))
+  let found = $derived(wanted ? askable.filter((b) => (b.title + ' ' + b.author).toLowerCase().includes(wanted.toLowerCase())) : askable.slice(0, 6))
+  // One book needs no question.
+  const ask = () => (askable.length === 1 ? go(`/book/${askable[0].id}/chat`) : ((wanted = ''), (picking = true)))
+  get<ChatRow[]>('/chats').then((c) => (chats = keep('/chats', c))).catch(oops)
   if (!app.books) loadBooks().catch(oops)
   const bookOf = (id: number) => app.books?.find((b) => b.id === id)
 </script>
@@ -32,14 +39,18 @@
 
 {#if picking}
   <Sheet close={() => (picking = false)} title="Ask which book?">
-    {#each (app.books ?? []).filter((b) => b.format !== 'audio') as b (b.id)}
+    {#if askable.length > 6}
+      <!-- svelte-ignore a11y_autofocus -->
+      <label class="field"><span>Title or author</span><input bind:value={wanted} autofocus /></label>
+    {/if}
+    {#each found as b (b.id)}
       <button class="row" onclick={() => go(`/book/${b.id}/chat`)}><Cover book={b} width={32} /><span class="grow">{b.title}</span></button>
     {:else}
-      <p class="empty">Add a book first.</p>
+      <p class="empty">{wanted ? 'No book matches.' : 'Add a book first.'}</p>
     {/each}
   </Sheet>
 {/if}
-<TabBar on="/chats" action={() => (picking = true)} />
+<TabBar on="/chats" action={ask} />
 
 <style>
   .column {

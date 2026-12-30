@@ -21,7 +21,18 @@ import (
 
 // A backup is the whole library: every account, its books and the key that
 // protects service keys. Speech and voices are made again, so they stay behind.
-func (s *Server) writeBackup(w io.Writer) error {
+func (s *Server) writeBackup(w io.Writer) error { return s.writeLibrary(w, func(moving) {}) }
+
+// moving is how much of the library has been sent to a new server.
+type moving struct {
+	// Records are the accounts, notes, chats and places: one database.
+	Records bool `json:"records"`
+	Books   int  `json:"books"`
+	Total   int  `json:"total"`
+}
+
+// writeLibrary writes a backup and tells how far it has come.
+func (s *Server) writeLibrary(w io.Writer, tell func(moving)) error {
 	tmp, err := os.MkdirTemp(s.Store.Dir, "upload-backup-*")
 	if err != nil {
 		return err
@@ -62,18 +73,28 @@ func (s *Server) writeBackup(w io.Writer) error {
 		return err
 	}
 	books := filepath.Join(s.Store.Dir, "books")
-	err = filepath.WalkDir(books, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
-			return err
-		}
-		rel, err := filepath.Rel(s.Store.Dir, path)
+	entries, err := os.ReadDir(books)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	at := moving{Records: true, Total: len(entries)}
+	tell(at)
+	for _, e := range entries {
+		err := filepath.WalkDir(filepath.Join(books, e.Name()), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || !d.Type().IsRegular() {
+				return err
+			}
+			rel, err := filepath.Rel(s.Store.Dir, path)
+			if err != nil {
+				return err
+			}
+			return add(filepath.ToSlash(rel), path)
+		})
 		if err != nil {
 			return err
 		}
-		return add(filepath.ToSlash(rel), path)
-	})
-	if err != nil {
-		return err
+		at.Books++
+		tell(at)
 	}
 	return z.Close()
 }
@@ -95,8 +116,14 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, _ *User) error {
 	if err != nil {
 		return bad("%s", err.Error())
 	}
+	if !s.moveLock.TryLock() {
+		return fail{http.StatusConflict, "your library is already moving"}
+	}
+	defer s.moveLock.Unlock()
+	s.moved.Store(&moving{})
+	defer s.moved.Store(nil)
 	pr, pw := io.Pipe()
-	go func() { pw.CloseWithError(s.writeBackup(pw)) }()
+	go func() { pw.CloseWithError(s.writeLibrary(pw, func(m moving) { s.moved.Store(&m) })) }()
 	defer pr.Close()
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Hour)
 	defer cancel()
@@ -121,6 +148,11 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, _ *User) error {
 		return bad("%s", out.Error)
 	}
 	return ok(w)
+}
+
+// moveProgress says how far a running move has come.
+func (s *Server) moveProgress(w http.ResponseWriter, _ *http.Request, _ *User) error {
+	return reply(w, s.moved.Load())
 }
 
 // moveTo checks the address a library may be sent to: encrypted, unless it stays
@@ -249,7 +281,7 @@ func (s *Server) takeBackup(file io.ReaderAt, size int64, tmp string) error {
 
 // Every table a library has, parents before those that point at them.
 var tables = []string{"users", "invites", "settings", "books", "chapters", "blocks", "underlines", "echoes", "messages",
-	"summaries", "services", "usage", "reading_days", "book_settings", "characters", "speakers", "cast_done", "tracks", "recordings"}
+	"summaries", "services", "usage", "reading_days", "book_settings", "characters", "speakers", "cast_done", "tracks", "recordings", "wants", "sent"}
 
 // copyRows brings the rows of another library into this empty one, column by
 // column, so a backup from an older version still fits.

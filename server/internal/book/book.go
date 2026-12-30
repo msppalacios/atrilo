@@ -29,7 +29,8 @@ type Chapter struct {
 type Book struct {
 	Title, Author, Format string
 	Chapters              []Chapter
-	Cover                 []byte // encoded image, may be nil
+	Subjects              []string // what the file says it is about
+	Cover                 []byte   // encoded image, may be nil
 	Images                map[string][]byte
 }
 

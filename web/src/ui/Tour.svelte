@@ -15,7 +15,7 @@
   let n = $state(0)
   let width = $state(0)
   let height = $state(0)
-  let size = $derived(Math.round(Math.max(28, Math.min(60, width / 9, height / 16))))
+  let size = $derived(Math.round(Math.max(28, Math.min(110, width / 9, height / 9))))
   const next = () => (n === pages.length - 1 ? done() : n++)
 </script>
 
@@ -28,10 +28,10 @@
       <div class="leaf" in:fade={{ duration: 260, delay: 160 }} out:fade={{ duration: 140 }}>
         <div class="art" aria-hidden="true">
           {#if pages[n].id === 'listen' && width}
-            <MovingLines lines={['Call me Ishmael.', 'Some years ago,']} pal={MOBY} {size} height={Math.round(size * 3.3)} />
+            <MovingLines lines={['Call me Ishmael.', 'Some years ago,']} pal={MOBY} {size} height={Math.round(size * 2.8)} />
           {:else if pages[n].id === 'ask' && width}
             <p class="bubble">Why does Ishmael go to sea?</p>
-            <MovingLines lines={['To shake off', 'a dark mood.']} pal={MOBY} {size} height={Math.round(size * 3.3)} />
+            <MovingLines lines={['To shake off', 'a dark mood.']} pal={MOBY} {size} height={Math.round(size * 2.8)} />
           {:else if pages[n].id === 'keep'}
             <div class="kept">
               <p class="lit under">It is a way I have of driving off the spleen.</p>
@@ -176,6 +176,7 @@
   }
   h1 {
     font-size: 30px;
+    margin: 0;
   }
   .line {
     color: #bdbab4;
@@ -200,5 +201,56 @@
   }
   .tour > .btn {
     width: 100%;
+  }
+  /* In a window it is laid out like the greeting: the picture across, the words
+     bottom left, the button bottom right. */
+  @media (min-width: 760px) and (min-height: 561px) {
+    .tour {
+      display: grid;
+      grid-template: 'skip skip' auto 'stage stage' 1fr 'dots next' auto / 1fr auto;
+      column-gap: 24px;
+      padding: 0 40px 28px;
+      justify-content: stretch;
+    }
+    .skip {
+      grid-area: skip;
+      justify-self: end;
+    }
+    .stage {
+      grid-area: stage;
+    }
+    .leaf {
+      align-content: stretch;
+      grid-template-rows: 1fr auto auto;
+    }
+    .art {
+      height: auto;
+      align-content: center;
+    }
+    .art .kept {
+      justify-self: center;
+      max-width: 620px;
+    }
+    .art .bubble {
+      font-size: 21px;
+      margin-bottom: 3vh;
+    }
+    h1 {
+      font-size: clamp(38px, 4.4vw, 62px);
+    }
+    .line {
+      font-size: 19px;
+      min-height: 0;
+      max-width: 640px;
+    }
+    .dots {
+      grid-area: dots;
+      align-self: center;
+    }
+    .tour > .btn {
+      grid-area: next;
+      width: auto;
+      min-width: 200px;
+    }
   }
 </style>

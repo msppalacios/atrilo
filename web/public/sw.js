@@ -28,7 +28,7 @@ self.addEventListener('fetch', (e) => {
         if (res.status === 401) await caches.delete(NAME)
         return res
       } catch (err) {
-        const kept = await cache?.match(key, { ignoreVary: true })
+        const kept = await cache?.match(key, { ignoreVary: true, ignoreSearch: !page })
         if (kept) return kept
         throw err
       }

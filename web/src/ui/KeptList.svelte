@@ -17,7 +17,7 @@
   const bookOf = (k: Kept) => books.find((b) => b.id === k.book)
 
   async function saveNote() {
-    if (open) await patch(`/underlines/${open.id}`, { note }).catch(oops)
+    if (open) await patch(`/${open.kind === 'echo' ? 'echoes' : 'underlines'}/${open.id}`, { note }).catch(oops)
     open = null
     changed()
   }
@@ -36,11 +36,11 @@
 </div>
 <div class="cols">
 {#each shown as k (k.kind + k.id)}
-  <article class="in">
+  <article>
     <button class="text" onclick={() => ((open = k), (note = k.note))} aria-label="Options for this line">
       <span class="lit" class:u={k.kind === 'underline'}>{k.text}</span>
     </button>
-    {#if k.kind === 'underline' && k.note}<p class="note">{k.note}</p>{/if}
+    {#if k.note}<p class="note">{k.note}</p>{/if}
     <div class="from mut">
       {#if bookOf(k)}<Cover book={bookOf(k)!} width={20} />{/if}
       <span>{k.title}</span>
@@ -55,9 +55,9 @@
 {#if open}
   <Sheet close={() => (open = null)}>
     <button class="row" onclick={() => ((sharing = open), (open = null))}><Share2 size={20} /><span class="grow">Share</span></button>
+    <label class="field"><span><StickyNote size={14} /> Note</span><textarea bind:value={note} rows="2" maxlength="4000"></textarea></label>
+    <button class="row" onclick={saveNote}><span class="grow">Save the note</span></button>
     {#if open.kind === 'underline'}
-      <label class="field"><span><StickyNote size={14} /> Note</span><textarea bind:value={note} rows="2" maxlength="4000"></textarea></label>
-      <button class="row" onclick={saveNote}><span class="grow">Save the note</span></button>
       <button class="row" onclick={() => go(`/book/${open!.book}#${open!.block}`)}><span class="grow">Go to the page</span></button>
     {/if}
     <button class="row" onclick={remove}><Trash2 size={20} /><span class="grow">Remove</span></button>
@@ -85,9 +85,12 @@
   .cols .empty {
     column-span: all;
   }
+  /* The list fades in as one: WebKit lays animated columns out as a single one
+     until they have settled. */
   .cols {
     columns: 320px;
     column-gap: 64px;
+    animation: appear 0.26s var(--ease-out) backwards;
   }
   article {
     break-inside: avoid;
@@ -124,5 +127,19 @@
   }
   .kind {
     margin-left: auto;
+  }
+  @media (min-width: 900px) {
+    .kinds {
+      gap: 32px;
+      font-size: 19px;
+      margin-bottom: 18px;
+    }
+    .kinds button {
+      padding: 10px 0;
+    }
+    .text span {
+      font-size: 22px;
+      line-height: 34px;
+    }
   }
 </style>

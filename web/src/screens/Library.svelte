@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { Play, Plus, Search, X } from '@lucide/svelte'
-  import { del, get, patch } from '../lib/api'
+  import { Bookmark, ChevronRight, Play, Plus } from '@lucide/svelte'
+  import { del, get, patch, put, post } from '../lib/api'
   import { app, loadBooks } from '../lib/app.svelte'
   import { left, paletteOf, progress } from '../lib/format'
   import { play } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
-  import type { Book, FullBook } from '../lib/types'
+  import type { Block, Book, FullBook } from '../lib/types'
   import AddBook from '../ui/AddBook.svelte'
   import Avatar from '../ui/Avatar.svelte'
   import Cover from '../ui/Cover.svelte'
@@ -22,7 +22,36 @@
   let sure = $state(false)
   let days = $state<string[]>([])
 
+  // Titles kept for later that there is no file for yet.
+  type Want = { id: number; title: string; author: string; source: string }
+  let wants = $state<Want[]>([])
+  let adding = $state<{ title: string; author: string } | null>(null)
+  let wanted = $state<Want | null>(null)
+  const loadWants = () => get<Want[]>('/wants').then((w) => (wants = w)).catch(oops)
+
+  // Adding a book can take its title off that list.
+  const added = () => Promise.all([loadBooks().catch(oops), loadWants()])
+
+  async function keepWant() {
+    if (!adding) return
+    try {
+      await post('/wants', adding)
+      adding = null
+      await loadWants()
+    } catch (e) {
+      oops(e)
+    }
+  }
+
+  async function dropWant() {
+    if (!wanted) return
+    await del(`/wants/${wanted.id}`).catch(oops)
+    wanted = null
+    await loadWants()
+  }
+
   loadBooks().catch(oops)
+  loadWants()
   get<string[]>('/days').then((d) => (days = d)).catch(() => {})
 
   // An audiobook put together with its book is reached from that book.
@@ -30,13 +59,14 @@
   let current = $derived(books.find((b) => b.opened > 0 && b.shelf === 'reading') ?? books[0])
   let shown = $derived(
     books.filter((b) => {
-      if (query) return (b.title + ' ' + b.author).toLowerCase().includes(query.toLowerCase())
+      if (query || searching) return (b.title + ' ' + b.author).toLowerCase().includes(query.toLowerCase())
       if (shelf !== 'all') return b.shelf === shelf
       return b.id !== current?.id
     }),
   )
+  // Want to read is always there: it is where a title without a file is added.
   let shelves = $derived(
-    ([['reading', 'Reading'], ['want', 'Want to read'], ['finished', 'Finished']] as const).filter(([id]) => books.some((b) => b.shelf === id)),
+    ([['reading', 'Reading'], ['want', 'Want to read'], ['finished', 'Finished']] as const).filter(([id]) => id === 'want' || books.some((b) => b.shelf === id)),
   )
   // The last two weeks, oldest first.
   let week = $derived(
@@ -46,6 +76,46 @@
       return days.includes(key)
     }),
   )
+
+  // A window has its own layout: shelves as tabs beside the reading days, and
+  // a whole page for the only book.
+  const windowed = matchMedia('(min-width: 900px)')
+  let wide = $state(windowed.matches)
+  $effect(() => {
+    const change = () => (wide = windowed.matches)
+    windowed.addEventListener('change', change)
+    return () => windowed.removeEventListener('change', change)
+  })
+  const TABS = [['reading', 'Reading'], ['want', 'Want to read'], ['finished', 'Finished']] as const
+  let tab = $state<'reading' | 'want' | 'finished'>('reading')
+  let rest = $derived(books.filter((b) => b.id !== current?.id))
+  let grid = $derived(query || searching ? shown : rest.filter((b) => b.shelf === tab))
+  let alone = $derived(books.length === 1 && !wants.length && !searching && !query)
+
+  // Days in a row, counting back from today, or from yesterday if today has none yet.
+  let streak = $derived.by(() => {
+    const kept = week.toReversed()
+    if (!kept[0]) kept.shift()
+    const end = kept.indexOf(false)
+    return end < 0 ? kept.length : end
+  })
+  let talks = $derived(app.settings.talking !== 'chat' && app.settings.talking !== 'neither')
+
+  // The only book's page quotes it from where the reader is.
+  let quote = $state('')
+  $effect(() => {
+    const b = current
+    quote = ''
+    if (!wide || !alone || !b || b.format === 'audio') return
+    get<FullBook>(`/books/${b.id}`)
+      .then(async (full) => {
+        const chapter = full.chapters.findLast((c) => c.first <= b.position) ?? full.chapters[0]
+        const blocks = await get<Block[]>(`/books/${b.id}/chapters/${chapter.n}`)
+        const text = blocks.find((x) => x.kind === 'p' && x.n >= b.position && x.text.length > 40)?.text ?? ''
+        quote = text.length > 180 ? text.slice(0, text.lastIndexOf(' ', 180)) + '…' : text
+      })
+      .catch(() => {})
+  })
 
   const chapterOf = (b: Book) => (b.position === 0 ? 'New' : `${Math.round(progress(b) * 100)}%, ${left(b)}`)
 
@@ -65,6 +135,25 @@
     await patch(`/books/${b.id}`, { title: b.title, author: b.author, shelf: b.shelf, fiction: b.fiction }).catch(oops)
     editing = null
     await loadBooks().catch(oops)
+  }
+
+  let pick = $state<HTMLInputElement>()
+
+  async function detailsChanged(id: number) {
+    app.covers[id] = Date.now()
+    editing = null
+    await loadBooks().catch(oops)
+  }
+
+  async function newCover() {
+    const file = pick?.files?.[0]
+    const id = editing?.id
+    if (file && id) await put(`/books/${id}/cover`, file).then(() => detailsChanged(id), oops)
+  }
+
+  async function restore() {
+    const id = editing?.id
+    if (id) await post(`/books/${id}/original`).then(() => detailsChanged(id), oops)
   }
 
   async function apart() {
@@ -94,30 +183,146 @@
     for (const e of ['pointerup', 'pointerleave', 'pointercancel']) node.addEventListener(e, () => clearTimeout(timer))
     node.addEventListener('contextmenu', (e) => (e.preventDefault(), clearTimeout(timer), open()))
     node.addEventListener('click', () => !held && go(`/book/${book.id}`))
+    // The list is loaded again after a change, and the same button then stands for the new copy.
+    return { update: (b: Book) => (book = b) }
   }
 </script>
 
+{#snippet add()}
+  <AddBook done={added}>
+    {#snippet children(pick, busy, status)}<button class="rnd gl" aria-label={busy ? status : 'Add a book'} title={busy ? status : undefined} onclick={pick} disabled={busy}>{#if busy}<small>{status.match(/\d+%/)?.[0] ?? '…'}</small>{:else}<Plus size={22} />{/if}</button>{/snippet}
+  </AddBook>
+{/snippet}
+
+{#snippet later(high: number)}
+  {#each wants as w (w.id)}
+    <li class="in">
+      <button onclick={() => (wanted = w)}>
+        <span class="slot"><span class="blank" style="height:{high}px"></span></span>
+        <span class="name">{w.title}</span>
+        <span class="mut by">{w.source || w.author || 'Not in your library yet'}</span>
+      </button>
+    </li>
+  {/each}
+  <li class="in">
+    <button onclick={() => (adding = { title: '', author: '' })}>
+      <span class="slot"><span class="blank" style="height:{high}px"><Plus size={24} /></span></span>
+      <span class="name">Add a title</span>
+      <span class="mut by">No file needed</span>
+    </button>
+  </li>
+{/snippet}
+
+{#snippet reading()}
+  {#if app.settings.streaks !== 'no' && days.length > 0}
+    <button class="streak" onclick={() => go('/days')}>
+      <span><strong>{streak > 1 ? `${streak} days in a row` : 'Reading days'}</strong><small class="mut">{streak > 1 ? 'Reading days' : 'The last two weeks'}</small></span>
+      <span class="ticks" role="img" aria-label="{week.filter(Boolean).length} of the last 14 days">{#each week as on, i (i)}<i class:on></i>{/each}</span>
+      <ChevronRight size={18} />
+    </button>
+  {/if}
+{/snippet}
+
+{#if wide && app.books && books.length && current}
+  <main class="desk" class:alone>
+    <header>
+      <!-- One book: the light is the whole screen. More: it is a card, as on a phone. -->
+      {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} />{/key}
+      <div class="inner top">
+        <div class="head">
+          <h1 class="disp title">Library</h1>
+          <div class="buttons">
+            {@render add()}
+            <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} person={app.user!} /></button>
+          </div>
+        </div>
+        {#if !query && !searching}
+          {#key current.id}
+            <div class="hero in">
+              <button class="art" style:border-radius="{(alone ? 300 : 184) * 0.045}px" use:hold={current} aria-label="Open {current.title}"><Cover book={current} width={alone ? 300 : 184} /></button>
+              <div class="about">
+                <h2 class="disp" class:long={current.title.length > 24}>{current.title}</h2>
+                <p>{current.author}</p>
+                {#if alone && quote}<p class="quote lit">“{quote}”</p>{/if}
+                <div class="actions">
+                  {#if current.format === 'audio' || talks}
+                    <button class="rnd play" aria-label="Listen" onclick={() => listen(current)}><Play size={22} fill="currentColor" /></button>
+                  {/if}
+                  <button class="read" onclick={() => go(`/book/${current.id}`)}>{current.format === 'audio' ? 'Open' : current.position ? 'Keep reading' : 'Read'}</button>
+                  <div class="at">
+                    <span>{chapterOf(current)}</span>
+                    <div class="bar"><i style="width:{progress(current) * 100}%"></i></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          {/key}
+        {/if}
+      </div>
+      {#if alone}
+        <div class="inner">
+          <div class="foot">
+            <AddBook done={added}>
+              {#snippet children(pick, busy, status)}
+                <button class="another" onclick={pick} disabled={busy}>
+                  <span class="plus"><Plus size={24} /></span>
+                  <span><strong>{busy ? status : 'Add another book'}</strong><small class="mut">EPUB, PDF or audiobook.</small></span>
+                </button>
+              {/snippet}
+            </AddBook>
+            <button class="another" onclick={() => (adding = { title: '', author: '' })}>
+              <span class="plus"><Bookmark size={22} /></span>
+              <span><strong>Want to read</strong><small class="mut">Add a title, no file needed.</small></span>
+            </button>
+            {@render reading()}
+          </div>
+        </div>
+      {/if}
+    </header>
+
+    {#if !alone}
+      <div class="inner body">
+        {#if !query && !searching}
+          <div class="tabline">
+            <div class="tabsrow" role="tablist">
+              {#each TABS as [id, name] (id)}
+                <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id)}>{name}<small class="mut">{rest.filter((b) => b.shelf === id).length + (id === 'want' ? wants.length : 0)}</small></button>
+              {/each}
+            </div>
+            {@render reading()}
+          </div>
+        {/if}
+        <ul>
+          {#each grid as b (b.id)}
+            <li class="in">
+              <button use:hold={b}>
+                <span class="slot"><Cover book={b} width={148} /></span>
+                <span class="name">{b.title}</span>
+                <span class="mut by">{b.author}</span>
+              </button>
+            </li>
+          {/each}
+          {#if tab === 'want' && !query && !searching}{@render later(222)}{/if}
+        </ul>
+        {#if !grid.length && (query || tab !== 'want')}<p class="empty">{query ? 'No book matches.' : tab === 'reading' ? 'No other book on the go.' : 'No finished books yet.'}</p>{/if}
+      </div>
+    {/if}
+  </main>
+{:else}
 <main>
   <header class:empty={!current}>
-    {#if current}<Gradient pal={paletteOf(current)} seed={current.id} />{/if}
+    {#if current}<Gradient pal={paletteOf(current)} seed={current.id} book={current} />{/if}
     <div class="inner">
       <div class="head">
         <h1 class="disp title">Library</h1>
         <div class="buttons">
-          <AddBook done={() => loadBooks().catch(oops)}>
+          <AddBook done={added}>
             {#snippet children(pick, busy, status)}<button class="rnd gl" aria-label={busy ? status : 'Add a book'} title={busy ? status : undefined} onclick={pick} disabled={busy}>{#if busy}<small>{status.match(/\d+%/)?.[0] ?? '…'}</small>{:else}<Plus size={22} />{/if}</button>{/snippet}
           </AddBook>
-          <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} /></button>
+          <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} person={app.user!} /></button>
         </div>
       </div>
-      {#if searching}
-        <div class="search gl in">
-          <Search size={19} />
-          <!-- svelte-ignore a11y_autofocus -->
-          <input bind:value={query} placeholder="Title or author" aria-label="Search your books" autofocus />
-          <button aria-label="Close search" onclick={() => ((searching = false), (query = ''))}><X size={19} /></button>
-        </div>
-      {:else if current}
+      {#if current && !query && !searching}
         {#key current.id}
           <div class="now in">
             <button class="art" onclick={() => go(`/book/${current.id}`)} aria-label="Open {current.title}"><Cover book={current} width={118} /></button>
@@ -146,12 +351,12 @@
       <div class="first">
         <h2 class="disp">Add your<br />first book</h2>
         <p class="mut">EPUB, PDF or an audiobook.</p>
-        <AddBook done={() => loadBooks().catch(oops)}>
+        <AddBook done={added}>
           {#snippet children(pick, busy, status)}<button class="btn" onclick={pick} disabled={busy}>{busy ? status : 'Choose a file'}</button>{/snippet}
         </AddBook>
       </div>
     {:else}
-      {#if shelves.length > 1 && !query}
+      {#if books.length && !query}
         <div class="shelves">
           <button class:on={shelf === 'all'} onclick={() => (shelf = 'all')}>All</button>
           {#each shelves as [id, name] (id)}<button class:on={shelf === id} onclick={() => (shelf = id)}>{name}</button>{/each}
@@ -167,9 +372,10 @@
             </button>
           </li>
         {/each}
+        {#if shelf === 'want' && !query}{@render later(160)}{/if}
       </ul>
       {#if query && !shown.length}<p class="empty">No book matches.</p>{/if}
-      {#if app.settings.streaks !== 'no' && days.length > 1 && !query}
+      {#if app.settings.streaks !== 'no' && days.length > 0 && !query}
         <button class="days" onclick={() => go('/days')}>
           <span class="mut">Reading days</span>
           <div role="img" aria-label="{week.filter(Boolean).length} of the last 14 days">{#each week as on, i (i)}<i class:on></i>{/each}</div>
@@ -178,11 +384,17 @@
     {/if}
   </div>
 </main>
+{/if}
 
 {#if editing}
-  <Sheet close={() => (editing = null)} title="Details">
+  <Sheet close={() => (editing = null)} title="Details" kind="form">
     <label class="field"><span>Title</span><input bind:value={editing.title} /></label>
     <label class="field"><span>Author</span><input bind:value={editing.author} /></label>
+    <div class="row">
+      <button class="btn g s" onclick={() => pick?.click()}>Change cover</button>
+      {#if editing.changed}<button class="mut" onclick={restore}>Restore the file's details</button>{/if}
+      <input bind:this={pick} type="file" accept="image/*" hidden onchange={newCover} />
+    </div>
     <label class="field">
       <span>Shelf</span>
       <select bind:value={editing.shelf}><option value="reading">Reading</option><option value="want">Want to read</option><option value="finished">Finished</option></select>
@@ -203,7 +415,22 @@
   </Sheet>
 {/if}
 
-<TabBar on="/" action={() => (searching = true)} />
+{#if adding}
+  <Sheet close={() => (adding = null)} title="Want to read" kind="form">
+    <label class="field"><span>Title</span><input bind:value={adding.title} maxlength="200" /></label>
+    <label class="field"><span>Author</span><input bind:value={adding.author} maxlength="200" /></label>
+    <div class="edit"><button class="btn" disabled={!adding.title.trim()} onclick={keepWant}>Add</button></div>
+  </Sheet>
+{/if}
+
+{#if wanted}
+  <Sheet close={() => (wanted = null)} title={wanted.title} kind="form">
+    <p class="mut">{wanted.author ? wanted.author + '. ' : ''}Not in your library yet.</p>
+    <div class="edit"><button class="btn g" onclick={dropWant}>Remove from the list</button></div>
+  </Sheet>
+{/if}
+
+<TabBar on="/" bind:query bind:searching />
 
 <style>
   main {
@@ -300,17 +527,6 @@
     border-radius: 2px;
     background: #f1efeb;
   }
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    border-radius: 26px;
-    padding: 14px 18px;
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
-  }
   .body {
     padding-top: 14px;
   }
@@ -372,6 +588,16 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .blank {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 2 / 3;
+    max-width: 100%;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px var(--s2);
+    color: var(--mut);
   }
   .days {
     width: 100%;
@@ -445,5 +671,225 @@
     .at {
       max-width: 520px;
     }
+  }
+  .desk {
+    padding-bottom: 40px;
+  }
+  .desk header {
+    padding-bottom: 14px;
+  }
+  .hero {
+    display: flex;
+    gap: 44px;
+    align-items: center;
+    padding-bottom: 30px;
+  }
+  .hero .art {
+    /* The shadow keeps to the cover's corners, which shows on a pale light. */
+    box-shadow: 0 34px 64px -16px rgba(0, 0, 0, 0.7);
+  }
+  .hero .about {
+    flex: 1;
+  }
+  .hero h2 {
+    font-size: 72px;
+    line-height: 1;
+    /* Lifts the title off a bright cover's light without dimming it. */
+    text-shadow: 0 1px 18px rgba(0, 0, 0, 0.35);
+  }
+  .hero h2.long {
+    font-size: 48px;
+  }
+  .hero p {
+    font-size: 20px;
+  }
+  .hero .actions {
+    gap: 22px;
+    align-items: center;
+    margin-top: 34px;
+  }
+  .hero .play {
+    width: 60px;
+    height: 60px;
+    border-radius: 30px;
+    flex: none;
+  }
+  .hero .read {
+    height: 60px;
+    padding: 0 32px;
+    border-radius: 30px;
+    font-size: 18px;
+    white-space: nowrap;
+  }
+  .hero .at {
+    display: grid;
+    gap: 11px;
+    flex: 1;
+    max-width: 340px;
+    margin: 0;
+    font-size: 15.5px;
+  }
+  .hero .bar {
+    flex: none;
+  }
+  .tabline {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    min-height: 56px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 30px;
+  }
+  .tabsrow {
+    display: flex;
+    gap: 34px;
+    align-self: stretch;
+    font-size: 19px;
+    font-weight: 600;
+  }
+  .tabsrow button {
+    color: #8b8882;
+    transition: color 0.2s;
+    border-bottom: 2px solid transparent;
+  }
+  .tabsrow button.on {
+    color: var(--fg);
+    border-color: var(--fg);
+  }
+  .tabsrow small {
+    font-size: 14px;
+    font-weight: 500;
+    margin-left: 8px;
+  }
+  .streak {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    text-align: right;
+    margin-left: auto;
+    padding: 8px 0;
+  }
+  .streak > span:first-child {
+    display: grid;
+    font-size: 15px;
+  }
+  .ticks {
+    display: flex;
+    gap: 5px;
+    align-items: flex-end;
+    height: 32px;
+  }
+  .ticks i {
+    width: 8px;
+    height: 8px;
+    border-radius: 3px;
+    background: var(--s2);
+  }
+  .ticks i.on {
+    height: 32px;
+    background: var(--acc);
+  }
+  .desk ul {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 36px;
+  }
+  .desk .slot,
+  .desk .slot :global(img),
+  .desk .slot :global(span) {
+    max-height: 228px;
+  }
+  .desk .slot {
+    height: 228px;
+  }
+  .desk.alone {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-bottom: 0;
+  }
+  .desk.alone header {
+    border-radius: 0;
+    padding-bottom: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .desk.alone header > .inner {
+    width: 100%;
+  }
+  .desk.alone header > .top {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .desk.alone .hero {
+    flex: 1;
+    gap: 80px;
+    justify-content: center;
+    padding: 0 56px 40px;
+  }
+  .desk.alone .about {
+    flex: 0 1 760px;
+  }
+  .desk.alone .hero h2 {
+    font-size: 96px;
+  }
+  .desk.alone .hero h2.long {
+    font-size: 56px;
+  }
+  .quote {
+    font-size: 27px !important;
+    line-height: 1.55;
+    margin-top: 40px !important;
+  }
+  /* A low window keeps the buttons in sight: the quoted line gives way. */
+  @media (max-height: 780px) {
+    .quote {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin-top: 24px !important;
+    }
+  }
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px 40px;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--line);
+    padding-top: 26px;
+    padding-bottom: 40px;
+  }
+  /* On the light itself, the quiet words and lines are white, not gray. */
+  .desk.alone .foot {
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  .desk.alone .foot :is(small, .mut) {
+    color: rgba(255, 255, 255, 0.74);
+  }
+  .desk.alone .foot .ticks i:not(.on) {
+    background: rgba(255, 255, 255, 0.22);
+  }
+  .another {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    text-align: left;
+  }
+  .another > span:last-child {
+    display: grid;
+  }
+  .plus {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.24);
   }
 </style>

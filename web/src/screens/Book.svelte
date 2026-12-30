@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { looks, spacing, spacings } from '../lib/looks'
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, RotateCcw, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote, Sun, SunDim } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
@@ -18,10 +19,6 @@
 
   let { id, tab }: { id: number; tab: string } = $props()
 
-  const looks = [
-    ['night', 'Night'], ['paper', 'Paper'], ['sand', 'Sand'], ['dusk', 'Dusk'], ['clear', 'Clear'], ['strong', 'Strong'],
-  ]
-
   let book = $state<FullBook | null>(null)
   let blocks = $state<Block[]>([])
   let n = $state(-1) // chapter shown
@@ -31,7 +28,7 @@
   let sheet = $state<'' | 'look' | 'chapters' | 'more' | 'note' | 'who'>('')
   let cast = $state(false) // character voices are on for this book
   let speakers = $state<{ block: number; lines: Line[]; people: Person[] } | null>(null)
-  let selection = $state<{ block: number; text: string; y: number } | null>(null)
+  let selection = $state<{ block: number; text: string; y: number; u?: number } | null>(null)
   let note = $state('')
   let noteFor = $state(0)
   let draft = $state('')
@@ -97,7 +94,20 @@
     blocks = await get<Block[]>(`/books/${id}/chapters/${chapter}`)
     await tick()
     const first = book!.chapters[chapter]?.first
-    if (block !== undefined && block > first) article?.querySelector(`[data-n="${block}"]`)?.scrollIntoView({ block: 'start' })
+    if (paged) {
+      await document.fonts.ready
+      page = 0
+      measure()
+      // Coming back from the next chapter lands on the last page.
+      if (block === Infinity) {
+        page = pages - 1
+        keepPlace()
+      } else {
+        const el = block !== undefined && block > first && flow?.querySelector<HTMLElement>(`[data-n="${block}"]`)
+        page = el ? pageOf(el) : 0
+        remember(block ?? first ?? 0)
+      }
+    } else if (block !== undefined && block > first) article?.querySelector(`[data-n="${block}"]`)?.scrollIntoView({ block: 'start' })
     else scrollTo(0, 0)
   }
 
@@ -121,6 +131,7 @@
       }
       const el = article?.querySelector(`[data-n="${b}"]`)
       if (!el) return
+      if (paged) return void (page = pageOf(el as HTMLElement))
       const r = el.getBoundingClientRect()
       if (r.top < 90 || r.bottom > innerHeight - 190) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     })
@@ -130,7 +141,7 @@
   let timer: ReturnType<typeof setTimeout>
   function scrolled() {
     selection = null
-    if (tab !== 'read' && !wide) return
+    if (paged || (tab !== 'read' && !wide)) return
     clearTimeout(timer)
     timer = setTimeout(() => {
       if (player.playing || !article) return
@@ -152,7 +163,128 @@
     const a = of(s.anchorNode)
     if (!a || a !== of(s.focusNode) || !article?.contains(a) || short) return void (selection = null)
     const rect = s.getRangeAt(0).getBoundingClientRect()
-    selection = { block: Number(a.dataset.n), text: wholeWords(a.textContent ?? '', text), y: rect.bottom }
+    const words = wholeWords(a.textContent ?? '', text)
+    const block = Number(a.dataset.n)
+    selection = { block, text: words, y: rect.bottom, u: underlines.find((u) => u.block === block && u.text.includes(words))?.id }
+  }
+
+  // Pages: the chapter laid out in columns as tall as the screen, one screenful
+  // shown at a time. Two columns where there is room.
+  let paged = $derived(app.settings.turn === 'swipe')
+  let flow = $state<HTMLElement>()
+  let page = $state(0)
+  let pages = $state(1)
+  const stride = () => flow!.clientWidth + parseFloat(getComputedStyle(flow!).columnGap)
+  const pageOf = (el: HTMLElement) => Math.floor((el.offsetLeft + 1) / stride())
+
+  function measure() {
+    if (!paged || !flow) return
+    pages = Math.max(1, Math.ceil((flow.scrollWidth - 1) / stride()))
+    const el = flow.querySelector<HTMLElement>(`[data-n="${at}"]`)
+    page = Math.min(pages - 1, el && at > (book?.chapters[n]?.first ?? 0) ? pageOf(el) : page)
+  }
+
+  // Lay the pages out again when what is on them, or their shape, changes.
+  $effect(() => {
+    void [paged, flow, blocks, short, summary, size, lines.id, look, split, wide, underlines.length]
+    untrack(() => tick().then(() => document.fonts.ready).then(measure))
+  })
+
+  async function turn(by: 1 | -1) {
+    if (!book || !flow) return
+    selection = null
+    const to = page + by
+    if (to < 0) {
+      if (n > 0) await open(n - 1, Infinity).catch(oops)
+      return
+    }
+    if (to >= pages) {
+      if (n < book.chapters.length - 1) await open(n + 1).catch(oops)
+      return
+    }
+    page = to
+    keepPlace()
+  }
+
+  // The place kept is the first paragraph that starts on this page.
+  function keepPlace() {
+    const all = [...flow!.querySelectorAll<HTMLElement>('[data-n]')]
+    const top = all.find((e) => pageOf(e) >= page) ?? all.at(-1)
+    if (top && !player.playing) remember(Number(top.dataset.n))
+  }
+
+  function remember(block: number) {
+    if (!book || block === at) return
+    at = block
+    book.position = block
+    put(`/books/${id}/position`, { block }).catch(() => {})
+  }
+
+  const turning = () => paged && tab === 'read' && !sheet && !sharing
+  function pressed(e: KeyboardEvent) {
+    if (!turning() || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, button')) return
+    const by = ['ArrowRight', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0
+    if (!by) return
+    e.preventDefault()
+    turn(by)
+  }
+
+  // A wheel or two fingers on a trackpad turn one page for each push.
+  let rolled = 0
+  function rolling(e: WheelEvent) {
+    if (!turning() || e.ctrlKey || !article?.contains(e.target as Node)) return
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    const now = performance.now()
+    // What follows a push, while the fingers still glide, is part of it.
+    if (Math.abs(d) < 12) return
+    if (now - rolled > 260) turn(d > 0 ? 1 : -1)
+    rolled = now
+  }
+
+  // The plain page: a tap puts the bars away, and another brings them back.
+  let plain = $state(false)
+  // A tap that only closes a selection leaves the bars as they are.
+  let marked = false
+
+  // A tap on underlined words brings up what can be done with them.
+  function touched(e: MouseEvent) {
+    if (getSelection()?.toString().trim()) return
+    if ((e.target as HTMLElement).closest('button, a')) return
+    const word = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')
+    const k = word && underlines.find((u) => u.id === Number(word.dataset.u))
+    if (word && k) selection = { block: k.block, text: k.text, y: word.getBoundingClientRect().bottom, u: k.id }
+    else if (selection || marked) selection = null
+    else if (paged && e.clientX < article!.getBoundingClientRect().left + article!.clientWidth * 0.25) turn(-1)
+    else if (paged && e.clientX > article!.getBoundingClientRect().right - article!.clientWidth * 0.25) turn(1)
+    else plain = !plain
+  }
+
+  // On a phone a sideways swipe moves between the page, the chat and what was kept.
+  let from: { x: number; y: number } | null = null
+  const touch = (e: TouchEvent) => {
+    const t = e.touches[0]
+    const field = (e.target as HTMLElement).closest('input, textarea, select')
+    from = (wide && !turning()) || e.touches.length > 1 || field ? null : { x: t.clientX, y: t.clientY }
+  }
+  function lift(e: TouchEvent) {
+    if (!from || getSelection()?.toString().trim()) return
+    const dx = e.changedTouches[0].clientX - from.x
+    const dy = e.changedTouches[0].clientY - from.y
+    // The screen's own edges belong to the phone's back gesture.
+    if (from.x < 24 || from.x > innerWidth - 24 || Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return
+    // With pages, a swipe on the page turns it; the bar above changes tabs.
+    if (turning()) return void turn(dx < 0 ? 1 : -1)
+    const next = tabs[tabs.findIndex(([t]) => t === tab) + (dx < 0 ? 1 : -1)]
+    if (next) show(next[0])
+  }
+
+  async function erase() {
+    const u = selection?.u
+    if (!u) return
+    getSelection()?.removeAllRanges()
+    selection = null
+    await del(`/underlines/${u}`).catch(oops)
+    await reloadKept()
   }
 
   // Grow a selection to whole words.
@@ -170,13 +302,14 @@
     const s = selection
     if (!s || !book) return
     try {
-      const made = await post<{ id: number }>('/underlines', { book: id, block: s.block, text: s.text })
+      // Words already underlined keep their underline and its note.
+      const made = s.u ? { id: s.u } : await post<{ id: number }>('/underlines', { book: id, block: s.block, text: s.text })
       getSelection()?.removeAllRanges()
       selection = null
       await reloadKept()
       if (then === 'note') {
         noteFor = made.id
-        note = ''
+        note = kept.find((k) => k.kind === 'underline' && k.id === made.id)?.note ?? ''
         sheet = 'note'
       } else if (then === 'share') sharing = kept.find((k) => k.kind === 'underline' && k.id === made.id) ?? null
     } catch (e) {
@@ -227,18 +360,20 @@
   const show = (t: string) => go(t === 'read' ? `/book/${id}` : `/book/${id}/${t}`, true)
   let look = $derived(app.settings.theme ?? 'night')
   let size = $derived(Number(app.settings.size ?? 20))
-  const step = (by: number) => set({ size: String(Math.min(32, Math.max(15, size + by))) }).catch(oops)
+  let lines = $derived(spacing(app.settings.spacing))
+  let brightness = $derived(Number(app.settings.brightness ?? 100))
 </script>
 
-<svelte:window onscroll={scrolled} />
-<svelte:document onselectionchange={selected} />
+<svelte:window onscroll={scrolled} onkeydown={pressed} onwheel={rolling} onresize={measure} />
+<svelte:document onselectionchange={selected} onpointerdown={() => (marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
 
 {#if missing}
   <div class="page plain"><h1 class="disp title">That book is not here</h1><button class="btn" style="margin-top:20px" onclick={() => go('/')}>Library</button></div>
 {:else if book}
-  <div class="book look-{look}" class:split={wide && split && wants.chat}>
+  <div class="book look-{look}" class:split={wide && split && wants.chat} class:plain={plain && tab === 'read'} class:paged={paged && tab === 'read'}>
     <div class="column">
       <div class="topfade"></div>
+      <span class="quiet" aria-hidden="true">{book.title}</span>
       <header>
         <button class="rnd gl" aria-label="Back to the library" onclick={() => back('/')}><ChevronLeft size={22} /></button>
         {#if wide}
@@ -263,14 +398,15 @@
       </header>
 
       {#if tab === 'read' || (wide && tab !== 'kept')}
-        <article bind:this={article} class="lit in" style="font-size:{size}px;line-height:1.65">
+        <article bind:this={article} class="lit in" onclick={touched} style="font-size:{size}px;line-height:{lines.height}">
+          <div class="flow" bind:this={flow} onloadcapture={measure} style={paged ? `transform:translateX(calc(${-page} * (100% + var(--gap))))` : ''}>
           {#if chapter}
             {#if !short && titled}
               <h1 class="disp" data-n={titled.n}><Passage text={titled.text} underlines={[]} spoken={speaking === titled.n ? { from: player.from, to: player.to } : null} /></h1>
             {:else}
               <h1 class="disp">{chapter.title || book.title}</h1>
             {/if}
-            {#if !book.fiction && wants.chat}
+            {#if !book.fiction && wants.chat && app.settings.short !== 'no'}
               <div class="length"><button class:on={!short} onclick={() => shorten(false)}>Full</button><button class:on={short} onclick={() => shorten(true)}>In short</button></div>
             {/if}
           {/if}
@@ -287,7 +423,7 @@
                 <img src={under(`/api/books/${id}/img/${b.src}`)} alt={b.text} />
               {:else}
                 <svelte:element this={b.kind === 'h' ? 'h2' : b.kind === 'quote' ? 'blockquote' : 'p'} data-n={b.n} class={b.kind}>
-                  <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n).map((u) => u.text)} spoken={speaking === b.n ? { from: player.from, to: player.to } : null} />
+                  <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n)} spoken={speaking === b.n ? { from: player.from, to: player.to } : null} />
                 </svelte:element>
               {/if}
             {/each}
@@ -297,7 +433,11 @@
               {:else}<button class="btn s" onclick={() => finish(book!.id)}>I finished it</button>{/if}
             </div>
           {/if}
+          </div>
         </article>
+        {#if paged}
+          <span class="left" aria-live="polite">{pages - page - 1 === 0 ? 'Last page of this chapter' : `${pages - page - 1} ${pages - page - 1 === 1 ? 'page' : 'pages'} left in this chapter`}</span>
+        {/if}
         <div class="bottomfade"></div>
         {#if chapter && wants.voice && !short}
           <div class="docked"><Player {book} {chapter} block={at} /></div>
@@ -316,7 +456,11 @@
 
   {#if selection}
     <div class="gl pop" style="top:{Math.min(selection.y + 14, innerHeight - 190)}px" role="toolbar" aria-label="Selected words">
-      <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><PenLine size={20} />Underline</button>
+      {#if selection.u}
+        <button onpointerdown={(e) => e.preventDefault()} onclick={erase}><Eraser size={20} />Remove</button>
+      {:else}
+        <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><PenLine size={20} />Underline</button>
+      {/if}
       <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('note')}><StickyNote size={20} />Note</button>
       {#if wants.chat}<button onpointerdown={(e) => e.preventDefault()} onclick={askAbout}><MessageCircle size={20} />Ask</button>{/if}
       {#if cast}<button onpointerdown={(e) => e.preventDefault()} onclick={who}><AudioLines size={20} />Voice</button>{/if}
@@ -324,24 +468,46 @@
     </div>
   {/if}
 
+  {#if tab === 'read' && brightness < 100}<div class="dim" style="opacity:{1 - brightness / 100}"></div>{/if}
+
   {#if sheet === 'look'}
     <Sheet close={() => (sheet = '')}>
       <div class="sizes">
-        <button aria-label="Smaller text" onclick={() => step(-1)} disabled={size <= 15} style="font-size:15px">A</button>
-        <button class="now" onclick={() => set({ size: '20' }).catch(oops)} disabled={size === 20}>
-          <span aria-live="polite">{Math.round((size / 20) * 100)}%</span>
-          <small>{size === 20 ? 'Text size' : 'Reset'}</small>
-        </button>
-        <button aria-label="Larger text" onclick={() => step(1)} disabled={size >= 32} style="font-size:23px">A</button>
+        <span style="font-size:14px">A</span>
+        <input type="range" min="15" max="32" step="1" value={size} aria-label="Text size" style="--at:{((size - 15) / 17) * 100}%"
+          oninput={(e) => (app.settings.size = e.currentTarget.value)} onchange={(e) => set({ size: e.currentTarget.value }).catch(oops)} />
+        <span style="font-size:23px">A</span>
+        <output>{size} px</output>
+        <button aria-label="Reset text size" title="Reset" onclick={() => set({ size: '20' }).catch(oops)} disabled={size === 20}><RotateCcw size={18} /></button>
       </div>
+      <div class="pick" role="group" aria-label="Line spacing">
+        {#each spacings as o, i (o.id)}
+          <button class:on={lines.id === o.id} aria-label={o.name} aria-pressed={lines.id === o.id} title={o.name} onclick={() => set({ spacing: o.id }).catch(oops)}>
+            <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 {11 - 4 - i * 2}h14M4 11h14M4 {11 + 4 + i * 2}h14" /></svg>
+          </button>
+        {/each}
+      </div>
+      <label class="bright">
+        <SunDim size={20} />
+        <input type="range" min="35" max="100" step="5" value={brightness} aria-label="Brightness"
+          oninput={(e) => (app.settings.brightness = e.currentTarget.value)} onchange={(e) => set({ brightness: e.currentTarget.value }).catch(oops)} />
+        <Sun size={20} />
+      </label>
       <div class="swatches">
-        {#each looks as [key, label] (key)}
+        {#each looks as { id: key, name: label } (key)}
           <button class="look-{key}" class:on={look === key} onclick={() => set({ theme: key }).catch(oops)}><span class="lit">Aa</span>{label}</button>
         {/each}
       </div>
+      <label class="row turns">
+        <span class="grow">Turn pages by</span>
+        <select value={paged ? 'swipe' : 'scroll'} onchange={(e) => set({ turn: e.currentTarget.value }).catch(oops)}>
+          <option value="scroll">Scrolling</option>
+          <option value="swipe">Swiping</option>
+        </select>
+      </label>
     </Sheet>
   {:else if sheet === 'chapters'}
-    <Sheet close={() => (sheet = '')} title="Chapters">
+    <Sheet close={() => (sheet = '')} title="Chapters" kind="side">
       {#each book.chapters as c (c.n)}
         <button class="row" onclick={() => ((sheet = ''), show('read'), (at = c.first), open(c.n).catch(oops), player.playing && play(book!, c.first))}>
           <span class="grow">{c.title || `Chapter ${c.n + 1}`}</span>
@@ -354,7 +520,7 @@
       <button class="row" onclick={clearChat}><span class="grow">Clear this chat</span></button>
     </Sheet>
   {:else if sheet === 'who' && speakers}
-    <Sheet close={() => (sheet = '')} title="Who is speaking?">
+    <Sheet close={() => (sheet = '')} title="Who is speaking?" kind="form">
       {#each speakers.lines as line (line.q)}
         <label class="field">
           <span>{line.text}</span>
@@ -366,7 +532,7 @@
       {/each}
     </Sheet>
   {:else if sheet === 'note'}
-    <Sheet close={() => (sheet = '')} title="Note">
+    <Sheet close={() => (sheet = '')} title="Note" kind="form">
       <label class="field"><span>Only you can see it</span><textarea bind:value={note} rows="3" maxlength="4000"></textarea></label>
       <button class="btn" style="width:100%;margin-top:16px" onclick={saveNote}>Save</button>
     </Sheet>
@@ -466,6 +632,8 @@
   article blockquote {
     margin-bottom: 0.7em;
     hyphens: auto;
+    /* Keeps the selection highlight to the paragraph, not out to the window's edges. */
+    position: relative;
     scroll-margin-top: calc(var(--top) + 80px);
   }
   article h2 {
@@ -562,13 +730,47 @@
   }
   .sizes {
     display: flex;
+    align-items: center;
+    gap: 12px;
     background: rgba(255, 255, 255, 0.07);
     border-radius: 26px;
     margin-bottom: 16px;
+    padding: 6px 10px 6px 18px;
+  }
+  .sizes input {
+    flex: 1;
+    min-width: 0;
+    appearance: none;
+    height: 40px;
+    background: linear-gradient(90deg, var(--fg) var(--at), rgba(255, 255, 255, 0.18) var(--at)) center / 100% 4px no-repeat;
+  }
+  .sizes input::-webkit-slider-thumb {
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .sizes input::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .sizes output {
+    min-width: 42px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
   }
   .sizes button {
-    flex: 1;
-    height: 52px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+  }
+  .sizes button:disabled {
+    opacity: 0.35;
   }
   .swatches {
     display: grid;
@@ -642,5 +844,144 @@
   .book.look-strong {
     --line: rgba(0, 0, 0, 0.14);
     --ul: #e2a100;
+  }
+  /* Light pages have light controls, or the title and buttons cannot be seen. */
+  .book:is(.look-paper, .look-sand, .look-clear, .look-strong) header {
+    color: var(--ink);
+    --fg: var(--ink);
+    --glo: rgba(255, 255, 255, 0.66);
+    --sel: rgba(0, 0, 0, 0.09);
+    --mut: rgba(0, 0, 0, 0.58);
+  }
+  .book:is(.look-paper, .look-sand, .look-clear, .look-strong) .docked {
+    --line: rgba(255, 255, 255, 0.16);
+  }
+  .quiet {
+    position: fixed;
+    z-index: 1;
+    top: calc(var(--top) + 18px);
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--mut);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .split .quiet {
+    right: 420px;
+  }
+  .plain .quiet {
+    opacity: 1;
+  }
+  header,
+  .docked {
+    transition:
+      opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      visibility 200ms;
+  }
+  .plain header,
+  .plain .docked {
+    opacity: 0;
+    visibility: hidden;
+  }
+  /* A page turned down: a veil that lets every touch through, under the panels. */
+  .dim {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    pointer-events: none;
+    z-index: 4;
+  }
+  .pick {
+    display: flex;
+    justify-content: space-around;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.07);
+    padding: 4px;
+    margin-bottom: 14px;
+  }
+  .pick button {
+    flex: 1;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 20px;
+    opacity: 0.5;
+  }
+  .pick button.on {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .bright {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 6px;
+    margin-bottom: 18px;
+  }
+  .bright input {
+    flex: 1;
+    accent-color: var(--fg);
+  }
+  /* Pages. */
+  .paged .column {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .paged article {
+    --gap: 48px;
+    box-sizing: border-box;
+    height: 100dvh;
+    overflow: hidden;
+    padding-bottom: calc(var(--bot) + 150px);
+  }
+  .paged .flow {
+    position: relative;
+    height: 100%;
+    column-count: 1;
+    column-gap: var(--gap);
+    column-fill: auto;
+    transition: transform 0.28s var(--ease-out);
+  }
+  .paged img {
+    max-height: 50dvh;
+    break-inside: avoid;
+  }
+  .paged .turn button:not(.btn:not(.g)) {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .paged:not(.split) article {
+      --gap: 112px;
+      max-width: 1100px;
+      padding-inline: 56px;
+    }
+    .paged:not(.split) .flow {
+      column-count: 2;
+    }
+  }
+  .left {
+    position: fixed;
+    z-index: 3;
+    bottom: calc(var(--bot) + 14px);
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--mut);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .split .left {
+    right: 420px;
+  }
+  .plain .left {
+    opacity: 1;
+  }
+  .turns {
+    margin-top: 10px;
   }
 </style>

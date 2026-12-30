@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { X } from '@lucide/svelte'
-  import { ambient, onAmbient, quiet } from '../lib/ambient'
+  import { Volume1, Volume2, X } from '@lucide/svelte'
+  import { ambient, level, onAmbient, quiet } from '../lib/ambient'
   import { get } from '../lib/api'
   import { app, loadBooks, set } from '../lib/app.svelte'
   import { paletteOf } from '../lib/format'
@@ -24,6 +24,10 @@
   let underVoice = $derived(player.playing || player.loading)
   let heard = $derived(chosen !== '' && (alone === chosen || (underVoice && player.book?.format !== 'audio')))
 
+  let loud = $derived(Number(app.settings.soundLevel ?? 70))
+  $effect(() => level(loud))
+  const louder = (v: string) => set({ soundLevel: v }).then(restart).catch(oops)
+
   function pick(id: string) {
     // Before anything is awaited: phones only allow sound that began with a tap.
     if (underVoice && player.book?.format !== 'audio') quiet()
@@ -43,6 +47,14 @@
       <button class:on={!chosen} aria-pressed={!chosen} onclick={() => pick('')}>Off</button>
       {#each sounds as s (s.id)}<button class:on={chosen === s.id} aria-pressed={chosen === s.id} onclick={() => pick(s.id)}>{s.name}</button>{/each}
     </div>
+    {#if chosen}
+      <div class="volume">
+        <Volume1 size={18} />
+        <input type="range" min="0" max="100" value={loud} aria-label="Soundscape volume" style="--at:{loud}%"
+          oninput={(e) => (app.settings.soundLevel = e.currentTarget.value)} onchange={(e) => louder(e.currentTarget.value)} />
+        <Volume2 size={18} />
+      </div>
+    {/if}
     <div class="under">
       <span>{chosen && !heard ? `Tap ${sound?.name ?? ''} to play` : 'Also plays quietly under the voice'}</span>
     </div>
@@ -73,7 +85,7 @@
     width: 100%;
     max-width: 560px;
     margin: 0 auto;
-    padding: 0 20px calc(var(--bot) + 16px);
+    padding: 0 20px calc(var(--bot) + 44px);
   }
   h1 {
     font-size: 64px;
@@ -97,6 +109,34 @@
   }
   .picks button.on {
     color: #fff;
+  }
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: 320px;
+    margin-bottom: 14px;
+    color: #bdbab4;
+  }
+  .volume input {
+    flex: 1;
+    appearance: none;
+    height: 28px;
+    background: linear-gradient(90deg, #f1efeb var(--at), rgba(255, 255, 255, 0.2) var(--at)) center / 100% 3px no-repeat;
+  }
+  .volume input::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    background: #fff;
+  }
+  .volume input::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 8px;
+    background: #fff;
   }
   .under {
     font-size: 15px;

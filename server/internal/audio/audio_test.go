@@ -3,6 +3,7 @@ package audio
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,5 +146,13 @@ func TestSpeechIsKeptSmallPrivateAndCapped(t *testing.T) {
 	p.Forget(1)
 	if _, err := os.Stat(p.speechDir(1)); err == nil {
 		t.Error("speech stayed after the person left")
+	}
+}
+
+func TestMixAt(t *testing.T) {
+	for in, want := range map[string]float64{"rain": -13.6, "rain@70": -13.6, "rain@100": -1.6, "rain@0": -41.6, "rain@loud": -13.6, "rain@900": -1.6} {
+		if name, db := mixAt(in); name != "rain" || math.Abs(db-want) > 0.01 {
+			t.Errorf("mixAt(%q) = %s, %.1f", in, name, db)
+		}
 	}
 }

@@ -46,7 +46,15 @@ type Server struct {
 
 	limiter limiter
 	import1 sync.Mutex // one heavy import at a time
-	seen    sync.Map   // when each person's place was last saved
+	// The move of this library to another server, while one runs.
+	moveLock sync.Mutex
+	// What the owner plays, for the menu of a desktop app.
+	menu  sync.Mutex
+	heard *listening
+	pause int64
+	moved atomic.Pointer[moving]
+	seen  sync.Map // when each person's place was last saved
+	plans sync.Map // what each key had left when last asked
 }
 
 // User is the signed-in person.
@@ -55,6 +63,7 @@ type User struct {
 	Name     string `json:"name"`
 	Owner    bool   `json:"owner"`
 	MayShare bool   `json:"mayShare"`
+	Photo    int64  `json:"photo,omitempty"` // when it was last changed
 	session  int64
 }
 
@@ -91,6 +100,8 @@ func (s *Server) Handler() http.Handler {
 	public("POST /api/join", s.join)
 	// A new server takes a backup in place of its setup.
 	public("POST /api/restore", s.restore)
+	// A new password for the owner, asked for at the desktop app.
+	public("POST /api/reset", s.ownerReset)
 
 	// Signed in.
 	in := func(pattern string, h handler) {
@@ -115,12 +126,17 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/devices", s.devices)
 	in("DELETE /api/devices/{id}", s.deleteDevice)
 	in("PUT /api/password", s.password)
+	in("PATCH /api/me", s.rename)
+	in("PUT /api/me/photo", s.putPhoto)
+	in("DELETE /api/me/photo", s.deletePhoto)
+	in("GET /api/people/{id}/photo", s.photo)
 	in("GET /api/settings", s.getSettings)
 	in("PUT /api/settings", s.putSettings)
 	in("GET /api/days", s.days)
 	in("GET /api/reading-days", s.readingDays)
 	owner("GET /api/backup", s.backup)
 	owner("POST /api/move", s.move)
+	owner("GET /api/move", s.moveProgress)
 	in("GET /api/updates", s.updates)
 
 	in("GET /api/books", s.books)
@@ -129,6 +145,8 @@ func (s *Server) Handler() http.Handler {
 	in("PATCH /api/books/{id}", s.patchBook)
 	in("DELETE /api/books/{id}", s.deleteBook)
 	in("GET /api/books/{id}/cover", s.cover)
+	in("PUT /api/books/{id}/cover", s.putCover)
+	in("POST /api/books/{id}/original", s.original)
 	in("GET /api/books/{id}/audio/{n}", s.track)
 	in("PUT /api/books/{id}/recording", s.putRecording)
 	in("DELETE /api/books/{id}/recording", s.unjoin)
@@ -137,11 +155,22 @@ func (s *Server) Handler() http.Handler {
 	in("PUT /api/books/{id}/position", s.position)
 	in("GET /api/books/{id}/search", s.search)
 
+	in("GET /api/wants", s.wants)
+	in("POST /api/wants", s.addWant)
+	in("DELETE /api/wants/{id}", s.deleteWant)
+
+	in("GET /api/others", s.others)
+	in("GET /api/sent", s.received)
+	in("POST /api/sent", s.sendKept)
+	in("DELETE /api/sent/{id}", s.deleteSent)
+	in("POST /api/sent/{id}/want", s.wantSent)
+
 	in("GET /api/kept", s.kept)
 	in("POST /api/underlines", s.addUnderline)
 	in("PATCH /api/underlines/{id}", s.noteUnderline)
 	in("DELETE /api/underlines/{id}", s.deleteUnderline)
 	in("POST /api/echoes", s.addEcho)
+	in("PATCH /api/echoes/{id}", s.noteEcho)
 	in("DELETE /api/echoes/{id}", s.deleteEcho)
 
 	in("GET /api/chats", s.chats)
@@ -166,6 +195,7 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/books/{id}/lines/{block}", s.lines)
 	in("PUT /api/books/{id}/lines/{block}", s.putLine)
 	in("GET /api/voices", s.voices)
+	in("POST /api/problem", s.problem)
 	in("POST /api/voices/download", s.downloadVoice)
 	in("GET /api/voices/download", s.downloadProgress)
 	in("GET /api/sounds/{id}", s.soundFile)

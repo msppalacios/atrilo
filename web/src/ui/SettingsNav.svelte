@@ -1,28 +1,61 @@
 <script lang="ts">
   // In a window, the parts of Settings sit beside the one that is open.
+  import { BookOpen, ChevronLeft, Gauge, HardDrive, Info, MessageCircle, RefreshCw, Search, Smartphone, User, Users, AudioLines } from '@lucide/svelte'
+  import { get } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { go, route } from '../lib/router.svelte'
   import { hosting } from '../lib/shell'
+  import type { Updates } from '../lib/types'
+  import { notices } from '../lib/updates'
 
-  let parts = $derived(
+  // A dot beside Updates when there is one to install.
+  let waiting = $state(false)
+  get<Updates>('/updates').then((u) => (waiting = notices(u).length > 0)).catch(() => {})
+
+  let query = $state('')
+  const owner = $derived(!!app.user?.owner)
+  // Each part: where, name, icon, shown, and other words it answers to.
+  let groups = $derived(
     (
       [
-        ['/settings/profile', 'You', true],
-        ['/settings', 'Reading', true],
-        ['/settings/services', 'Voice and chat', true],
-        ['/settings/people', 'People', !!app.user?.owner],
-        ['/settings/phone', 'Phone', hosting && !!app.user?.owner],
-        ['/settings/backup', 'Backup', !!app.user?.owner],
-        ['/settings/credits', 'Credits', true],
+        ['You', [
+          ['/settings/profile', 'Profile', User, true, 'account password devices sign out'],
+          ['/settings', 'Reading', BookOpen, true, 'text size color theme talking short chapters days'],
+        ]],
+        ['Models', [
+          ['/settings/voice', 'Voice', AudioLines, true, 'soundscape download storage elevenlabs openai key'],
+          ['/settings/chat', 'Chat', MessageCircle, true, 'model key cloudflare ollama'],
+          ['/settings/spending', 'Spending', Gauge, true, 'usage cost'],
+        ]],
+        [hosting ? 'This computer' : 'This server', [
+          ['/settings/people', 'People', Users, owner, 'invite family'],
+          ['/settings/phone', 'Phone', Smartphone, hosting && owner, 'away from home background running closed'],
+          ['/settings/backup', 'Backup and moving', HardDrive, owner, 'server restore download'],
+          ['/settings/updates', 'Updates', RefreshCw, true, 'version new'],
+        ]],
+        ['Atrilo', [['/settings/credits', 'Credits', Info, true, 'licenses sounds']]],
       ] as const
-    ).filter((p) => p[2]),
+    )
+      .map(([name, parts]) => ({
+        name,
+        parts: parts.filter(([, label, , shown, words]) => shown && `${label} ${words}`.toLowerCase().includes(query.trim().toLowerCase())),
+      }))
+      .filter((g) => g.parts.length),
   )
 </script>
 
 <nav aria-label="Settings">
-  <p class="disp">Settings</p>
-  {#each parts as [path, label] (path)}
-    <button class:on={route.path === path} aria-current={route.path === path ? 'page' : undefined} onclick={() => go(path, true)}>{label}</button>
+  <button class="part" onclick={() => go('/')}><ChevronLeft size={18} />Library</button>
+  <label class="find"><Search size={16} /><input type="search" bind:value={query} placeholder="Search settings" aria-label="Search settings" /></label>
+  {#each groups as g (g.name)}
+    <p class="mut">{g.name}</p>
+    {#each g.parts as [path, label, Icon] (path)}
+      <button class="part" class:on={route.path === path} aria-current={route.path === path ? 'page' : undefined} onclick={() => go(path, true)}>
+        <Icon size={18} />{label}{#if waiting && path === '/settings/updates'}<i aria-label="ready"></i>{/if}
+      </button>
+    {/each}
+  {:else}
+    <p class="mut">Nothing matches.</p>
   {/each}
 </nav>
 
@@ -32,25 +65,72 @@
   }
   @media (min-width: 900px) {
     nav {
-      display: grid;
-      justify-items: start;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
       position: fixed;
-      top: 96px;
-      left: 40px;
-      width: 180px;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 260px;
+      padding: calc(var(--top) + 44px) 14px 24px;
+      overflow: auto;
+      background: #0b0b0c;
+      border-right: 1px solid var(--line);
       z-index: 1;
     }
   }
-  p {
-    font-size: 30px;
-    margin-bottom: 18px;
+  .part {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: none;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 9px;
+    font-size: 15px;
+    text-align: left;
+    color: #c9c6c0;
+    transition: background 0.15s;
   }
-  button {
-    color: var(--mut);
-    padding: 7px 0;
-    transition: color 0.2s;
-  }
-  button.on {
+  .part.on {
+    background: rgba(255, 255, 255, 0.11);
     color: var(--fg);
+    font-weight: 500;
+  }
+  @media (hover: hover) {
+    .part:hover:not(.on) {
+      background: rgba(255, 255, 255, 0.05);
+    }
+  }
+  .find {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    height: 36px;
+    margin-top: 8px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--mut);
+  }
+  .find input {
+    min-width: 0;
+    width: 100%;
+    font-size: 14.5px;
+  }
+  p {
+    font-size: 12.5px;
+    font-weight: 600;
+    margin: 20px 10px 4px;
+  }
+  i {
+    width: 7px;
+    height: 7px;
+    margin-left: auto;
+    border-radius: 4px;
+    background: var(--acc);
   }
 </style>

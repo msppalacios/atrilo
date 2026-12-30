@@ -1,6 +1,8 @@
 import { get, put } from './api'
+import { at } from './base'
 import { clear } from './offline.svelte'
-import type { Book, Settings, State, User } from './types'
+import { say } from './toast.svelte'
+import type { Book, Settings, State, Usage, User } from './types'
 
 export const app = $state({
   ready: false,
@@ -9,7 +11,11 @@ export const app = $state({
   user: null as User | null,
   settings: {} as Settings,
   books: null as Book[] | null,
+  /** Covers changed since the app was opened, so their pictures are asked for again. */
+  covers: {} as Record<number, number>,
 })
+
+export const coverURL = (id: number) => at(`/api/books/${id}/cover`) + (app.covers[id] ? `?v=${app.covers[id]}` : '')
 
 export async function boot() {
   const s = await get<State>('/state')
@@ -18,6 +24,14 @@ export async function boot() {
   app.user = s.user ?? null
   if (app.user) app.settings = await get<Settings>('/settings')
   app.ready = true
+  if (app.user && app.settings.warnNear !== 'no') warnNear().catch(() => {})
+}
+
+// Says so once, on opening, when a key has little left.
+async function warnNear() {
+  const { plans } = await get<Usage>('/usage')
+  const near = plans.find((p) => p.used >= p.limit * 0.8)
+  if (near) say(`${near.used >= near.limit ? 'A service has used up its limit' : 'A service has used 80% of its limit'}. See Settings, Spending.`, 6000)
 }
 
 export function signedOut() {
