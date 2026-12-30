@@ -55,6 +55,7 @@ type User struct {
 	Name     string `json:"name"`
 	Owner    bool   `json:"owner"`
 	MayShare bool   `json:"mayShare"`
+	Photo    int64  `json:"photo,omitempty"` // when it was last changed
 	session  int64
 }
 
@@ -117,6 +118,10 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/devices", s.devices)
 	in("DELETE /api/devices/{id}", s.deleteDevice)
 	in("PUT /api/password", s.password)
+	in("PATCH /api/me", s.rename)
+	in("PUT /api/me/photo", s.putPhoto)
+	in("DELETE /api/me/photo", s.deletePhoto)
+	in("GET /api/people/{id}/photo", s.photo)
 	in("GET /api/settings", s.getSettings)
 	in("PUT /api/settings", s.putSettings)
 	in("GET /api/days", s.days)
@@ -131,6 +136,8 @@ func (s *Server) Handler() http.Handler {
 	in("PATCH /api/books/{id}", s.patchBook)
 	in("DELETE /api/books/{id}", s.deleteBook)
 	in("GET /api/books/{id}/cover", s.cover)
+	in("PUT /api/books/{id}/cover", s.putCover)
+	in("POST /api/books/{id}/original", s.original)
 	in("GET /api/books/{id}/audio/{n}", s.track)
 	in("PUT /api/books/{id}/recording", s.putRecording)
 	in("DELETE /api/books/{id}/recording", s.unjoin)

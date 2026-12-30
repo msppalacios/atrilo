@@ -38,6 +38,29 @@ func Cover(raw []byte) (small []byte, palette string) {
 	return out.Bytes(), string(p)
 }
 
+// Square cuts the middle out of a picture for a portrait, or returns nil if the
+// bytes are not one.
+func Square(raw []byte) []byte {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > 40_000_000 {
+		return nil
+	}
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	b := img.Bounds()
+	side := min(b.Dx(), b.Dy())
+	at := image.Pt(b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2)
+	dst := image.NewRGBA(image.Rect(0, 0, 256, 256))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), img, image.Rectangle{at, at.Add(image.Pt(side, side))}, draw.Over, nil)
+	var out bytes.Buffer
+	if jpeg.Encode(&out, dst, &jpeg.Options{Quality: 86}) != nil {
+		return nil
+	}
+	return out.Bytes()
+}
+
 type lab [3]float64 // OKLab
 
 func dist(a, b lab, lw float64) float64 {

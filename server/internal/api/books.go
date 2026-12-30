@@ -276,6 +276,11 @@ func (s *Server) patchBook(w http.ResponseWriter, r *http.Request, u *User) erro
 	if err := read(w, r, &in); err != nil {
 		return err
 	}
+	if in.Title != nil || in.Author != nil {
+		if err := s.remember(b.ID); err != nil {
+			return err
+		}
+	}
 	set := func(column string, v any) error {
 		_, err := s.Store.DB.Exec("UPDATE books SET "+column+" = ? WHERE id = ?", v, b.ID)
 		return err
@@ -311,6 +316,89 @@ func (s *Server) patchBook(w http.ResponseWriter, r *http.Request, u *User) erro
 		if err := set("checked", true); err != nil {
 			return err
 		}
+	}
+	return ok(w)
+}
+
+// remember keeps a book's own title and author from before the first change.
+func (s *Server) remember(id int64) error {
+	_, err := s.Store.DB.Exec("UPDATE books SET was = json_object('title', title, 'author', author) WHERE id = ? AND was = ''", id)
+	return err
+}
+
+// The cover the file came with, set aside before the first change of cover. An
+// empty file means it came with none.
+const firstCover = "cover.first.jpg"
+
+func (s *Server) putCover(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	raw, err := picture(w, r)
+	if err != nil {
+		return err
+	}
+	small, palette := book.Cover(raw)
+	if small == nil {
+		return bad("that file is not a picture Atrilo can read")
+	}
+	dir := s.Store.BookDir(b.ID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	current, first := filepath.Join(dir, "cover.jpg"), filepath.Join(dir, firstCover)
+	if _, err := os.Stat(first); errors.Is(err, os.ErrNotExist) {
+		old := []byte{}
+		if b.Cover {
+			if old, err = os.ReadFile(current); err != nil {
+				return err
+			}
+		}
+		if err := os.WriteFile(first, old, 0o600); err != nil {
+			return err
+		}
+	}
+	if err := os.WriteFile(current, small, 0o600); err != nil {
+		return err
+	}
+	if _, err := s.Store.DB.Exec("UPDATE books SET cover = 'cover.jpg', palette = ? WHERE id = ?", palette, b.ID); err != nil {
+		return err
+	}
+	return ok(w)
+}
+
+// original puts a book's title, author and cover back as the file had them.
+func (s *Server) original(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	if _, err := s.Store.DB.Exec(`UPDATE books SET title = json_extract(was, '$.title'), author = json_extract(was, '$.author'), was = ''
+		WHERE id = ? AND was != ''`, b.ID); err != nil {
+		return err
+	}
+	dir := s.Store.BookDir(b.ID)
+	old, err := os.ReadFile(filepath.Join(dir, firstCover))
+	if errors.Is(err, os.ErrNotExist) {
+		return ok(w)
+	}
+	if err != nil {
+		return err
+	}
+	cover, palette := "", ""
+	if len(old) > 0 {
+		_, palette = book.Cover(old)
+		cover = "cover.jpg"
+		if err := os.WriteFile(filepath.Join(dir, "cover.jpg"), old, 0o600); err != nil {
+			return err
+		}
+	}
+	if _, err := s.Store.DB.Exec("UPDATE books SET cover = ?, palette = ? WHERE id = ?", cover, palette, b.ID); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, firstCover)); err != nil {
+		return err
 	}
 	return ok(w)
 }
