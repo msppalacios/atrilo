@@ -18,10 +18,10 @@ void main(){vec2 p=gl_FragCoord.xy/R;p.y=1.-p.y;float as=R.y/R.x;vec2 q=vec2(p.x
  float a=0.,k=0.,ws=0.;for(int i=-4;i<=4;i++){float o=float(i)*.11,w=1.-abs(float(i))/5.;fld(q+vec2(o,-o*.12));a+=aa*w;k+=kk*w;ws+=w;}
  a/=ws;k=clamp((k/ws-.18)*1.55,0.,1.);
  float ramp;if(mob>.5){ramp=clamp(.66-(p.y-.3)*.46+(p.x-.5)*.20+shp.w*(1.-p.x)*(1.-p.y)+.05*sin(p.x*2.3+p.y*3.1),0.,1.);}
- else{/* a wide band of light whose height and lean come from the cover */float u=p.y+lay.z*(p.x-.5)+.06*sin(p.x*2.6+seed*1.3)+(a-.5)*.14;float v=(u-lay.x)/lay.y;ramp=clamp(.10+.78*exp(-v*v)+lay.w*(p.x-.5),0.,1.);}
- k=mix(k,ramp,.72);a=mix(a,.5,.72);
+ else{/* light that only falls away, from a height and lean that come from the cover: one wide soft edge, so that no band or shape can form */float u=p.y+lay.z*1.7*(p.x-.5)+.025*sin(p.x*2.2+seed*1.3)+(a-.5)*.07;float c=.32+.6*clamp(lay.x,0.,.6),w=max(.5,lay.y+.3);ramp=clamp(.12+.76*(1.-smoothstep(c-w,c+w,u))+lay.w*1.3*(p.x-.5),0.,1.);}
+ k=mix(k,ramp,mob>.5?.72:.86);a=mix(a,.5,.72);
  float sy=p.y*min(as,.45);float st=n(vec2(q.x*.35+mv.x*.5,sy*26.+seed+mv.y*.4))*.6+n(vec2(q.x*.22-mv.x*.7,sy*70.+mv.y*.6))*.4;
- float s=smoothstep(.15,1.,side<0.?1.-p.x:p.x);k=clamp(k+(st-.5)*.16*s,0.,1.);if(mob>.5)k=clamp(k-shp.w*(1.-.75*smoothstep(.35,1.05,p.x)),0.,1.);col=pal(k);col*=mix(1.,smoothstep(shp.y,shp.x,p.y+(a-.5)*.22+(st-.5)*.03),shp.z)*dimm;}
+ float s=smoothstep(.15,1.,side<0.?1.-p.x:p.x);k=clamp(k+(st-.5)*(mob>.5?.16:.07)*s,0.,1.);if(mob>.5)k=clamp(k-shp.w*(1.-.75*smoothstep(.35,1.05,p.x)),0.,1.);col=pal(k);col*=mix(1.,smoothstep(shp.y,shp.x,p.y+(a-.5)*.22+(st-.5)*.03),shp.z)*dimm;}
  else if(mode<.5){/* field */float s=smoothstep(.15,1.,p.x);k=clamp(k+(st-.5)*(.045*s+live*(.085+.04*s)),0.,1.);k=clamp(k-shp.w*(1.-.75*smoothstep(.35,1.05,p.x)),0.,1.);col=pal(k);float l=mix(1.,smoothstep(shp.y,shp.x,p.y+(a-.5)*.22+(st-.5)*.03),shp.z);col*=l*dimm;}
  else{/* smear */float L=(.08+.8*amp)*(.45+1.05*n(vec2(1.,q.y*7.+t*.35+seed)))*(.72+.56*n(vec2(3.,q.y*46.)));float eu=max(0.,ech.x-p.y);L*=1.+ech.y*eu;float sum=0.,w=0.;float j=h(gl_FragCoord.xy);for(int i=0;i<96;i++){float f=(float(i)+j)/96.;float ww=pow(1.-f,1.35);sum+=texture2D(M,vec2(p.x-f*L,p.y+ (n(vec2(p.x*2.,q.y*3.))-.5)*.004)).r*ww;w+=ww;}float e=sum/w;e=1.-exp(-e*3.1);col=pal(clamp(k*.9+p.x*.34-.08,0.,1.))*e*1.45*dimm;}
  col+=g(floor(gl_FragCoord.xy/px))*(cov>.5?.034:.017)*(.2+.8*smoothstep(0.,.25,max(col.r,max(col.g,col.b))));
