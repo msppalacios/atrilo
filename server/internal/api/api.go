@@ -170,6 +170,7 @@ func (s *Server) Handler() http.Handler {
 	in("PATCH /api/underlines/{id}", s.noteUnderline)
 	in("DELETE /api/underlines/{id}", s.deleteUnderline)
 	in("POST /api/echoes", s.addEcho)
+	in("PATCH /api/echoes/{id}", s.noteEcho)
 	in("DELETE /api/echoes/{id}", s.deleteEcho)
 
 	in("GET /api/chats", s.chats)

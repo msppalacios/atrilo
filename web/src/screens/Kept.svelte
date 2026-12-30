@@ -20,7 +20,7 @@
   loadSent()
   const want = (s: Sent) => post(`/sent/${s.id}/want`).then(() => say('On Want to read, unless you have it already.'), oops)
   const drop = (s: Sent) => del(`/sent/${s.id}`).then(loadSent, oops)
-  let shown = $derived((kept ?? []).filter((k) => (k.text + ' ' + k.note + ' ' + k.title).toLowerCase().includes(query.toLowerCase())))
+  let shown = $derived((kept ?? []).filter((k) => (k.text + ' ' + k.note + ' ' + (k.question ?? '') + ' ' + k.title).toLowerCase().includes(query.toLowerCase())))
 </script>
 
 <main class="page tabs">

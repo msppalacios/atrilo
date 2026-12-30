@@ -15,16 +15,17 @@ type keptRow struct {
 	Author  string `json:"author"`
 	Block   int    `json:"block"`
 	Text    string `json:"text"`
-	Note    string `json:"note"` // for an echo, the question
+	Note    string `json:"note"`
+	Asked   string `json:"question"` // for an echo
 	Created int64  `json:"created"`
 }
 
 func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
 	rows, err := s.Store.DB.Query(`
-		SELECT k.id, 'underline', b.id, b.title, b.author, k.block, k.text, k.note, k.created FROM underlines k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
+		SELECT k.id, 'underline', b.id, b.title, b.author, k.block, k.text, k.note, '', k.created FROM underlines k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
 		UNION ALL
-		SELECT k.id, 'echo', b.id, b.title, b.author, 0, k.text, k.question, k.created FROM echoes k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
-		ORDER BY 9 DESC`, u.ID)
+		SELECT k.id, 'echo', b.id, b.title, b.author, 0, k.text, k.note, k.question, k.created FROM echoes k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
+		ORDER BY 10 DESC`, u.ID)
 	if err != nil {
 		return err
 	}
@@ -32,7 +33,7 @@ func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
 	out := []keptRow{}
 	for rows.Next() {
 		var k keptRow
-		if err := rows.Scan(&k.ID, &k.Kind, &k.Book, &k.Title, &k.Author, &k.Block, &k.Text, &k.Note, &k.Created); err != nil {
+		if err := rows.Scan(&k.ID, &k.Kind, &k.Book, &k.Title, &k.Author, &k.Block, &k.Text, &k.Note, &k.Asked, &k.Created); err != nil {
 			return err
 		}
 		out = append(out, k)
@@ -154,6 +155,15 @@ func (s *Server) mark(uid, bookID int64, block int, paragraph, words string) (in
 }
 
 func (s *Server) noteUnderline(w http.ResponseWriter, r *http.Request, u *User) error {
+	return s.setNote(w, r, u, "UPDATE underlines SET note = ? WHERE id = ? AND user_id = ?")
+}
+
+func (s *Server) noteEcho(w http.ResponseWriter, r *http.Request, u *User) error {
+	return s.setNote(w, r, u, "UPDATE echoes SET note = ? WHERE id = ? AND user_id = ?")
+}
+
+// setNote writes the person's note on something they kept.
+func (s *Server) setNote(w http.ResponseWriter, r *http.Request, u *User, update string) error {
 	var in struct{ Note string }
 	if err := read(w, r, &in); err != nil {
 		return err
@@ -161,7 +171,7 @@ func (s *Server) noteUnderline(w http.ResponseWriter, r *http.Request, u *User) 
 	if len(in.Note) > 4000 {
 		return bad("that note is too long")
 	}
-	if err := changed(s.Store.DB.Exec("UPDATE underlines SET note = ? WHERE id = ? AND user_id = ?", strings.TrimSpace(in.Note), id(r, "id"), u.ID)); err != nil {
+	if err := changed(s.Store.DB.Exec(update, strings.TrimSpace(in.Note), id(r, "id"), u.ID)); err != nil {
 		return err
 	}
 	return ok(w)

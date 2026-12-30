@@ -243,8 +243,14 @@ func TestChatAndListen(t *testing.T) {
 		t.Errorf("sent to the model: %s", asked)
 	}
 	m := regexp.MustCompile(`event: done\ndata: {"id":(\d+)}`).FindStringSubmatch(stream)
-	ana.do("POST", "/api/echoes", map[string]any{"message": json.Number(m[1])}, 200)
-	if got := string(ana.do("GET", "/api/kept", nil, 200)); !strings.Contains(got, "What colour") {
+	echo := idOf(t, ana.do("POST", "/api/echoes", map[string]any{"message": json.Number(m[1])}, 200))
+	ana.do("PATCH", "/api/echoes/"+echo, map[string]string{"note": "remember this"}, 204)
+	ben := someone()
+	var inv struct{ Invite string }
+	json.Unmarshal(ana.do("POST", "/api/invites", nil, 200), &inv)
+	ben.do("POST", "/api/join", map[string]string{"invite": inv.Invite, "name": "Ben", "password": "password2"}, 204)
+	ben.do("PATCH", "/api/echoes/"+echo, map[string]string{"note": "not yours"}, 404)
+	if got := string(ana.do("GET", "/api/kept", nil, 200)); !strings.Contains(got, `"note":"remember this"`) || !strings.Contains(got, "What colour") {
 		t.Errorf("kept: %s", got)
 	}
 

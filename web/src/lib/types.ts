@@ -10,7 +10,7 @@ export type Chapter = { n: number; title: string; first: number; count: number; 
 export type FullBook = Book & { chapters: Chapter[]; tracks?: { file: string; start: number }[] }
 export type Block = { n: number; kind: 'p' | 'h' | 'quote' | 'li' | 'img'; text: string; src?: string }
 export type Kept = {
-  id: number; kind: 'underline' | 'echo'; book: number; title: string; author: string; block: number; text: string; note: string; created: number
+  id: number; kind: 'underline' | 'echo'; book: number; title: string; author: string; block: number; text: string; note: string; question?: string; created: number
 }
 export type Sent = { id: number; from: string; kind: 'underline' | 'echo'; title: string; author: string; text: string; created: number }
 export type Message = { id: number; role: 'user' | 'assistant'; content: string }
