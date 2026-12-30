@@ -4,6 +4,8 @@
 
 ## Start Atrilo
 
+Atrilo uses port 8484. If another app has it, change the first number under `ports` in `compose.yaml` before you start.
+
 ```sh
 git clone https://github.com/msppalacios/atrilo.git
 cd atrilo
