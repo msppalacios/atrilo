@@ -99,7 +99,7 @@
 
 <main>
   <header class:empty={!current}>
-    {#if current}<Gradient pal={paletteOf(current)} seed={current.id} />{/if}
+    {#if current}<Gradient pal={paletteOf(current)} seed={current.id} book={current} />{/if}
     <div class="inner">
       <div class="head">
         <h1 class="disp title">Library</h1>

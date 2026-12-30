@@ -91,7 +91,7 @@
 </script>
 
 <main class="page">
-  {#if book}<div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} /></div>{/if}
+  {#if book}<div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} {book} /></div>{/if}
   <div class="over">
     <Head fallback="/book/{id}" />
     {#if book && data}

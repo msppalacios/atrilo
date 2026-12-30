@@ -1,8 +1,17 @@
 <script lang="ts">
-  // A cover's colors as light. `setup` drifts and warms toward rose on a 16 s loop.
+  // A cover's colors as light. It drifts on a 16 s loop; `setup` also warms toward rose.
+  import { accentAt, compose } from '../lib/compose'
+  import { at } from '../lib/base'
   import { light, mix, type Light } from '../lib/light'
+  import type { Book } from '../lib/types'
 
-  let { pal, seed = 1, setup = false, shp, dim }: { pal: string[]; seed?: number; setup?: boolean; shp?: Light['shp']; dim?: number } = $props()
+  let { pal, seed = 1, book, setup = false, shp, dim }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number } = $props()
+
+  // Where the cover's accent sits, once its picture has been read.
+  let spot = $state<[number, number]>([0.5, 0.5])
+  $effect(() => {
+    if (book?.cover) accentAt(at(`/api/books/${book.id}/cover`), pal[2]).then((a) => (spot = a))
+  })
 
   const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']
   const ROSE = ['#1b1036', '#46245f', '#d9628f', '#ffb3b0']
@@ -23,15 +32,18 @@
     if (!w || !h) return
     // The setup light is a wide picture, cropped on tall screens, never squeezed.
     const wide = setup ? Math.max(w, h * 1.6) : w
-    const r = setup ? 1 : Math.min(devicePixelRatio, 2)
+    // Soft light moving: one device pixel per point is enough, and kinder to the machine.
+    const r = 1
+    const made = compose(pal, seed, spot)
     canvas.width = Math.round(wide * r)
     canvas.height = Math.round(h * r)
     canvas.style.width = wide + 'px'
     canvas.style.left = setup ? Math.min(0, (w - wide) * 0.58) + 'px' : '0px'
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     const draw = (seconds: number) => {
-      if (!setup) return light(canvas, { pal, seed, cov: 1, shp: shp ?? [1.4, 1.6, 1, 0.4], dim: dim ?? 0.95, t: 2 })
       const turn = (2 * Math.PI * seconds) / 16
+      if (!setup)
+        return light(canvas, { ...made, seed, cov: 1, shp: shp ?? [1.4, 1.6, 1, 0.4], dim: dim ?? 0.95, t: 2 + 4.5 * Math.sin(turn), mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)] })
       const m = 0.85 * (0.5 - 0.5 * Math.cos(turn))
       return light(canvas, {
         pal: MOBY.map((c, i) => mix(c, ROSE[i], m)),
@@ -45,7 +57,7 @@
       })
     }
     failed = !draw(0)
-    if (!setup || still || failed) return
+    if (still || failed) return
     let frame = 0
     let last = 0
     const start = performance.now()
