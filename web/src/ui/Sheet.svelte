@@ -107,6 +107,13 @@
   .anchored .sheet :global(.row:last-child) {
     border-bottom: 0;
   }
+  /* Below the window's own buttons, never under them. */
+  :global(.desktop-app) dialog.aside {
+    padding-top: var(--top);
+  }
+  :global(.desktop-app) .aside .sheet {
+    padding-top: 22px;
+  }
   .aside {
     justify-content: flex-start;
     align-items: stretch;

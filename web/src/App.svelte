@@ -64,7 +64,9 @@
 {:else if route.path.startsWith('/settings')}
   <div class="settings">
     <SettingsNav />
-    {#if route.path === '/settings/profile'}
+    {#if route.path === '/settings/reading'}
+      <Reading />
+    {:else if route.path === '/settings/profile'}
       <Profile />
     {:else if route.path === '/settings/phone'}
       <PhoneSetup />
@@ -85,7 +87,7 @@
     {:else if route.path === '/settings/credits'}
       <Credits />
     {:else}
-      {#if screen.wide}<Reading />{:else}<Settings />{/if}
+      {#if screen.wide}<Profile />{:else}<Settings />{/if}
     {/if}
   </div>
 {:else}

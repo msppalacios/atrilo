@@ -46,7 +46,12 @@
   <Setting title="Shorter chapters" about="Offer “In short” on books that explain something.">
     <Toggle on={app.settings.short !== 'no'} label="Shorter chapters" change={(on) => save({ short: on ? 'yes' : 'no' })} />
   </Setting>
-  <Setting title="Reading days" about="Count the days you read and show them in your library.">
+  <Setting title="Reading days" about="Count the days you reach your daily goal and show them in your library.">
+    {#if app.settings.streaks !== 'no'}
+      <select value={app.settings.goal ?? '10'} aria-label="Daily goal" onchange={(e) => save({ goal: e.currentTarget.value })}>
+        {#each ['5', '10', '15', '20', '30', '45', '60', '90', '120'] as g (g)}<option value={g}>{g} min</option>{/each}
+      </select>
+    {/if}
     <Toggle on={app.settings.streaks !== 'no'} label="Reading days" change={(on) => save({ streaks: on ? 'yes' : 'no' })} />
   </Setting>
 </main>

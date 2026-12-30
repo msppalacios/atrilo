@@ -3,6 +3,9 @@
   --top:max(14px,env(safe-area-inset-top));--bot:max(14px,env(safe-area-inset-bottom))}
 :root.desktop-app{--top:42px}
 html{background:#000;color-scheme:dark;overflow-x:clip}
+/* In a window of its own a page stops at its ends, as an app does. */
+.desktop-app,.desktop-app body{overscroll-behavior:none}
+.desktop-app *{overscroll-behavior:contain}
 /* On a wide window the title, the tabs and the buttons share one row. */
 :root{--row:calc(var(--top) + 6px);--ease-out:cubic-bezier(.23,1,.32,1);--ease-in-out:cubic-bezier(.77,0,.175,1);--ease-drawer:cubic-bezier(.32,.72,0,1)}
 body{font-family:'Inter Variable',system-ui,sans-serif;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;letter-spacing:-.012em;font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent}
