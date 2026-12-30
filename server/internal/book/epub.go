@@ -51,6 +51,7 @@ func (a *archive) get(name string) ([]byte, error) {
 type opf struct {
 	Title   []string `xml:"metadata>title"`
 	Creator []string `xml:"metadata>creator"`
+	Subject []string `xml:"metadata>subject"`
 	Meta    []struct {
 		Name    string `xml:"name,attr"`
 		Content string `xml:"content,attr"`
@@ -107,6 +108,7 @@ func parseEPUB(data []byte) (*Book, error) {
 		b.Title = p.Title[0]
 	}
 	b.Author = strings.Join(p.Creator, ", ")
+	b.Subjects = p.Subject
 
 	hrefs, types := map[string]string{}, map[string]string{}
 	var cover, nav, ncx string

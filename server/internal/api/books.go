@@ -165,8 +165,8 @@ func (s *Server) saveBook(uid int64, hash string, b *book.Book, original []byte)
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec("INSERT INTO books(user_id, title, author, format, hash, cover, palette, blocks, words) VALUES (?,?,?,?,?,?,?,?,?)",
-		uid, b.Title, b.Author, b.Format, hash, coverName, palette, total, b.Words())
+	res, err := tx.Exec("INSERT INTO books(user_id, title, author, format, hash, cover, palette, blocks, words, fiction, checked) VALUES (?,?,?,?,?,?,?,?,?,?,1)",
+		uid, b.Title, b.Author, b.Format, hash, coverName, palette, total, b.Words(), b.Fiction())
 	if err != nil {
 		return 0, err
 	}
@@ -306,6 +306,9 @@ func (s *Server) patchBook(w http.ResponseWriter, r *http.Request, u *User) erro
 	}
 	if in.Fiction != nil {
 		if err := set("fiction", *in.Fiction); err != nil {
+			return err
+		}
+		if err := set("checked", true); err != nil {
 			return err
 		}
 	}

@@ -84,6 +84,7 @@ func Open(dir string) (*Store, error) {
 	// Columns added since the first release. A library that has them says so.
 	for _, c := range []string{
 		"books ADD COLUMN finished INTEGER NOT NULL DEFAULT 0",
+		"books ADD COLUMN checked INTEGER NOT NULL DEFAULT 0", // fiction looked at
 		"reading_days ADD COLUMN seconds INTEGER NOT NULL DEFAULT 0",
 		"reading_days ADD COLUMN book_id INTEGER NOT NULL DEFAULT 0",
 	} {

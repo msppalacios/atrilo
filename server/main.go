@@ -202,6 +202,7 @@ func run() error {
 		// Something else may still hold the pipe open, so the app is watched too.
 		go watchParent(os.Getppid(), stop)
 	}
+	go s.CheckFiction(ctx)
 	handler := s.Handler()
 	srv := func() *http.Server {
 		return &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
