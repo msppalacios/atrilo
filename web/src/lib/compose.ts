@@ -1,3 +1,5 @@
+import { lab, shade } from './light'
+
 // Each book gets its own composition of light, taken from its cover: where the
 // cover's accent color sits decides where the light falls.
 
@@ -20,16 +22,21 @@ const luma = (hex: string) => (rgb(hex)[0] * 0.21 + rgb(hex)[1] * 0.72 + rgb(hex
 /** The color that leads: a cover's one loud color counts, even when a pale one covers more of it. */
 export const lead = (pal: string[]) => (pal[4] && spread(pal[2]) < 60 && spread(pal[4]) > 90 ? pal[4] : pal[2])
 
-export function compose(pal: string[], seed: number, at: [number, number]): Composition {
+export function compose(pal: string[], seed: number, at: [number, number], two: string[] = []): Composition {
   let [dark, mid, main, light] = pal
   if (lead(pal) !== main) [main, light] = [lead(pal), lead(pal)]
   // A near black ground with one strong color keeps it. A gray picture does not.
   const gray = spread(mid) < 40 && (spread(main) < 40 || luma(mid) > 0.15)
   let colors = [dark, mid, main, light]
   if (gray) colors = luma(main) > 0.6 && spread(main) < 40 ? PALE : DIM
+  // Two colors sharing a cover: the deeper one is the ground, the other the light.
+  if (two.length === 2) {
+    const [deep, bright] = [...two].sort((a, b) => lab(a)[0] - lab(b)[0])
+    colors = [shade(deep, 0.2), shade(deep, 0.42), bright, bright]
+  }
   const [x, y] = at
   const turn = seed % 2 ? 1 : -1
-  const wash = !gray && y > 0.63 && luma(mid) < 0.35
+  const wash = !gray && !two.length && y > 0.63 && luma(mid) < 0.35
   let lay: Composition['lay']
   // A strong light on a near black cover needs room, or it reads as a stripe.
   if (luma(colors[2]) - luma(colors[0]) > 0.6) lay = [0.16, 0.34, 0.3 * turn, -0.2]
@@ -39,10 +46,14 @@ export function compose(pal: string[], seed: number, at: [number, number]): Comp
   return { pal: colors, lay, side: seed % 3 === 2 && !wash ? -1 : 1, wash }
 }
 
-const found = new Map<string, Promise<[number, number]>>()
+type Read = { at: [number, number]; hues: string[] }
+const found = new Map<string, Promise<Read>>()
 
-/** Where the accent color sits on a cover, each way from 0 to 1. */
-export function accentAt(url: string, accent: string): Promise<[number, number]> {
+/**
+ * What a cover's picture says: where its accent sits, each way from 0 to 1, and
+ * the strong colors that share it, from the top down.
+ */
+export function readCover(url: string, accent: string): Promise<Read> {
   let have = found.get(url)
   if (!have) {
     have = (async () => {
@@ -55,19 +66,52 @@ export function accentAt(url: string, accent: string): Promise<[number, number]>
       const g = canvas.getContext('2d')!
       g.drawImage(image, 0, 0, 60, 90)
       const d = g.getImageData(0, 0, 60, 90).data
-      const a = rgb(accent)
-      let sx = 0
-      let sy = 0
-      let n = 0
-      for (let p = 0; p < d.length; p += 4) {
-        const w = Math.max(0, 1 - Math.hypot(d[p] - a[0], d[p + 1] - a[1], d[p + 2] - a[2]) / 110)
-        sx += (w * ((p / 4) % 60)) / 59
-        sy += (w * Math.floor(p / 240)) / 89
-        n += w
-      }
-      return n ? ([sx / n, sy / n] as [number, number]) : ([0.5, 0.5] as [number, number])
-    })().catch(() => [0.5, 0.5] as [number, number])
+      return { at: spot(d, accent), hues: hues(d) }
+    })().catch(() => ({ at: [0.5, 0.5] as [number, number], hues: [] }))
     found.set(url, have)
   }
   return have
+}
+
+function spot(d: Uint8ClampedArray, accent: string): [number, number] {
+  const a = rgb(accent)
+  let sx = 0
+  let sy = 0
+  let n = 0
+  for (let p = 0; p < d.length; p += 4) {
+    const w = Math.max(0, 1 - Math.hypot(d[p] - a[0], d[p + 1] - a[1], d[p + 2] - a[2]) / 110)
+    sx += (w * ((p / 4) % 60)) / 59
+    sy += (w * Math.floor(p / 240)) / 89
+    n += w
+  }
+  return n ? [sx / n, sy / n] : [0.5, 0.5]
+}
+
+// Two colors that share a cover about evenly, far apart on the wheel. Anything
+// else is left to the palette: more colors than that make a mess.
+function hues(d: Uint8ClampedArray): string[] {
+  type Pixel = { h: number; y: number; c: number[] }
+  const strong: Pixel[] = []
+  for (let p = 0; p < d.length; p += 4) {
+    const c = [d[p], d[p + 1], d[p + 2]]
+    const [L, a, b] = lab('#' + c.map((v) => v.toString(16).padStart(2, '0')).join(''))
+    if (L > 0.4 && Math.hypot(a, b) > 0.1) strong.push({ h: (Math.atan2(b, a) * 180) / Math.PI, y: Math.floor(p / 240), c })
+  }
+  const apart = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180)
+  const groups: Pixel[][] = []
+  let left = strong
+  while (left.length && groups.length < 2) {
+    const bins = new Array(36).fill(0)
+    for (const x of left) bins[Math.floor((x.h + 180) / 10) % 36]++
+    const top = bins.indexOf(Math.max(...bins)) * 10 - 175
+    groups.push(left.filter((x) => apart(x.h, top) <= 28))
+    left = left.filter((x) => apart(x.h, top) > 28)
+  }
+  const share = (g: Pixel[]) => (g.length * 4) / d.length
+  const [first, second] = groups
+  if (!second || share(second) < 0.25 || share(second) < share(first) / 2) return []
+  const height = (g: Pixel[]) => g.reduce((n, x) => n + x.y, 0) / g.length
+  return groups
+    .sort((a, b) => height(a) - height(b))
+    .map((g) => '#' + [0, 1, 2].map((i) => Math.round(g.reduce((n, x) => n + x.c[i], 0) / g.length).toString(16).padStart(2, '0')).join(''))
 }

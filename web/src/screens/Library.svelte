@@ -599,6 +599,8 @@
   .hero h2 {
     font-size: 72px;
     line-height: 1;
+    /* Lifts the title off a bright cover's light without dimming it. */
+    text-shadow: 0 1px 18px rgba(0, 0, 0, 0.35);
   }
   .hero h2.long {
     font-size: 48px;

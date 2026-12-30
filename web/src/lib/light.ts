@@ -94,11 +94,11 @@ export const mix = (a: string, b: string, m: number) =>
     .map((v, i) => Math.round((v * (1 - m) + rgb(b)[i] * m) * 255).toString(16).padStart(2, '0'))
     .join('')
 
-// The limits every cover's colors are held to, so that no cover can make an ugly
-// light: nothing glaring, nothing neon, no hard jump, and white words stay
-// readable anywhere on it. Worked in OKLab, where equal steps look equal.
-const TOP = 0.63 // lightest: keeps 3:1 against the white of a heading
-const STRONG = 0.14
+// A cover's light keeps the cover's own colors. What is held back is only what
+// makes an ugly light: a white or cream patch on a colored ground, and colors
+// past what a cover needs. Worked in OKLab, where equal steps look equal.
+const STRONG = 0.18
+const BRIGHT = 0.78 // the lightest a color may be: a yellow stays yellow without glaring
 
 type Lab = [number, number, number]
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
@@ -131,15 +131,6 @@ function hexOf([L, a, b]: Lab) {
 const within = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v))
 
 const chroma = (c: Lab) => Math.hypot(c[1], c[2])
-const hue = (c: Lab) => ((Math.atan2(c[2], c[1]) * 180) / Math.PI + 360) % 360
-const turned = (c: Lab, h: number): Lab => [c[0], chroma(c) * Math.cos((h * Math.PI) / 180), chroma(c) * Math.sin((h * Math.PI) / 180)]
-
-// Yellow and lime turn to olive once they are no longer bright, so they lean to
-// amber or to green instead.
-function sweet(c: Lab): Lab {
-  const h = hue(c)
-  return chroma(c) < 0.05 || h < 80 || h > 135 ? c : turned(c, h <= 112 ? 74 : 142)
-}
 
 // Lightness L, with the color no stronger than allowed.
 function hold(color: Lab, L: number): Lab {
@@ -149,28 +140,24 @@ function hold(color: Lab, L: number): Lab {
   return [L, a * k, b * k]
 }
 
+/** The same color, no lighter than given. */
+export function shade(hex: string, L: number): string {
+  const c = lab(hex)
+  return hexOf(hold(c, Math.min(c[0], L)))
+}
+
 /** Four colors, dark to light, made safe to draw as a cover's light. */
 export function calm(pal: string[]): string[] {
-  let [dark, mid, main, light] = pal.map(lab).map(sweet)
-  // Two loud colors far apart around the wheel fight, unless the light is warm.
-  const apart = ((hue(main) - hue(mid) + 540) % 360) - 180
-  if (chroma(mid) > 0.06 && chroma(main) > 0.06 && Math.abs(apart) > 100 && !(hue(main) > 20 && hue(main) < 90)) {
-    const near = hue(mid) + Math.sign(apart) * 55
-    ;[main, light] = [turned(main, near), turned(light, near)]
+  const [dark, mid, main, light] = pal.map(lab)
+  const ground = within(mid[0], 0.2, 0.68)
+  // White or cream over a strong color takes that color's hue and stays close
+  // above it, so that it mixes in and does not sit on top as a patch.
+  const soft = (c: Lab): Lab => {
+    const pale = chroma(c) < 0.06
+    if (pale && chroma(mid) > 0.08) return hold([c[0], c[1] + mid[1] * 0.6, c[2] + mid[2] * 0.6], Math.min(c[0], ground + 0.16))
+    return hold(c, Math.min(c[0], pale ? 0.7 : BRIGHT))
   }
-  const ground = within(mid[0], 0.24, 0.5)
-  // The strong light stands clear of its ground, but never far above it.
-  // White or cream over a colored ground takes the ground's own hue and stays
-  // close above it, so that it mixes in and does not sit on top as a patch.
-  const pale = (c: Lab) => chroma(c) < 0.06 && chroma(mid) > 0.035
-  const tint = (c: Lab): Lab => (pale(c) ? [c[0], c[1] + mid[1] * 0.6, c[2] + mid[2] * 0.6] : c)
-  const peak = within(main[0], ground + 0.06, Math.min(TOP, pale(main) ? ground + 0.14 : Math.max(ground + 0.3, 0.58)))
-  return [
-    hold(dark, within(dark[0], 0.14, ground - 0.06)),
-    hold(mid, ground),
-    hold(tint(main), peak),
-    hold(tint(light), within(light[0], peak - 0.04, Math.min(TOP, peak + 0.05))),
-  ].map(hexOf)
+  return [hold(dark, within(dark[0], 0.1, ground)), hold(mid, ground), soft(main), soft(light)].map(hexOf)
 }
 
 /** Draws one frame. Returns false where WebGL is missing. */

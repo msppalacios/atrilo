@@ -1,16 +1,16 @@
 <script lang="ts">
   // A cover's colors as light. It drifts on a 16 s loop; `setup` also warms toward rose.
-  import { accentAt, compose, lead } from '../lib/compose'
+  import { compose, lead, readCover } from '../lib/compose'
   import { at } from '../lib/base'
   import { light, mix, type Light } from '../lib/light'
   import type { Book } from '../lib/types'
 
   let { pal, seed = 1, book, setup = false, shp, dim }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number } = $props()
 
-  // Where the cover's accent sits, once its picture has been read.
-  let spot = $state<[number, number]>([0.5, 0.5])
+  // What the cover's picture says, once it has been read.
+  let read = $state<{ at: [number, number]; hues: string[] }>({ at: [0.5, 0.5], hues: [] })
   $effect(() => {
-    if (book?.cover) accentAt(at(`/api/books/${book.id}/cover`), lead(pal)).then((a) => (spot = a))
+    if (book?.cover) readCover(at(`/api/books/${book.id}/cover`), lead(pal)).then((r) => (read = r))
   })
 
   const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']
@@ -34,7 +34,7 @@
     const wide = setup ? Math.max(w, h * 1.6) : w
     // Soft light moving: one device pixel per point is enough, and kinder to the machine.
     const r = 1
-    const made = compose(pal, seed, spot)
+    const made = compose(pal, seed, read.at, read.hues)
     canvas.width = Math.round(wide * r)
     canvas.height = Math.round(h * r)
     canvas.style.width = wide + 'px'
