@@ -160,6 +160,9 @@ func run() error {
 		return err
 	}
 	defer st.Close()
+	if *child {
+		keepLog(filepath.Join(*data, "atrilo.log"))
+	}
 	player, err := audio.NewPlayer(filepath.Join(*data, "cache"))
 	if err != nil {
 		return err
@@ -261,6 +264,20 @@ func run() error {
 		}
 		return err
 	}
+}
+
+// keepLog also writes the log to a file in the library: a desktop app's output
+// is seen by nobody. One older file is kept, so it cannot keep growing.
+func keepLog(path string) {
+	if i, err := os.Stat(path); err == nil && i.Size() > 1<<20 {
+		os.Rename(path, path+".old")
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		log.Printf("log file: %v", err)
+		return
+	}
+	log.SetOutput(io.MultiWriter(os.Stderr, f))
 }
 
 // watchParent calls gone once the process that started this one has ended.

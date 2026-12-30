@@ -16,6 +16,8 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -52,10 +54,25 @@ type Provider struct {
 	Note    string `json:"note,omitempty"`
 }
 
+// CloudflareModel is the suggested chat model: it runs on the free plan.
+const CloudflareModel = "@cf/google/gemma-4-26b-a4b-it"
+
+// Cloudflare's models that need its paid plan, as its pricing page listed them
+// at the end of 2026.
+var cloudflarePaid = map[string]bool{
+	"@cf/moonshotai/kimi-k2.6": true, "@cf/moonshotai/kimi-k2.7-code": true, "@cf/zai-org/glm-5.2": true,
+	"@cf/zai-org/glm-5.3": true, "@cf/zai-org/glm-5.3-flash": true, "@cf/deepseek-ai/deepseek-v4-flash-0731": true,
+	"@cf/deepseek-ai/deepseek-v4.1-flash-1017": true, "@cf/deepseek-ai/deepseek-v4.1-flash-1214": true,
+	"@cf/deepseek-ai/deepseek-v4-pro-0813": true, "@cf/thinkingmachines/inkling-2-small": true,
+}
+
+// Model names that are for something other than answering questions.
+var notChat = regexp.MustCompile(`(?i)embed|whisper|tts|transcri|moderat|rerank|dall-e|image|guard|speech|audio|realtime|sora`)
+
 // Providers lists the presets. "other" takes any OpenAI-compatible address.
 var Providers = []Provider{
 	{ID: "google", Name: "Google AI Studio", Chat: true, URL: "https://generativelanguage.googleapis.com/v1beta/openai", KeyPage: "https://aistudio.google.com/apikey", Note: "Has a free tier. Free requests may be used to train Google's models."},
-	{ID: "cloudflare", Name: "Cloudflare Workers AI", Chat: true, Voice: true, URL: "https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1", KeyPage: "https://dash.cloudflare.com/?to=/:account/ai/workers-ai", TTS: "@cf/deepgram/aura-2-en", Note: "Has a free daily allowance. Put your account ID in the address."},
+	{ID: "cloudflare", Name: "Cloudflare Workers AI", Chat: true, Voice: true, URL: "https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1", KeyPage: "https://dash.cloudflare.com/?to=/:account/ai/workers-ai", Model: CloudflareModel, TTS: "@cf/deepgram/aura-2-en", Note: "Has a free daily allowance."},
 	{ID: "groq", Name: "Groq", Chat: true, URL: "https://api.groq.com/openai/v1", KeyPage: "https://console.groq.com/keys", Note: "Has a free tier."},
 	{ID: "openrouter", Name: "OpenRouter", Chat: true, URL: "https://openrouter.ai/api/v1", KeyPage: "https://openrouter.ai/settings/keys", Note: "Some models are free, and free models may train on what you send."},
 	{ID: "openai", Name: "OpenAI", Chat: true, Voice: true, URL: "https://api.openai.com/v1", KeyPage: "https://platform.openai.com/api-keys", TTS: "gpt-4o-mini-tts", Note: "Paid."},
@@ -106,7 +123,7 @@ func (s Service) Check() error {
 		return errors.New("the address must start with https://")
 	}
 	if strings.Contains(s.URL, "ACCOUNT_ID") {
-		return errors.New("replace ACCOUNT_ID in the address with your account ID")
+		return errors.New("add your Cloudflare account ID")
 	}
 	return nil
 }
@@ -152,6 +169,8 @@ func (s Service) do(ctx context.Context, method, address string, body any) (*htt
 		res.Body.Close()
 		why := strings.ToLower(string(msg))
 		switch {
+		case strings.Contains(why, "5035"):
+			return nil, errors.New("this model needs Cloudflare's paid plan; choose another")
 		case res.StatusCode == 403, res.StatusCode == 401 && (strings.Contains(why, "permission") || strings.Contains(why, "scope")):
 			return nil, errors.New("this key is not allowed to do this; check its permissions on the provider's key page")
 		case res.StatusCode == 401:
@@ -183,7 +202,12 @@ type Message struct {
 // Chat streams an answer, calling emit for each piece, and returns all of it.
 // The model is given no tools.
 func (s Service) Chat(ctx context.Context, msgs []Message, emit func(string)) (string, error) {
-	res, err := s.do(ctx, "POST", s.base()+"/chat/completions", map[string]any{"model": s.Model, "messages": msgs, "stream": true})
+	body := map[string]any{"model": s.Model, "messages": msgs, "stream": true}
+	if s.Provider == "cloudflare" {
+		// Some models think at length before the first word, which reads as a hang.
+		body["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
+	}
+	res, err := s.do(ctx, "POST", s.base()+"/chat/completions", body)
 	if err != nil {
 		return "", err
 	}
@@ -260,6 +284,9 @@ func (s Service) Models(ctx context.Context) ([]Option, error) {
 		ID      string `json:"id"`
 		Name    string `json:"name"`
 		ModelID string `json:"model_id"`
+		Task    struct {
+			Name string `json:"name"`
+		} `json:"task"`
 	}
 	var wrapped struct {
 		Data   []item `json:"data"`
@@ -279,14 +306,37 @@ func (s Service) Models(ctx context.Context) ([]Option, error) {
 		}
 		if s.Provider == "cloudflare" {
 			o.ID = m.Name
+			if m.Task.Name != "" && m.Task.Name != "Text Generation" {
+				continue
+			}
 		}
 		if o.Name == "" {
 			o.Name = o.ID
 		}
-		if o.ID != "" {
-			out = append(out, o)
+		if o.ID == "" || notChat.MatchString(o.ID) {
+			continue
 		}
+		if s.Provider == "cloudflare" {
+			o.Name = strings.TrimPrefix(o.ID, "@cf/")
+			switch {
+			case o.ID == CloudflareModel:
+				o.Name += " (suggested, free plan)"
+			case cloudflarePaid[o.ID]:
+				o.Name += " (paid plan)"
+			}
+		}
+		out = append(out, o)
 	}
+	// The suggested one first.
+	slices.SortStableFunc(out, func(a, b Option) int {
+		switch {
+		case a.ID == CloudflareModel:
+			return -1
+		case b.ID == CloudflareModel:
+			return 1
+		}
+		return 0
+	})
 	return out, nil
 }
 

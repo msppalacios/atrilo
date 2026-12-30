@@ -134,6 +134,8 @@ export async function play(book: FullBook, block: number) {
     metadata()
   } catch (e) {
     if (mine !== turn) return
+    // Something paused it before it had begun: a cancel, not a failure.
+    if (e instanceof DOMException && e.name === 'AbortError') return stop()
     if (here && e instanceof ApiError && e.status === 0) return await playSaved(here.key, block, mine).catch(fail)
     const why = session ? await get<{ error?: string }>(`/play/${session}/marks`).then((r) => r.error, () => '') : ''
     if (mine !== turn) return
@@ -157,6 +159,9 @@ async function playSaved(key: string, block: number, mine: number) {
 }
 
 function fail(e: unknown) {
+  // Written to the library's log, so a failure can be looked up afterwards.
+  const why = audio.error ? `media error ${audio.error.code} ${audio.error.message}` : `ready ${audio.readyState}, network ${audio.networkState}`
+  post('/problem', { text: `playing: ${e instanceof Error ? e.message : e} (${why})` }).catch(() => {})
   stop()
   oops(e)
 }
@@ -283,6 +288,8 @@ export function sleepFor(choice: number | 'chapter') {
 }
 
 export function toggle() {
+  // Pressed while the voice is still starting: stop waiting for it.
+  if (player.loading && !player.playing) return stop()
   if (audio.paused) {
     quiet()
     // A stream left for long is gone from the server; start again from the same place.

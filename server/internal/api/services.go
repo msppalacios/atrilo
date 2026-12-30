@@ -158,8 +158,10 @@ func (s *Server) checkService(w http.ResponseWriter, r *http.Request, u *User) e
 	defer cancel()
 	out := map[string]any{}
 	// A key may be barred from listing and still do the job, so this is no verdict.
-	models, _ := svc.Models(ctx)
-	out["models"] = models
+	if in.Kind == "chat" {
+		models, _ := svc.Models(ctx)
+		out["models"] = models
+	}
 	switch in.Kind {
 	case "chat":
 		if svc.Model == "" {

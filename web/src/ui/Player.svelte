@@ -82,7 +82,7 @@
       {/if}
       <div class="mid">
         <button aria-label="Back 15 seconds" onclick={() => skip(-15)}><RotateCcw size={24} /></button>
-        <button class="rnd main" aria-label={player.playing ? 'Pause' : 'Play'} onclick={toggle} class:loading={player.loading}>
+        <button class="rnd main" aria-label={player.playing ? 'Pause' : player.loading ? 'Cancel' : 'Play'} onclick={toggle} class:loading={player.loading}>
           {#if player.playing || player.loading}<Pause size={22} fill="currentColor" />{:else}<Play size={22} fill="currentColor" />{/if}
         </button>
         <button aria-label="Forward 15 seconds" onclick={() => skip(15)}><RotateCw size={24} /></button>

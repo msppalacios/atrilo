@@ -169,7 +169,7 @@
         {/each}
       </ul>
       {#if query && !shown.length}<p class="empty">No book matches.</p>{/if}
-      {#if app.settings.streaks !== 'no' && days.length > 1 && !query}
+      {#if app.settings.streaks !== 'no' && days.length > 0 && !query}
         <button class="days" onclick={() => go('/days')}>
           <span class="mut">Reading days</span>
           <div role="img" aria-label="{week.filter(Boolean).length} of the last 14 days">{#each week as on, i (i)}<i class:on></i>{/each}</div>
