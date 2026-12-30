@@ -10,17 +10,13 @@
   import { notices } from '../lib/updates'
   import Avatar from '../ui/Avatar.svelte'
   import Head from '../ui/Head.svelte'
+  import KeepRunning from '../ui/KeepRunning.svelte'
   import Toggle from '../ui/Toggle.svelte'
 
   let people = $state(0)
   let phone = $state('')
   if (app.user?.owner && hosting) get<Phone>('/phone').then((p) => (phone = p.step === 'ready' ? 'On' : p.step === 'off' ? 'Set up' : 'Finish setup')).catch(() => {})
   if (app.user?.owner) get<unknown[]>('/people').then((p) => (people = p.length)).catch(oops)
-
-  // The desktop app stops when it is closed, unless this is on.
-  let background = $state(false)
-  if (app.user?.owner && hosting) get<{ on: boolean }>('/background').then((b) => (background = b.on)).catch(() => {})
-  const keep = (on: boolean) => post<{ on: boolean }>('/background', { on }).then((b) => (background = b.on)).catch(oops)
 
   // What the built-in voice takes on disk, so it can be taken off again.
   let voiceBytes = $state(0)
@@ -85,10 +81,7 @@
   {#if hosting}
     {#if app.user!.owner}
       <button class="row" onclick={() => go('/settings/phone')}><span class="grow">Phone</span><span class="val">{phone}<ChevronRight size={17} /></span></button>
-      <div class="row">
-        <span class="grow">Keep running when closed<br /><small class="mut">{background ? 'Phones reach this computer while it is awake.' : 'Off: closing Atrilo stops it, and phones cannot reach it.'}</small></span>
-        <Toggle on={background} label="Keep running when closed" change={keep} />
-      </div>
+      <KeepRunning />
     {/if}
   {:else}
     <div class="row"><span class="grow">Address</span><span class="val">{location.host}</span></div>

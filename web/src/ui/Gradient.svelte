@@ -2,13 +2,16 @@
   import { coverURL } from '../lib/app.svelte'
   // A cover's colors as light. It drifts on a 16 s loop; `setup` also warms toward rose.
   import { compose, lead, readCover } from '../lib/compose'
+  import { measure, words } from '../lib/legible'
   import { light, mix, type Light } from '../lib/light'
   import type { Book } from '../lib/types'
 
-  let { pal, seed = 1, book, setup = false, shp, dim, fall, onpale }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number
+  let { pal, seed = 1, book, setup = false, shp, dim, fall, onpale, legible = false }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number
     /** Where the light starts to fall away and where it is gone, in pixels from the top. */
     fall?: [number, number]
-    onpale?: (pale: boolean) => void } = $props()
+    onpale?: (pale: boolean) => void
+    /** Keeps whatever the parent writes over the light readable. */
+    legible?: boolean } = $props()
 
   // What the cover's picture says, once it has been read.
   let read = $state<{ at: [number, number]; hues: string[]; colors: { hex: string; share: number }[] }>({ at: [0.5, 0.5], hues: [], colors: [] })
@@ -24,6 +27,17 @@
   let size = $state({ w: 0, h: 0 })
   let failed = $state(false)
   let pale = $state(false)
+  // Counts changes to what is written, so that it is measured again.
+  let written = $state(0)
+  $effect(() => {
+    const host = box.parentElement
+    if (!legible || !host) return
+    const again = () => written++
+    const watch = new MutationObserver((changes) => changes.some((c) => !box.contains(c.target)) && again())
+    watch.observe(host, { childList: true, subtree: true, characterData: true })
+    document.fonts.ready.then(again)
+    return () => watch.disconnect()
+  })
 
   // The screen is told, so that what it writes over a pale light turns dark.
   $effect(() => {
@@ -47,17 +61,20 @@
     // Soft light moving: one device pixel per point is enough, and kinder to the machine.
     const r = 1
     const made = compose(pal, seed, read.at, read.hues, read.colors)
-    pale = made.pale && !setup
+    if (!legible) pale = made.pale && !setup
+    void written
     canvas.width = Math.round(wide * r)
     canvas.height = Math.round(h * r)
     canvas.style.width = wide + 'px'
     canvas.style.left = setup ? Math.min(0, (w - wide) * 0.58) + 'px' : '0px'
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     const falls: Light['shp'] | undefined = fall && [fall[0] / h + 0.06, fall[1] / h, 1, 0.4]
+    // How far the light is held back for the words: toward black, or toward white when negative.
+    let shade = 0
     const draw = (seconds: number) => {
       const turn = (2 * Math.PI * seconds) / 16
       if (!setup)
-        return light(canvas, { ...made, seed, cov: 1, shp: falls ?? ((!made.pale && shp) || [1.4, 1.6, 1, 0.4]), dim: dim ?? 0.94, t: 2 + 4.5 * Math.sin(turn), mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)] })
+        return light(canvas, { ...made, seed, cov: 1, shade, shp: falls ?? ((!made.pale && shp) || [1.4, 1.6, 1, 0.4]), dim: dim ?? 0.94, t: 2 + 4.5 * Math.sin(turn), mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)] })
       const m = 0.85 * (0.5 - 0.5 * Math.cos(turn))
       return light(canvas, {
         pal: MOBY.map((c, i) => mix(c, ROSE[i], m)),
@@ -71,6 +88,33 @@
       })
     }
     failed = !draw(0)
+    if (legible && !failed) {
+      const host = box.parentElement!
+      // Small copies are enough, and even out the grain.
+      const small = document.createElement('canvas')
+      small.width = Math.ceil(w / 4)
+      small.height = Math.ceil(h / 4)
+      const eye = small.getContext('2d', { willReadFrequently: true })!
+      const rects = words(host, box)
+      const from = box.getBoundingClientRect()
+      const seen = measure()
+      // Four moments around the drift.
+      for (const at of still ? [0] : [12, 8, 4, 0]) {
+        draw(at)
+        eye.drawImage(canvas, 0, 0, small.width, small.height)
+        for (const r of rects) {
+          const x = Math.max(0, Math.floor((r.left - from.left) / 4))
+          const y = Math.max(0, Math.floor((r.top - from.top) / 4))
+          const wide = Math.min(small.width - x, Math.ceil(r.width / 4) + 1)
+          const high = Math.min(small.height - y, Math.ceil(r.height / 4) + 1)
+          if (wide > 0 && high > 0) seen.add(eye.getImageData(x, y, wide, high).data)
+        }
+      }
+      const out = seen.result()
+      shade = out.dark ? -out.veil : out.veil
+      pale = out.dark
+      draw(0)
+    }
     if (still || failed) return
     let frame = 0
     let last = 0

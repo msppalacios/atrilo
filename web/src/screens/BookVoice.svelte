@@ -1,18 +1,17 @@
 <script lang="ts">
   import { downloadVoice, percent, type Amount } from '../lib/download'
   // How one book is read. Anything left alone follows the person's own choices.
-  import { ChevronRight } from '@lucide/svelte'
+  import { ChevronLeft, ChevronRight } from '@lucide/svelte'
   import { get, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
   import { paletteOf, WPM } from '../lib/format'
   import { canSave, remove, save as saveChapters, saved } from '../lib/offline.svelte'
   import { restart, setSpeed } from '../lib/player.svelte'
-  import { go } from '../lib/router.svelte'
+  import { back, go } from '../lib/router.svelte'
   import { oops, say } from '../lib/toast.svelte'
   import type { Chapter, FullBook, Voices } from '../lib/types'
   import Cover from '../ui/Cover.svelte'
   import Gradient from '../ui/Gradient.svelte'
-  import Head from '../ui/Head.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import Toggle from '../ui/Toggle.svelte'
 
@@ -88,18 +87,22 @@
     set({ speed: v }).catch(oops)
     setSpeed(Number(v))
   }
-  let pale = $state(false)
 </script>
 
 <main class="page">
-  {#if book}<div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} {book} fall={pale ? [180, 440] : undefined} onpale={(p) => (pale = p)} /></div>{/if}
-  <div class="over">
-    <Head fallback="/book/{id}" />
-    {#if book && data}
-      <div class="what">
-        <Cover {book} width={62} />
-        <h1 class="disp">How this book is read</h1>
+  {#if book}<Gradient pal={paletteOf(book)} seed={book.id} {book} legible />{/if}
+  <div class="top"><button class="rnd gl" aria-label="Back" onclick={() => back(`/book/${id}`)}><ChevronLeft size={22} /></button></div>
+  {#if book && data}
+    <div class="body">
+      <div class="who">
+        <Cover {book} width={240} />
+        <div>
+          <h1 class="disp">{book.title}</h1>
+          <p>{book.author}</p>
+        </div>
       </div>
+      <div class="list">
+        <h2 class="disp">How this book is read</h2>
 
       {#if book.recording}
         <button class="row" onclick={() => go(`/book/${book!.recording}`)}>
@@ -147,8 +150,9 @@
       <button class="row" onclick={() => go('/sounds')}>
         <span class="grow">Soundscape</span><span class="val">{sound}<ChevronRight size={17} /></span>
       </button>
-    {/if}
-  </div>
+      </div>
+    </div>
+  {/if}
 </main>
 
 {#if saving === 'choose' && book}
@@ -185,39 +189,75 @@
 {/if}
 
 <style>
-  /* The light is the window's, not the column's. */
-  .wash {
-    position: absolute;
-    top: 0;
-    left: calc(50% - 50vw);
-    right: calc(50% - 50vw);
-    height: 340px;
-    mask-image: linear-gradient(#000 45%, transparent);
-  }
-  /* A pale light holds only the title, then falls away before the list, which
-     is written light. */
-  .wash:global([data-pale]) {
-    height: 510px;
-    mask-image: none;
-  }
-  .wash:global([data-pale]) + .over .what {
-    margin-bottom: 170px;
-  }
+  /* The cover's light is the whole screen. */
   .page {
     position: relative;
+    max-width: none;
+    padding: calc(var(--top) + 4px) 20px 40px;
   }
-  .over {
+  .top,
+  .body {
     position: relative;
   }
-  .what {
+  .who {
     display: flex;
-    gap: 18px;
+    gap: 16px;
     align-items: center;
-    margin: 8px 0 28px;
+    margin: 14px 0 22px;
   }
-  .what h1 {
+  .who :global(img),
+  .who :global(.lit) {
+    flex: none;
+    box-shadow: 0 22px 44px -12px rgba(0, 0, 0, 0.6);
+  }
+  .who :global(img) {
+    width: 76px !important;
+  }
+  .who h1 {
     font-size: 30px;
     line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+  .who p {
+    margin-top: 6px;
+  }
+  .list h2 {
+    font-size: 19px;
+    margin-bottom: 4px;
+  }
+  /* One ink for every word: the light is only promised to be readable under
+     it at full strength. */
+  .page :global(.mut),
+  .page .val,
+  .page :global(.seg > *) {
+    color: #f1efeb;
+  }
+  /* A tint under a word goes away from its ink, so it never costs contrast. */
+  .page :global(.seg > .on) {
+    background: rgba(0, 0, 0, 0.34);
+  }
+  .page :global(.row) {
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  .page:global([data-pale]),
+  .page:global([data-pale]) :global(.mut),
+  .page:global([data-pale]) .val,
+  .page:global([data-pale]) :global(.seg > *) {
+    color: #1c1710;
+  }
+  /* Under dark ink the cover's shadow stays soft, clear of the words below. */
+  .page:global([data-pale]) .who :global(img),
+  .page:global([data-pale]) .who :global(.lit) {
+    box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.45);
+  }
+  .page:global([data-pale]) :global(.row) {
+    border-color: rgba(28, 23, 16, 0.18);
+  }
+  .page:global([data-pale]) :global(.seg > .on) {
+    background: rgba(255, 255, 255, 0.55);
+  }
+  .page:global([data-pale]) :global([role='switch']:not(.on)) {
+    background: rgba(28, 23, 16, 0.28);
   }
   .val {
     display: flex;
@@ -242,5 +282,36 @@
   }
   .row .seg button {
     padding: 7px 9px;
+  }
+  @media (min-width: 900px) {
+    .page {
+      display: flex;
+      flex-direction: column;
+      padding: 28px 56px 56px;
+    }
+    .body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr minmax(0, 560px);
+      gap: 80px;
+      align-items: center;
+      padding: 0 40px;
+    }
+    .who {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 28px;
+      margin: 0;
+    }
+    .who :global(img) {
+      width: 240px !important;
+    }
+    .who h1 {
+      font-size: 56px;
+    }
+    .list h2 {
+      font-size: 26px;
+      margin-bottom: 10px;
+    }
   }
 </style>

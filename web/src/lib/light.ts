@@ -1,6 +1,6 @@
 // The one light of the app: a cover's colors, smeared the way a voice moves
 // through a line. The shader is the approved one from docs/design/reference.
-const SHADER = `precision highp float;uniform vec2 R;uniform float t,amp,mode,px,seed,dimm;uniform vec3 c0,c1,c2,c3;uniform sampler2D M;uniform vec4 shp;uniform vec2 ech,mv;uniform float live,cov,side,acc,gain,lean,pale;uniform vec3 ac;uniform vec4 lay;
+const SHADER = `precision highp float;uniform vec2 R;uniform float t,amp,mode,px,seed,dimm;uniform vec3 c0,c1,c2,c3;uniform sampler2D M;uniform vec4 shp;uniform vec2 ech,mv;uniform float live,cov,side,acc,gain,lean,pale,sh;uniform vec3 ac;uniform vec4 lay;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float aa,kk;
@@ -28,6 +28,7 @@ void main(){vec2 p=gl_FragCoord.xy/R;p.y=1.-p.y;float as=R.y/R.x;vec2 q=vec2(p.x
  /* yellows turn olive and dirty when only darkened: they go by way of amber */float yl=clamp((min(col.r,col.g)-col.b)*1.6,0.,1.);col.g*=mix(1.,.8+.2*f,yl);/* a pale tint grays when multiplied down: its warmth deepens instead */col*=pow(vec3(f),mix(vec3(1.),vec3(.9,1.03,1.25),pale))*dimm;}
  else if(mode<.5){/* field */float s=smoothstep(.15,1.,p.x);k=clamp(k+(st-.5)*(.045*s+live*(.085+.04*s)),0.,1.);k=clamp(k-shp.w*(1.-.75*smoothstep(.35,1.05,p.x)),0.,1.);col=pal(k);float l=mix(1.,smoothstep(shp.y,shp.x,p.y+(a-.5)*.22+(st-.5)*.03),shp.z);col*=l*dimm;}
  else{/* smear */float L=(.08+.8*amp)*(.45+1.05*n(vec2(1.,q.y*7.+t*.35+seed)))*(.72+.56*n(vec2(3.,q.y*46.)));float eu=max(0.,ech.x-p.y);L*=1.+ech.y*eu;float sum=0.,w=0.;float j=h(gl_FragCoord.xy);for(int i=0;i<96;i++){float f=(float(i)+j)/96.;float ww=pow(1.-f,1.35);sum+=texture2D(M,vec2(p.x-f*L,p.y+ (n(vec2(p.x*2.,q.y*3.))-.5)*.004)).r*ww;w+=ww;}float e=sum/w;e=1.-exp(-e*3.1);col=pal(clamp(k*.9+p.x*.34-.08,0.,1.))*e*1.45*dimm;}
+ /* held back for the words over it: toward black, a yellow by way of amber as ever, or toward white */if(sh>0.){float y2=clamp((min(col.r,col.g)-col.b)*1.6,0.,1.);col.g*=1.-.45*sh*y2;col*=1.-sh;}else col=mix(col,vec3(1.),-sh);
  col+=g(floor(gl_FragCoord.xy/px))*(cov>.5?mix(.034,.014,pale):.017)*(.2+.8*smoothstep(0.,.25,max(col.r,max(col.g,col.b))));
  col+= (h(gl_FragCoord.xy+3.)-.5)/255.;gl_FragColor=vec4(col,1.);}`;
 
@@ -43,6 +44,8 @@ export type Light = {
   shp?: [number, number, number, number]
   ech?: [number, number]
   dim?: number
+  /** How far the light is held back for what is written over it: toward black, or toward white when negative. */
+  shade?: number
   px?: number
   mask?: HTMLCanvasElement
   /** How much more of the cover the ground takes than the light on it. */
@@ -253,7 +256,7 @@ export function light(canvas: HTMLCanvasElement, o: Light): boolean {
   if (o.mask) g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, o.mask)
   g.viewport(0, 0, canvas.width, canvas.height)
   g.uniform2f(at('R'), canvas.width, canvas.height)
-  const scalars = { t: o.t ?? 0, amp: o.amp ?? 0.5, mode: o.mode ?? 0, px: o.px ?? 1.6, seed: o.seed ?? 1, dimm: o.dim ?? 1, live: o.live ?? 0, cov: o.cov ?? 0, side: o.side ?? 1 }
+  const scalars = { t: o.t ?? 0, amp: o.amp ?? 0.5, mode: o.mode ?? 0, px: o.px ?? 1.6, seed: o.seed ?? 1, dimm: o.dim ?? 1, live: o.live ?? 0, cov: o.cov ?? 0, side: o.side ?? 1, sh: o.shade ?? 0 }
   for (const [name, value] of Object.entries(scalars)) g.uniform1f(at(name), value)
   g.uniform4f(at('shp'), ...(o.shp ?? [0.35, 0.95, 1, 0]))
   g.uniform1f(at('acc'), o.accent?.amount ?? 0)
