@@ -21,6 +21,30 @@ type Releases struct {
 	mu      sync.Mutex
 	version string
 	until   time.Time
+	asked   time.Time
+	failed  bool
+}
+
+// again forgets how long the last answer holds, so someone who asks gets a new
+// one. Once a minute at most.
+func (c *Releases) again() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Since(c.asked) > time.Minute {
+		c.until = time.Time{}
+	}
+}
+
+func (c *Releases) lost() bool {
+	if c == nil || c.Latest == "" {
+		return true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.failed
 }
 
 func (c *Releases) newest() string {
@@ -33,7 +57,9 @@ func (c *Releases) newest() string {
 		return c.version
 	}
 	// Ask again soon if this fails, and keep the last answer meanwhile.
-	c.until = time.Now().Add(30 * time.Minute)
+	c.asked = time.Now()
+	c.until = c.asked.Add(30 * time.Minute)
+	c.failed = true
 	req, err := http.NewRequest(http.MethodGet, c.Latest, nil)
 	if err != nil {
 		return c.version
@@ -51,7 +77,7 @@ func (c *Releases) newest() string {
 		return c.version
 	}
 	if v := strings.TrimPrefix(out.Tag, "v"); parseVersion(v) != nil {
-		c.version, c.until = v, time.Now().Add(6*time.Hour)
+		c.version, c.until, c.failed = v, time.Now().Add(6*time.Hour), false
 	}
 	return c.version
 }
@@ -73,8 +99,14 @@ func parseVersion(v string) []int {
 	return out
 }
 
-func (s *Server) updates(w http.ResponseWriter, _ *http.Request, u *User) error {
+func (s *Server) updates(w http.ResponseWriter, r *http.Request, u *User) error {
+	if r.URL.Query().Has("now") {
+		s.Releases.again()
+	}
 	out := map[string]string{"latest": s.Releases.newest()}
+	if r.URL.Query().Has("now") && s.Releases.lost() {
+		out["failed"] = "yes"
+	}
 	if s.Releases != nil {
 		out["page"] = s.Releases.Page
 	}

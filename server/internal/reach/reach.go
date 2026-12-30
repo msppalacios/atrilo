@@ -155,7 +155,7 @@ func (p *Phone) report(ctx context.Context, s State) {
 }
 
 func (p *Phone) run(ctx context.Context, done chan struct{}) {
-	ts := &tsnet.Server{Hostname: p.name, Dir: filepath.Join(p.data, "tailscale"), Logf: func(string, ...any) {}, UserLogf: func(string, ...any) {}}
+	ts := &tsnet.Server{Hostname: p.name, Dir: filepath.Join(p.data, "tailscale"), Logf: func(string, ...any) {}, UserLogf: log.Printf}
 	defer close(done)
 	defer ts.Close()
 	fail := func(err error) {
@@ -174,6 +174,13 @@ func (p *Phone) run(ctx context.Context, done chan struct{}) {
 	if !p.wait(ctx, lc) {
 		return
 	}
+	// Signed in. Opening the address takes a moment, and must not read as
+	// still waiting for the sign-in.
+	p.report(ctx, State{Step: "starting"})
+	slow := time.AfterFunc(2*time.Minute, func() {
+		p.report(ctx, State{Step: "error", Error: "Tailscale did not open the address. Try again."})
+	})
+	defer slow.Stop()
 	ln, err := ts.ListenFunnel("tcp", ":443")
 	if err != nil {
 		fail(err)
@@ -184,6 +191,7 @@ func (p *Phone) run(ctx context.Context, done chan struct{}) {
 		fail(os.ErrNotExist)
 		return
 	}
+	slow.Stop()
 	address := "https://" + names[0]
 	p.address(address)
 	p.report(ctx, State{Step: "ready", Address: address})
@@ -222,6 +230,8 @@ func (p *Phone) wait(ctx context.Context, lc *local.Client) bool {
 					link = "https://login.tailscale.com/admin/dns"
 				}
 				p.report(ctx, State{Step: "allow", Link: link})
+			case st.BackendState == ipn.Starting.String():
+				p.report(ctx, State{Step: "starting"})
 			}
 		}
 		select {

@@ -34,6 +34,18 @@
 
   let updates = $state<Notice[]>([])
   get<Updates>('/updates').then((u) => (updates = notices(u))).catch(() => {})
+  let checked = $state<'' | 'checking' | 'latest' | 'found' | 'failed'>('')
+  async function check() {
+    checked = 'checking'
+    try {
+      const u = await get<Updates>('/updates?now')
+      updates = notices(u)
+      checked = u.failed ? 'failed' : updates.length ? 'found' : 'latest'
+    } catch {
+      checked = 'failed'
+    }
+  }
+  const CHECKED = { '': '', checking: 'Checking', latest: 'Up to date', found: 'See above', failed: 'Could not check. Try again later.' }
 
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
   let voice = $derived.by(() => {
@@ -101,9 +113,14 @@
     <div class="row"><span class="grow">Address</span><span class="val">{location.host}</span></div>
   {/if}
 
+  <h2 class="mut">Updates</h2>
+  <div class="row">
+    <span class="grow">Atrilo {app.version}<br /><small class="mut" role="status">{CHECKED[checked]}</small></span>
+    <button class="mut" disabled={checked === 'checking'} onclick={check}>Check for updates</button>
+  </div>
+
   <footer>
     <button class="mut" onclick={() => go('/settings/credits')}>Credits</button>
-    <span class="mut">Atrilo {app.version}</span>
   </footer>
 </main>
 
