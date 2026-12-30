@@ -1,4 +1,5 @@
 import { get, put } from './api'
+import { at } from './base'
 import { clear } from './offline.svelte'
 import type { Book, Settings, State, User } from './types'
 
@@ -9,7 +10,11 @@ export const app = $state({
   user: null as User | null,
   settings: {} as Settings,
   books: null as Book[] | null,
+  /** Covers changed since the app was opened, so their pictures are asked for again. */
+  covers: {} as Record<number, number>,
 })
+
+export const coverURL = (id: number) => at(`/api/books/${id}/cover`) + (app.covers[id] ? `?v=${app.covers[id]}` : '')
 
 export async function boot() {
   const s = await get<State>('/state')

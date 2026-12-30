@@ -47,7 +47,7 @@
 <main class="page plain">
   <Head />
   <button class="row me" onclick={() => go('/settings/profile')}>
-    <Avatar name={app.user!.name} size={64} />
+    <Avatar name={app.user!.name} person={app.user!} size={64} />
     <span class="grow"><strong class="disp">{app.user!.name}</strong><span class="mut">{app.user!.owner ? 'Owner' : 'Member'}</span></span>
     <ChevronRight size={18} />
   </button>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChevronRight, Play, Plus } from '@lucide/svelte'
-  import { del, get, patch } from '../lib/api'
+  import { del, get, patch, put, post } from '../lib/api'
   import { app, loadBooks } from '../lib/app.svelte'
   import { left, paletteOf, progress } from '../lib/format'
   import { play } from '../lib/player.svelte'
@@ -107,6 +107,25 @@
     await loadBooks().catch(oops)
   }
 
+  let pick = $state<HTMLInputElement>()
+
+  async function detailsChanged(id: number) {
+    app.covers[id] = Date.now()
+    editing = null
+    await loadBooks().catch(oops)
+  }
+
+  async function newCover() {
+    const file = pick?.files?.[0]
+    const id = editing?.id
+    if (file && id) await put(`/books/${id}/cover`, file).then(() => detailsChanged(id), oops)
+  }
+
+  async function restore() {
+    const id = editing?.id
+    if (id) await post(`/books/${id}/original`).then(() => detailsChanged(id), oops)
+  }
+
   async function apart() {
     if (!editing) return
     await del(`/books/${editing.id}/recording`).catch(oops)
@@ -134,6 +153,8 @@
     for (const e of ['pointerup', 'pointerleave', 'pointercancel']) node.addEventListener(e, () => clearTimeout(timer))
     node.addEventListener('contextmenu', (e) => (e.preventDefault(), clearTimeout(timer), open()))
     node.addEventListener('click', () => !held && go(`/book/${book.id}`))
+    // The list is loaded again after a change, and the same button then stands for the new copy.
+    return { update: (b: Book) => (book = b) }
   }
 </script>
 
@@ -162,7 +183,7 @@
           <h1 class="disp title">Library</h1>
           <div class="buttons">
             {@render add()}
-            <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} /></button>
+            <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} person={app.user!} /></button>
           </div>
         </div>
         {#if !query && !searching}
@@ -240,7 +261,7 @@
           <AddBook done={() => loadBooks().catch(oops)}>
             {#snippet children(pick, busy, status)}<button class="rnd gl" aria-label={busy ? status : 'Add a book'} title={busy ? status : undefined} onclick={pick} disabled={busy}>{#if busy}<small>{status.match(/\d+%/)?.[0] ?? '…'}</small>{:else}<Plus size={22} />{/if}</button>{/snippet}
           </AddBook>
-          <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} /></button>
+          <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} person={app.user!} /></button>
         </div>
       </div>
       {#if current && !query && !searching}
@@ -310,6 +331,11 @@
   <Sheet close={() => (editing = null)} title="Details" kind="form">
     <label class="field"><span>Title</span><input bind:value={editing.title} /></label>
     <label class="field"><span>Author</span><input bind:value={editing.author} /></label>
+    <div class="row">
+      <button class="btn g s" onclick={() => pick?.click()}>Change cover</button>
+      {#if editing.changed}<button class="mut" onclick={restore}>Restore the file's details</button>{/if}
+      <input bind:this={pick} type="file" accept="image/*" hidden onchange={newCover} />
+    </div>
     <label class="field">
       <span>Shelf</span>
       <select bind:value={editing.shelf}><option value="reading">Reading</option><option value="want">Want to read</option><option value="finished">Finished</option></select>

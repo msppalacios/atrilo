@@ -32,6 +32,7 @@ type bookRow struct {
 	Palette  json.RawMessage `json:"palette,omitempty"`
 	Shelf    string          `json:"shelf"`
 	Fiction  bool            `json:"fiction"`
+	Changed  bool            `json:"changed,omitempty"` // details differ from the file's own
 	Blocks   int             `json:"blocks"`
 	Words    int             `json:"words"`
 	Position int             `json:"position"`
@@ -46,11 +47,11 @@ type bookRow struct {
 
 const bookColumns = `id, title, author, format, cover, palette, shelf, fiction, blocks, words, position, opened, added, finished,
 	coalesce((SELECT audio_id FROM recordings WHERE book_id = books.id), 0),
-	coalesce((SELECT book_id FROM recordings WHERE audio_id = books.id), 0)`
+	coalesce((SELECT book_id FROM recordings WHERE audio_id = books.id), 0), was != ''`
 
 func scanBook(row interface{ Scan(...any) error }) (b bookRow, err error) {
 	var cover, palette string
-	err = row.Scan(&b.ID, &b.Title, &b.Author, &b.Format, &cover, &palette, &b.Shelf, &b.Fiction, &b.Blocks, &b.Words, &b.Position, &b.Opened, &b.Added, &b.Finished, &b.Recording, &b.Of)
+	err = row.Scan(&b.ID, &b.Title, &b.Author, &b.Format, &cover, &palette, &b.Shelf, &b.Fiction, &b.Blocks, &b.Words, &b.Position, &b.Opened, &b.Added, &b.Finished, &b.Recording, &b.Of, &b.Changed)
 	b.Cover = cover != ""
 	if palette != "" {
 		b.Palette = json.RawMessage(palette)
@@ -359,6 +360,9 @@ func (s *Server) putCover(w http.ResponseWriter, r *http.Request, u *User) error
 			return err
 		}
 	}
+	if err := s.remember(b.ID); err != nil {
+		return err
+	}
 	if err := os.WriteFile(current, small, 0o600); err != nil {
 		return err
 	}
@@ -446,7 +450,8 @@ func (s *Server) cover(w http.ResponseWriter, r *http.Request, u *User) error {
 	if !b.Cover {
 		return errNotFound
 	}
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	// The cover can be changed, so a browser asks each time whether it has.
+	w.Header().Set("Cache-Control", "private, no-cache")
 	http.ServeFile(w, r, filepath.Join(s.Store.BookDir(b.ID), "cover.jpg"))
 	return nil
 }

@@ -3,7 +3,7 @@ import Hls from 'hls.js/light'
 import { quiet } from './ambient'
 import { ApiError, get, post, put } from './api'
 import { holding, load, signature } from './offline.svelte'
-import { app } from './app.svelte'
+import { app, coverURL } from './app.svelte'
 import { finish } from './finish'
 import { at } from './base'
 import { oops } from './toast.svelte'
@@ -328,7 +328,7 @@ function metadata() {
     artist: b.author,
     album: b.title,
     // Android puts this picture on the lock screen and the notification.
-    artwork: [b.cover ? { src: at(`/api/books/${b.id}/cover`) } : { src: at('/icon-512.png'), sizes: '512x512', type: 'image/png' }],
+    artwork: [b.cover ? { src: coverURL(b.id) } : { src: at('/icon-512.png'), sizes: '512x512', type: 'image/png' }],
   })
   const actions: [MediaSessionAction, () => void][] = [
     ['play', toggle],

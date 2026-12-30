@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { coverURL } from '../lib/app.svelte'
   // A cover's colors as light. It drifts on a 16 s loop; `setup` also warms toward rose.
   import { compose, lead, readCover } from '../lib/compose'
-  import { at } from '../lib/base'
   import { light, mix, type Light } from '../lib/light'
   import type { Book } from '../lib/types'
 
@@ -10,7 +10,7 @@
   // What the cover's picture says, once it has been read.
   let read = $state<{ at: [number, number]; hues: string[]; one: boolean }>({ at: [0.5, 0.5], hues: [], one: false })
   $effect(() => {
-    if (book?.cover) readCover(at(`/api/books/${book.id}/cover`), lead(pal)).then((r) => (read = r))
+    if (book?.cover) readCover(coverURL(book.id), lead(pal)).then((r) => (read = r))
   })
 
   const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']

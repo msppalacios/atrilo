@@ -50,7 +50,7 @@
   <p class="mut">Everyone gets a private library, chats and notes.</p>
   {#each people as p (p.id)}
     <button class="row" disabled={p.owner} onclick={() => ((open = { ...p }), (sure = false))}>
-      <Avatar name={p.name} size={42} />
+      <Avatar name={p.name} person={p} size={42} />
       <span class="grow">{p.name}</span>
       <span class="mut">{p.owner ? 'Owner' : p.mayShare ? 'Uses your models' : 'Uses own key'}</span>
     </button>
