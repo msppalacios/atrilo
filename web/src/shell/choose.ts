@@ -72,7 +72,13 @@ document.querySelector('#server form')!.addEventListener('submit', (e) => {
 })
 
 // A phone is added later, from the app.
-document.querySelector('#here')!.addEventListener('click', () => (location.href = 'atrilo://local?phone=0'))
+// Starting takes a moment, so say so, once.
+const here = document.querySelector<HTMLButtonElement>('#here')!
+here.addEventListener('click', () => {
+  here.disabled = true
+  here.querySelector('.sub')!.textContent = 'Starting…'
+  location.href = 'atrilo://local?phone=0'
+})
 
 // The greeting comes first, once: the app says when this is its first start.
 const opening = document.querySelector<HTMLElement>('#opening')!

@@ -63,7 +63,8 @@ final class LocalServer {
     private let port: UInt16
     private let data: URL
     private let input = Pipe()
-    private(set) var lastLine = ""
+    /// What went wrong, in the server's words for people.
+    private(set) var problem = ""
 
     init(phone: Bool) throws {
         self.phone = phone
@@ -93,8 +94,10 @@ final class LocalServer {
                     let address = line[at.lowerBound...].split(separator: " ").first.map(String.init) ?? ""
                     DispatchQueue.main.async { URL(string: address).map { _ = NSWorkspace.shared.open($0) } }
                 }
-                let text = String(line)
-                DispatchQueue.main.async { self?.lastLine = text }
+                if line.hasPrefix("problem: ") {
+                    let text = String(line.dropFirst("problem: ".count))
+                    DispatchQueue.main.async { self?.problem = text }
+                }
             }
         }
         try process.run()
@@ -168,7 +171,19 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     /// The address whose pages belong in this window. Nil on the first screen.
     private var origin: URL?
 
+    /// An earlier copy still running, such as one that was removed, is asked to
+    /// quit, so that only this one uses the library.
+    private func quitOtherCopies() {
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .filter { $0 != NSRunningApplication.current }
+        for other in others { other.terminate() }
+        for _ in 0..<80 where others.contains(where: { !$0.isTerminated }) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+    }
+
     func applicationDidFinishLaunching(_ note: Notification) {
+        quitOtherCopies()
         if Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil {
             updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         }
@@ -251,11 +266,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         case .unset: choose(first: true)
         case .server(let url): open(url, at: url)
         case .local(let phone):
+            // One that is already running has to be gone first.
+            stopServer()
             do {
                 server = try LocalServer(phone: phone)
                 wait()
             } catch {
-                choose("The server did not start: \(error.localizedDescription)")
+                NSLog("The server did not start: %@", error.localizedDescription)
+                choose("Atrilo could not start. Download it again.")
             }
         }
     }
@@ -297,7 +315,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                 self.open(server.url, at: page)
             } else if !server.process.isRunning || tries > 200 {
                 timer.invalidate()
-                let problem = server.lastLine.isEmpty ? "The server did not start." : server.lastLine
+                let problem = server.problem.isEmpty ? "Atrilo could not start. Restart this Mac, then open Atrilo again." : server.problem
                 self.stopServer()
                 self.choose(problem)
             }
@@ -320,7 +338,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                 return
             }
             // Only the first screen may change where the books are.
-            if origin == nil, let place = Place.from(url) {
+            // A second click while the first is starting does nothing.
+            if origin == nil, server == nil, let place = Place.from(url) {
                 place.save()
                 start(place)
             }

@@ -140,14 +140,18 @@ fn start(shell: &Rc<Shell>, config: Config) {
     match config {
         Config::Unset => greet(shell),
         Config::Server(url) => open(shell, &url, &url),
-        Config::Local { phone } => match server::Local::start(phone) {
-            Ok(local) => {
-                let url = local.url.clone();
-                *shell.server.borrow_mut() = Some(local);
-                wait(shell, url);
+        Config::Local { phone } => {
+            // One that is already running has to be gone first.
+            shell.server.borrow_mut().take();
+            match server::Local::start(phone) {
+                Ok(local) => {
+                    let url = local.url.clone();
+                    *shell.server.borrow_mut() = Some(local);
+                    wait(shell, url);
+                }
+                Err(problem) => choose(shell, &problem),
             }
-            Err(problem) => choose(shell, &problem),
-        },
+        }
     }
 }
 
@@ -234,7 +238,8 @@ fn links(shell: &Rc<Shell>) {
                 return true;
             }
             // Only the first screen may change where the books are.
-            if held.origin.borrow().is_empty() {
+            // A second click while the first is starting does nothing.
+            if held.origin.borrow().is_empty() && held.server.borrow().is_none() {
                 chosen(&held, wanted);
             }
             return true;

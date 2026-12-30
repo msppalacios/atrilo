@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -73,6 +74,10 @@ func main() {
 		return
 	}
 	if err := run(); err != nil {
+		if slices.Contains(os.Args, "-stop-with-stdin") {
+			// The app shows this line; the next one is for the log.
+			fmt.Fprintln(os.Stderr, "problem: "+plain(err))
+		}
 		log.Fatal(err)
 	}
 }
@@ -148,6 +153,9 @@ func run() error {
 		return err
 	}
 	st, err := store.Open(*data)
+	if errors.Is(err, store.ErrInUse) && *child {
+		st, err = takeOver(*data)
+	}
 	if err != nil {
 		return err
 	}

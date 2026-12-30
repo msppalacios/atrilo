@@ -35,6 +35,9 @@ type Store struct {
 // ID tells this library from another; it stays the same when the folder moves.
 func (s *Store) ID() string { return s.id }
 
+// ErrInUse means another process holds the library.
+var ErrInUse = errors.New("another copy of Atrilo is already using")
+
 // Open opens (or creates) the library in dir. Only one process may hold it.
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "books"), 0o700); err != nil {
@@ -45,7 +48,8 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return nil, fmt.Errorf("another copy of Atrilo is already using %s", dir)
+		lock.Close()
+		return nil, fmt.Errorf("%w %s", ErrInUse, dir)
 	}
 	// Uploads cut off by a crash. Only one process holds the folder, so none is in use.
 	if cut, err := filepath.Glob(filepath.Join(dir, "upload-*")); err == nil {

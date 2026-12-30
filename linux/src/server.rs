@@ -38,7 +38,10 @@ impl Local {
         let port = TcpListener::bind(("127.0.0.1", PORT))
             .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
             .and_then(|l| l.local_addr())
-            .map_err(|e| format!("No address is free: {e}"))?
+            .map_err(|e| {
+                eprintln!("atrilo: no address is free: {e}");
+                "Atrilo could not start. Restart the computer, then open Atrilo again.".to_string()
+            })?
             .port();
         let data = data_dir();
         let mut command = Command::new(program());
@@ -55,9 +58,10 @@ impl Local {
         if phone {
             command.arg("-tailscale");
         }
-        let mut child = command
-            .spawn()
-            .map_err(|e| format!("The server did not start: {e}"))?;
+        let mut child = command.spawn().map_err(|e| {
+            eprintln!("atrilo: the server did not start: {e}");
+            "Atrilo could not start. Install it again.".to_string()
+        })?;
         let last = Arc::new(Mutex::new(String::new()));
         if let Some(err) = child.stderr.take() {
             watch(err, last.clone());
@@ -92,7 +96,7 @@ impl Local {
     pub fn problem(&self) -> String {
         let last = self.last.lock().map(|l| l.clone()).unwrap_or_default();
         if last.is_empty() {
-            "The server did not start.".into()
+            "Atrilo could not start. Restart the computer, then open Atrilo again.".into()
         } else {
             last
         }
@@ -108,7 +112,7 @@ impl Local {
     }
 }
 
-/// Keeps the last line for error messages, and opens Tailscale's sign-in page.
+/// Keeps what went wrong for the first screen, and opens Tailscale's sign-in page.
 fn watch(err: impl Read + Send + 'static, last: Arc<Mutex<String>>) {
     std::thread::spawn(move || {
         let mut opened = false;
@@ -121,8 +125,11 @@ fn watch(err: impl Read + Send + 'static, last: Arc<Mutex<String>>) {
                 let url = line[at..].split_whitespace().next().unwrap_or_default();
                 let _ = gio::AppInfo::launch_default_for_uri(url, None::<&gio::AppLaunchContext>);
             }
-            if let Ok(mut l) = last.lock() {
-                *l = line;
+            // Only lines written for people are shown to them.
+            if let Some(problem) = line.strip_prefix("problem: ")
+                && let Ok(mut l) = last.lock()
+            {
+                *l = problem.to_string();
             }
         }
     });

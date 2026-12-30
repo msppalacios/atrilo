@@ -52,9 +52,16 @@ jobs:
       - name: Start the app
         run: |
           defaults write io.github.msppalacios.Atrilo place local
+          # A server left behind by an earlier copy holds the library.
+          data="$HOME/Library/Application Support/Atrilo"
+          (sleep 600 | bin/mac/Atrilo.app/Contents/Resources/bin/atrilo -listen 127.0.0.1:8499 -data "$data" -stop-with-stdin) >left.log 2>&1 &
+          for i in $(seq 40); do curl -fs http://127.0.0.1:8499 >/dev/null && break; sleep 1; done
+          curl -fs http://127.0.0.1:8499 >/dev/null
           open bin/mac/Atrilo.app
           for i in $(seq 40); do curl -fs http://127.0.0.1:8484 >/dev/null && break; sleep 1; done
           curl -fs http://127.0.0.1:8484 >/dev/null
+          ! curl -fs http://127.0.0.1:8499 >/dev/null
+          echo "took over the leftover copy"
           sleep 5
           screencapture -x mac-app.png || true
           # Quitting, as Cmd+Q does, leaves nothing running.
