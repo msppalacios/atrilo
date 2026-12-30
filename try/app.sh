@@ -2,7 +2,9 @@ set -uo pipefail
 curl -fsSL -o a.dmg https://github.com/msppalacios/atrilo/releases/download/v0.3.0/Atrilo-0.3.0-apple-silicon.dmg
 hdiutil attach -quiet -mountpoint /tmp/dmg a.dmg; cp -R /tmp/dmg/Atrilo.app /Applications/
 defaults write io.github.msppalacios.Atrilo place local
-open /Applications/Atrilo.app
+# As from a browser, opened once with Open Anyway.
+[ -n "${Q:-}" ] && xattr -r -w com.apple.quarantine "01c3;65900000;Safari;8E2B9C1D-0000-4000-8000-000000000001" /Applications/Atrilo.app
+date; open /Applications/Atrilo.app
 u=http://127.0.0.1:8484; data="$HOME/Library/Application Support/Atrilo"
 for i in $(seq 60); do curl -fs $u >/dev/null && break; sleep 1; done
 code=$(cat "$data/setup-code")
@@ -26,4 +28,4 @@ sleep 60; ps -axo pid,ppid,stat,%cpu,command | grep -iE "atrilo|espeak|ffmpeg" |
 call "$u/api/play/$sid/marks" | head -c 300; echo
 time call -m 30 -d '{"book":1,"block":3,"sound":""}' $u/api/play
 cat "$data/atrilo.log"
-screencapture -x s.png; true
+log show --last 5m --predicate 'process == "syspolicyd" OR process == "amfid" OR process == "tccd"' --style compact 2>/dev/null | grep -iE "atrilo|espeak|onnx" | tail -40; true
