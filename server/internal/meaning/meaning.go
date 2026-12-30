@@ -267,6 +267,9 @@ func (e *engine) place(text string) (Vector, error) {
 	for i := range ones {
 		ones[i] = 1
 	}
+	// The engine reads its inputs where they lie, and Go cannot see that it does.
+	var pins runtime.Pinner
+	defer pins.Unpin()
 	inputs := map[string]*ort.Value{}
 	defer func() {
 		for _, v := range inputs {
@@ -277,6 +280,7 @@ func (e *engine) place(text string) (Vector, error) {
 	}()
 	for name, data := range map[string][]int64{"input_ids": ids, "attention_mask": ones, "token_type_ids": make([]int64, len(ids))} {
 		var err error
+		pins.Pin(&data[0])
 		if inputs[name], err = ort.NewTensorValue(e.rt, data, []int64{1, int64(len(ids))}); err != nil {
 			return nil, err
 		}
