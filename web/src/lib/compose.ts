@@ -1,4 +1,4 @@
-import { lab, shade, calm } from './light'
+import { lab, shade } from './light'
 
 // Each book gets its own composition of light, taken from its cover: where the
 // cover's accent color sits decides where the light falls.
@@ -9,7 +9,6 @@ export type Composition = {
   side: 1 | -1
   /** The approved Moby-Dick wash, for warm light under a dark cool cover. */
   wash: boolean
-  plain: 0 | 1
 }
 
 // Gray and white covers have no color to give, so they get a cool to warm range.
@@ -23,7 +22,7 @@ const luma = (hex: string) => (rgb(hex)[0] * 0.21 + rgb(hex)[1] * 0.72 + rgb(hex
 /** The color that leads: a cover's one loud color counts, even when a pale one covers more of it. */
 export const lead = (pal: string[]) => (pal[4] && spread(pal[2]) < 60 && spread(pal[4]) > 90 ? pal[4] : pal[2])
 
-export function compose(pal: string[], seed: number, at: [number, number], two: string[] = [], one = false): Composition {
+export function compose(pal: string[], seed: number, at: [number, number], two: string[] = []): Composition {
   let [dark, mid, main, light] = pal
   if (lead(pal) !== main) [main, light] = [lead(pal), lead(pal)]
   // A near black ground with one strong color keeps it. A gray picture does not.
@@ -44,17 +43,10 @@ export function compose(pal: string[], seed: number, at: [number, number], two: 
   else if (y < 0.4) lay = [-0.05, 0.5, (x - 0.5) * 0.5 + 0.16 * turn, 0.22 * turn]
   else if (y < 0.62) lay = [0.3, 0.2, 0.3 * turn, seed % 3 ? -0.12 : 0.18]
   else lay = [0.56, 0.24, -0.22 * turn, 0.25 * turn]
-  const light4 = calm(colors).map(lab)
-  const [, ground, glow] = light4
-  // One hue all through, and not much between its deep and its light: a second
-  // hue in the light (a red mark on yellow) already gives it something to show.
-  const hueOf = (c: number[]) => (Math.atan2(c[2], c[1]) * 180) / Math.PI
-  const mixed = light4.some((c) => Math.hypot(c[1], c[2]) > 0.06 && Math.abs(((hueOf(c) - hueOf(ground) + 540) % 360) - 180) > 45)
-  const plain = one && !two.length && !mixed && Math.hypot(...ground.map((v, i) => v - glow[i])) < 0.3 ? 1 : 0
-  return { pal: colors, lay, side: seed % 3 === 2 && !wash ? -1 : 1, wash, plain }
+  return { pal: colors, lay, side: seed % 3 === 2 && !wash ? -1 : 1, wash }
 }
 
-type Read = { at: [number, number]; hues: string[]; one: boolean }
+type Read = { at: [number, number]; hues: string[] }
 const found = new Map<string, Promise<Read>>()
 
 /**
@@ -74,8 +66,8 @@ export function readCover(url: string, accent: string): Promise<Read> {
       const g = canvas.getContext('2d')!
       g.drawImage(image, 0, 0, 60, 90)
       const d = g.getImageData(0, 0, 60, 90).data
-      return { at: spot(d, accent), hues: hues(d), one: oneHue(d) }
-    })().catch(() => ({ at: [0.5, 0.5] as [number, number], hues: [], one: false }))
+      return { at: spot(d, accent), hues: hues(d) }
+    })().catch(() => ({ at: [0.5, 0.5] as [number, number], hues: [] }))
     found.set(url, have)
   }
   return have
@@ -93,22 +85,6 @@ function spot(d: Uint8ClampedArray, accent: string): [number, number] {
     n += w
   }
   return n ? [sx / n, sy / n] : [0.5, 0.5]
-}
-
-// Whether all the color on a cover is one hue, whites, grays and blacks aside.
-function oneHue(d: Uint8ClampedArray): boolean {
-  const bins = new Array(36).fill(0)
-  let strong = 0
-  for (let p = 0; p < d.length; p += 4) {
-    const [L, a, b] = lab('#' + [d[p], d[p + 1], d[p + 2]].map((v) => v.toString(16).padStart(2, '0')).join(''))
-    if (L > 0.25 && Math.hypot(a, b) > 0.06) {
-      bins[Math.floor(((Math.atan2(b, a) * 180) / Math.PI + 180) / 10) % 36]++
-      strong++
-    }
-  }
-  if (strong < d.length / 4 / 50) return true
-  const near = bins.map((_, i) => [-4, -3, -2, -1, 0, 1, 2, 3, 4].reduce((n, o) => n + bins[(i + o + 36) % 36], 0))
-  return Math.max(...near) >= strong * 0.9
 }
 
 // Two colors that share a cover about evenly, far apart on the wheel. Anything

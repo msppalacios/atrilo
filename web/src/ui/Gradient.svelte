@@ -8,7 +8,7 @@
   let { pal, seed = 1, book, setup = false, shp, dim }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number } = $props()
 
   // What the cover's picture says, once it has been read.
-  let read = $state<{ at: [number, number]; hues: string[]; one: boolean }>({ at: [0.5, 0.5], hues: [], one: false })
+  let read = $state<{ at: [number, number]; hues: string[] }>({ at: [0.5, 0.5], hues: [] })
   $effect(() => {
     if (book?.cover) readCover(coverURL(book.id), lead(pal)).then((r) => (read = r))
   })
@@ -34,7 +34,7 @@
     const wide = setup ? Math.max(w, h * 1.6) : w
     // Soft light moving: one device pixel per point is enough, and kinder to the machine.
     const r = 1
-    const made = compose(pal, seed, read.at, read.hues, read.one)
+    const made = compose(pal, seed, read.at, read.hues)
     canvas.width = Math.round(wide * r)
     canvas.height = Math.round(h * r)
     canvas.style.width = wide + 'px'

@@ -1,6 +1,6 @@
 // The one light of the app: a cover's colors, smeared the way a voice moves
 // through a line. The shader is the approved one from docs/design/reference.
-const SHADER = `precision highp float;uniform vec2 R;uniform float t,amp,mode,px,seed,dimm;uniform vec3 c0,c1,c2,c3;uniform sampler2D M;uniform vec4 shp;uniform vec2 ech,mv;uniform float live,cov,mob,side,plain;uniform vec4 lay;
+const SHADER = `precision highp float;uniform vec2 R;uniform float t,amp,mode,px,seed,dimm;uniform vec3 c0,c1,c2,c3;uniform sampler2D M;uniform vec4 shp;uniform vec2 ech,mv;uniform float live,cov,mob,side;uniform vec4 lay;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float aa,kk;
@@ -21,7 +21,7 @@ void main(){vec2 p=gl_FragCoord.xy/R;p.y=1.-p.y;float as=R.y/R.x;vec2 q=vec2(p.x
  else{/* light that only falls away, from a height and lean that come from the cover: one wide soft edge, so that no band or shape can form */float u=p.y+lay.z*1.7*(p.x-.5)+.025*sin(p.x*2.2+seed*1.3)+(a-.5)*.07;float c=.32+.6*clamp(lay.x,0.,.6),w=max(.5,lay.y+.3);ramp=clamp(.12+.76*(1.-smoothstep(c-w,c+w,u))+lay.w*1.3*(p.x-.5),0.,1.);}
  k=mix(k,ramp,mob>.5?.72:.86);a=mix(a,.5,.72);
  float sy=p.y*min(as,.45);float st=n(vec2(q.x*.35+mv.x*.5,sy*26.+seed+mv.y*.4))*.6+n(vec2(q.x*.22-mv.x*.7,sy*70.+mv.y*.6))*.4;
- float s=smoothstep(.15,1.,side<0.?1.-p.x:p.x);k=clamp(k+(st-.5)*(mob>.5?.16:.07)*s,0.,1.);if(mob>.5)k=clamp(k-shp.w*(1.-.75*smoothstep(.35,1.05,p.x)),0.,1.);col=pal(k);if(plain>.5&&mob<.5){/* a cover with little color: soft, uneven clouds of its own light, warped so that none has an outline */vec2 w=q+.3*vec2(n(q*2.1+seed*3.1+mv*.2),n(q*2.7+seed*7.7-mv*.2));float d=n(w*vec2(1.9,4.6)+seed*5.)*.66+n(w*vec2(3.6,8.4)-seed*2.+mv*.15)*.34;float v=clamp((d-.5)*1.7,-.5,.5);col=mix(col*(1.+min(v,0.)*.38+max(v,0.)*.24),vec3(1.),max(v,0.)*.06);}col*=mix(1.,smoothstep(shp.y,shp.x,p.y+(a-.5)*.22+(st-.5)*.03),shp.z)*dimm;}
+ float s=smoothstep(.15,1.,side<0.?1.-p.x:p.x);k=clamp(k+(st-.5)*(mob>.5?.16:.07)*s,0.,1.);if(mob>.5)k=clamp(k-shp.w*(1.-.75*smoothstep(.35,1.05,p.x)),0.,1.);col=pal(k);col*=mix(1.,smoothstep(shp.y,shp.x,p.y+(a-.5)*.22+(st-.5)*.03),shp.z)*dimm;}
  else if(mode<.5){/* field */float s=smoothstep(.15,1.,p.x);k=clamp(k+(st-.5)*(.045*s+live*(.085+.04*s)),0.,1.);k=clamp(k-shp.w*(1.-.75*smoothstep(.35,1.05,p.x)),0.,1.);col=pal(k);float l=mix(1.,smoothstep(shp.y,shp.x,p.y+(a-.5)*.22+(st-.5)*.03),shp.z);col*=l*dimm;}
  else{/* smear */float L=(.08+.8*amp)*(.45+1.05*n(vec2(1.,q.y*7.+t*.35+seed)))*(.72+.56*n(vec2(3.,q.y*46.)));float eu=max(0.,ech.x-p.y);L*=1.+ech.y*eu;float sum=0.,w=0.;float j=h(gl_FragCoord.xy);for(int i=0;i<96;i++){float f=(float(i)+j)/96.;float ww=pow(1.-f,1.35);sum+=texture2D(M,vec2(p.x-f*L,p.y+ (n(vec2(p.x*2.,q.y*3.))-.5)*.004)).r*ww;w+=ww;}float e=sum/w;e=1.-exp(-e*3.1);col=pal(clamp(k*.9+p.x*.34-.08,0.,1.))*e*1.45*dimm;}
  col+=g(floor(gl_FragCoord.xy/px))*(cov>.5?.034:.017)*(.2+.8*smoothstep(0.,.25,max(col.r,max(col.g,col.b))));
@@ -44,8 +44,6 @@ export type Light = {
   /** A cover's own composition: where the light sits, how wide, its lean. */
   lay?: [number, number, number, number]
   side?: 1 | -1
-  /** The cover has little color of its own, so its light gets some texture. */
-  plain?: 0 | 1
   wash?: boolean
 }
 
@@ -174,7 +172,7 @@ export function light(canvas: HTMLCanvasElement, o: Light): boolean {
   if (o.mask) g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, o.mask)
   g.viewport(0, 0, canvas.width, canvas.height)
   g.uniform2f(at('R'), canvas.width, canvas.height)
-  const scalars = { t: o.t ?? 0, amp: o.amp ?? 0.5, mode: o.mode ?? 0, px: o.px ?? 1.6, seed: o.seed ?? 1, dimm: o.dim ?? 1, live: o.live ?? 0, cov: o.cov ?? 0, mob: o.wash || o.pal[2] === '#fe8a60' ? 1 : 0, side: o.side ?? 1, plain: o.plain ?? 0 }
+  const scalars = { t: o.t ?? 0, amp: o.amp ?? 0.5, mode: o.mode ?? 0, px: o.px ?? 1.6, seed: o.seed ?? 1, dimm: o.dim ?? 1, live: o.live ?? 0, cov: o.cov ?? 0, mob: o.wash || o.pal[2] === '#fe8a60' ? 1 : 0, side: o.side ?? 1 }
   for (const [name, value] of Object.entries(scalars)) g.uniform1f(at(name), value)
   g.uniform4f(at('shp'), ...(o.shp ?? [0.35, 0.95, 1, 0]))
   g.uniform4f(at('lay'), ...(o.lay ?? [0.3, 0.3, 0, 0]))
