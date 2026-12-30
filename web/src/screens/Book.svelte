@@ -94,7 +94,20 @@
     blocks = await get<Block[]>(`/books/${id}/chapters/${chapter}`)
     await tick()
     const first = book!.chapters[chapter]?.first
-    if (block !== undefined && block > first) article?.querySelector(`[data-n="${block}"]`)?.scrollIntoView({ block: 'start' })
+    if (paged) {
+      await document.fonts.ready
+      page = 0
+      measure()
+      // Coming back from the next chapter lands on the last page.
+      if (block === Infinity) {
+        page = pages - 1
+        keepPlace()
+      } else {
+        const el = block !== undefined && block > first && flow?.querySelector<HTMLElement>(`[data-n="${block}"]`)
+        page = el ? pageOf(el) : 0
+        remember(block ?? first ?? 0)
+      }
+    } else if (block !== undefined && block > first) article?.querySelector(`[data-n="${block}"]`)?.scrollIntoView({ block: 'start' })
     else scrollTo(0, 0)
   }
 
@@ -118,6 +131,7 @@
       }
       const el = article?.querySelector(`[data-n="${b}"]`)
       if (!el) return
+      if (paged) return void (page = pageOf(el as HTMLElement))
       const r = el.getBoundingClientRect()
       if (r.top < 90 || r.bottom > innerHeight - 190) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     })
@@ -127,7 +141,7 @@
   let timer: ReturnType<typeof setTimeout>
   function scrolled() {
     selection = null
-    if (tab !== 'read' && !wide) return
+    if (paged || (tab !== 'read' && !wide)) return
     clearTimeout(timer)
     timer = setTimeout(() => {
       if (player.playing || !article) return
@@ -154,6 +168,79 @@
     selection = { block, text: words, y: rect.bottom, u: underlines.find((u) => u.block === block && u.text.includes(words))?.id }
   }
 
+  // Pages: the chapter laid out in columns as tall as the screen, one screenful
+  // shown at a time. Two columns where there is room.
+  let paged = $derived(app.settings.turn === 'swipe')
+  let flow = $state<HTMLElement>()
+  let page = $state(0)
+  let pages = $state(1)
+  const stride = () => flow!.clientWidth + parseFloat(getComputedStyle(flow!).columnGap)
+  const pageOf = (el: HTMLElement) => Math.floor((el.offsetLeft + 1) / stride())
+
+  function measure() {
+    if (!paged || !flow) return
+    pages = Math.max(1, Math.ceil((flow.scrollWidth - 1) / stride()))
+    const el = flow.querySelector<HTMLElement>(`[data-n="${at}"]`)
+    page = Math.min(pages - 1, el && at > (book?.chapters[n]?.first ?? 0) ? pageOf(el) : page)
+  }
+
+  // Lay the pages out again when what is on them, or their shape, changes.
+  $effect(() => {
+    void [paged, flow, blocks, short, summary, size, lines.id, look, split, wide, underlines.length]
+    untrack(() => tick().then(() => document.fonts.ready).then(measure))
+  })
+
+  async function turn(by: 1 | -1) {
+    if (!book || !flow) return
+    selection = null
+    const to = page + by
+    if (to < 0) {
+      if (n > 0) await open(n - 1, Infinity).catch(oops)
+      return
+    }
+    if (to >= pages) {
+      if (n < book.chapters.length - 1) await open(n + 1).catch(oops)
+      return
+    }
+    page = to
+    keepPlace()
+  }
+
+  // The place kept is the first paragraph that starts on this page.
+  function keepPlace() {
+    const all = [...flow!.querySelectorAll<HTMLElement>('[data-n]')]
+    const top = all.find((e) => pageOf(e) >= page) ?? all.at(-1)
+    if (top && !player.playing) remember(Number(top.dataset.n))
+  }
+
+  function remember(block: number) {
+    if (!book || block === at) return
+    at = block
+    book.position = block
+    put(`/books/${id}/position`, { block }).catch(() => {})
+  }
+
+  const turning = () => paged && tab === 'read' && !sheet && !sharing
+  function pressed(e: KeyboardEvent) {
+    if (!turning() || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, button')) return
+    const by = ['ArrowRight', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0
+    if (!by) return
+    e.preventDefault()
+    turn(by)
+  }
+
+  // A wheel or two fingers on a trackpad turn one page for each push.
+  let rolled = 0
+  function rolling(e: WheelEvent) {
+    if (!turning() || e.ctrlKey || !article?.contains(e.target as Node)) return
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    const now = performance.now()
+    // What follows a push, while the fingers still glide, is part of it.
+    if (Math.abs(d) < 12) return
+    if (now - rolled > 260) turn(d > 0 ? 1 : -1)
+    rolled = now
+  }
+
   // The plain page: a tap puts the bars away, and another brings them back.
   let plain = $state(false)
   // A tap that only closes a selection leaves the bars as they are.
@@ -167,6 +254,8 @@
     const k = word && underlines.find((u) => u.id === Number(word.dataset.u))
     if (word && k) selection = { block: k.block, text: k.text, y: word.getBoundingClientRect().bottom, u: k.id }
     else if (selection || marked) selection = null
+    else if (paged && e.clientX < article!.getBoundingClientRect().left + article!.clientWidth * 0.25) turn(-1)
+    else if (paged && e.clientX > article!.getBoundingClientRect().right - article!.clientWidth * 0.25) turn(1)
     else plain = !plain
   }
 
@@ -175,7 +264,7 @@
   const touch = (e: TouchEvent) => {
     const t = e.touches[0]
     const field = (e.target as HTMLElement).closest('input, textarea, select')
-    from = wide || e.touches.length > 1 || field ? null : { x: t.clientX, y: t.clientY }
+    from = (wide && !turning()) || e.touches.length > 1 || field ? null : { x: t.clientX, y: t.clientY }
   }
   function lift(e: TouchEvent) {
     if (!from || getSelection()?.toString().trim()) return
@@ -183,6 +272,8 @@
     const dy = e.changedTouches[0].clientY - from.y
     // The screen's own edges belong to the phone's back gesture.
     if (from.x < 24 || from.x > innerWidth - 24 || Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return
+    // With pages, a swipe on the page turns it; the bar above changes tabs.
+    if (turning()) return void turn(dx < 0 ? 1 : -1)
     const next = tabs[tabs.findIndex(([t]) => t === tab) + (dx < 0 ? 1 : -1)]
     if (next) show(next[0])
   }
@@ -273,13 +364,13 @@
   let brightness = $derived(Number(app.settings.brightness ?? 100))
 </script>
 
-<svelte:window onscroll={scrolled} />
+<svelte:window onscroll={scrolled} onkeydown={pressed} onwheel={rolling} onresize={measure} />
 <svelte:document onselectionchange={selected} onpointerdown={() => (marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
 
 {#if missing}
   <div class="page plain"><h1 class="disp title">That book is not here</h1><button class="btn" style="margin-top:20px" onclick={() => go('/')}>Library</button></div>
 {:else if book}
-  <div class="book look-{look}" class:split={wide && split && wants.chat} class:plain={plain && tab === 'read'}>
+  <div class="book look-{look}" class:split={wide && split && wants.chat} class:plain={plain && tab === 'read'} class:paged={paged && tab === 'read'}>
     <div class="column">
       <div class="topfade"></div>
       <span class="quiet" aria-hidden="true">{book.title}</span>
@@ -308,6 +399,7 @@
 
       {#if tab === 'read' || (wide && tab !== 'kept')}
         <article bind:this={article} class="lit in" onclick={touched} style="font-size:{size}px;line-height:{lines.height}">
+          <div class="flow" bind:this={flow} onloadcapture={measure} style={paged ? `transform:translateX(calc(${-page} * (100% + var(--gap))))` : ''}>
           {#if chapter}
             {#if !short && titled}
               <h1 class="disp" data-n={titled.n}><Passage text={titled.text} underlines={[]} spoken={speaking === titled.n ? { from: player.from, to: player.to } : null} /></h1>
@@ -341,7 +433,11 @@
               {:else}<button class="btn s" onclick={() => finish(book!.id)}>I finished it</button>{/if}
             </div>
           {/if}
+          </div>
         </article>
+        {#if paged}
+          <span class="left" aria-live="polite">{pages - page - 1 === 0 ? 'Last page of this chapter' : `${pages - page - 1} ${pages - page - 1 === 1 ? 'page' : 'pages'} left in this chapter`}</span>
+        {/if}
         <div class="bottomfade"></div>
         {#if chapter && wants.voice && !short}
           <div class="docked"><Player {book} {chapter} block={at} /></div>
@@ -402,6 +498,13 @@
           <button class="look-{key}" class:on={look === key} onclick={() => set({ theme: key }).catch(oops)}><span class="lit">Aa</span>{label}</button>
         {/each}
       </div>
+      <label class="row turns">
+        <span class="grow">Turn pages by</span>
+        <select value={paged ? 'swipe' : 'scroll'} onchange={(e) => set({ turn: e.currentTarget.value }).catch(oops)}>
+          <option value="scroll">Scrolling</option>
+          <option value="swipe">Swiping</option>
+        </select>
+      </label>
     </Sheet>
   {:else if sheet === 'chapters'}
     <Sheet close={() => (sheet = '')} title="Chapters" kind="side">
@@ -821,5 +924,64 @@
   .bright input {
     flex: 1;
     accent-color: var(--fg);
+  }
+  /* Pages. */
+  .paged .column {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .paged article {
+    --gap: 48px;
+    box-sizing: border-box;
+    height: 100dvh;
+    overflow: hidden;
+    padding-bottom: calc(var(--bot) + 150px);
+  }
+  .paged .flow {
+    position: relative;
+    height: 100%;
+    column-count: 1;
+    column-gap: var(--gap);
+    column-fill: auto;
+    transition: transform 0.28s var(--ease-out);
+  }
+  .paged img {
+    max-height: 50dvh;
+    break-inside: avoid;
+  }
+  .paged .turn button:not(.btn:not(.g)) {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .paged:not(.split) article {
+      --gap: 112px;
+      max-width: 1100px;
+      padding-inline: 56px;
+    }
+    .paged:not(.split) .flow {
+      column-count: 2;
+    }
+  }
+  .left {
+    position: fixed;
+    z-index: 3;
+    bottom: calc(var(--bot) + 14px);
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--mut);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .split .left {
+    right: 420px;
+  }
+  .plain .left {
+    opacity: 1;
+  }
+  .turns {
+    margin-top: 10px;
   }
 </style>
