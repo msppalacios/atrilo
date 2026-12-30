@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { coverURL } from '../lib/app.svelte'
   // A kept line as a picture, always with the book's title and author.
+  import { get, post } from '../lib/api'
+  import { coverURL } from '../lib/app.svelte'
   import { X } from '@lucide/svelte'
   import { paletteOf } from '../lib/format'
   import { light } from '../lib/light'
-  import { oops } from '../lib/toast.svelte'
+  import { oops, say } from '../lib/toast.svelte'
   import type { Book, Kept } from '../lib/types'
 
   let { kept, book, close }: { kept: Kept; book?: Book; close: () => void } = $props()
@@ -13,6 +14,17 @@
   let shape = $state<keyof typeof sizes>('Portrait')
   let canvas: HTMLCanvasElement
   let cut = $state(false)
+
+  // Other people here, for a line that is kept and so can be sent.
+  let others = $state<{ id: number; name: string }[]>([])
+  let choosing = $state(false)
+  $effect(() => {
+    if (kept.id) get<typeof others>('/others').then((o) => (others = o)).catch(() => {})
+  })
+  async function send(to: { id: number; name: string }) {
+    choosing = false
+    await post('/sent', { to: to.id, kind: kept.kind, id: kept.id }).then(() => say(`Sent to ${to.name}.`), oops)
+  }
   // One drawing surface for every shape: browsers allow only a few.
   const back = document.createElement('canvas')
 
@@ -81,7 +93,7 @@
       c.fillText(wrap(c, kept.title, w - x - 84)[0], x, h - 150, w - x - 84)
       c.font = "400 34px 'Inter Variable'"
       c.globalAlpha = 0.86
-      c.fillText(kept.author, x, h - 100, w - x - 84)
+      c.fillText(kept.kind === 'echo' && kept.id ? `${kept.author}, answered by AI` : kept.author, x, h - 100, w - x - 84)
       c.globalAlpha = 1
     }
     run().catch(oops)
@@ -114,7 +126,15 @@
     {#each Object.keys(sizes) as s (s)}<button class:on={shape === s} onclick={() => (shape = s as keyof typeof sizes)}>{s}</button>{/each}
   </div>
   {#if cut}<p class="mut">The line is longer than the card holds.</p>{/if}
-  <button class="btn" onclick={share}>Share image</button>
+  {#if choosing}
+    <div class="people">
+      {#each others as p (p.id)}<button class="btn g" onclick={() => send(p)}>{p.name}</button>{/each}
+      <button class="mut" onclick={() => (choosing = false)}>Back</button>
+    </div>
+  {:else}
+    <button class="btn" onclick={share}>Share image</button>
+    {#if others.length}<button class="btn g" onclick={() => (choosing = true)}>Send to someone on this server</button>{/if}
+  {/if}
 </dialog>
 
 <style>
@@ -157,6 +177,19 @@
   .btn {
     width: 100%;
     max-width: 380px;
+    flex: none;
+  }
+  .people {
+    width: 100%;
+    max-width: 380px;
+    max-height: 40vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: none;
+  }
+  .people button {
     flex: none;
   }
 </style>

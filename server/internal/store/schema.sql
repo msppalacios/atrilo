@@ -127,7 +127,19 @@ CREATE TABLE IF NOT EXISTS wants (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
-  author TEXT NOT NULL DEFAULT ''
+  author TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT '' -- who it came from, where someone sent it
+);
+-- One person's underline or echo, copied to another: words, never the book.
+CREATE TABLE IF NOT EXISTS sent (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  author TEXT NOT NULL,
+  text TEXT NOT NULL,
+  created INTEGER NOT NULL DEFAULT (unixepoch())
 );
 -- How one book is read, where it differs from the person's settings.
 CREATE TABLE IF NOT EXISTS book_settings (

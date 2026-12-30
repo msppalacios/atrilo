@@ -12,6 +12,7 @@ export type Block = { n: number; kind: 'p' | 'h' | 'quote' | 'li' | 'img'; text:
 export type Kept = {
   id: number; kind: 'underline' | 'echo'; book: number; title: string; author: string; block: number; text: string; note: string; created: number
 }
+export type Sent = { id: number; from: string; kind: 'underline' | 'echo'; title: string; author: string; text: string; created: number }
 export type Message = { id: number; role: 'user' | 'assistant'; content: string }
 export type ChatRow = { book: number; title: string; last: string; created: number }
 export type Sound = { id: string; name: string; line: string }

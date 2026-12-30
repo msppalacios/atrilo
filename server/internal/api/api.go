@@ -151,6 +151,12 @@ func (s *Server) Handler() http.Handler {
 	in("POST /api/wants", s.addWant)
 	in("DELETE /api/wants/{id}", s.deleteWant)
 
+	in("GET /api/others", s.others)
+	in("GET /api/sent", s.received)
+	in("POST /api/sent", s.sendKept)
+	in("DELETE /api/sent/{id}", s.deleteSent)
+	in("POST /api/sent/{id}/want", s.wantSent)
+
 	in("GET /api/kept", s.kept)
 	in("POST /api/underlines", s.addUnderline)
 	in("PATCH /api/underlines/{id}", s.noteUnderline)

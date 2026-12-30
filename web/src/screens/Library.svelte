@@ -23,7 +23,7 @@
   let days = $state<string[]>([])
 
   // Titles kept for later that there is no file for yet.
-  type Want = { id: number; title: string; author: string }
+  type Want = { id: number; title: string; author: string; source: string }
   let wants = $state<Want[]>([])
   let adding = $state<{ title: string; author: string } | null>(null)
   let wanted = $state<Want | null>(null)
@@ -200,7 +200,7 @@
       <button onclick={() => (wanted = w)}>
         <span class="slot"><span class="blank" style="height:{high}px"></span></span>
         <span class="name">{w.title}</span>
-        <span class="mut by">{w.author || 'Not in your library yet'}</span>
+        <span class="mut by">{w.source || w.author || 'Not in your library yet'}</span>
       </button>
     </li>
   {/each}

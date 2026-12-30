@@ -13,13 +13,14 @@ type want struct {
 	ID     int64  `json:"id"`
 	Title  string `json:"title"`
 	Author string `json:"author"`
+	Source string `json:"source"`
 }
 
 // line makes one tidy line of what someone typed.
 func line(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func (s *Server) wants(w http.ResponseWriter, _ *http.Request, u *User) error {
-	rows, err := s.Store.DB.Query("SELECT id, title, author FROM wants WHERE user_id = ? ORDER BY id DESC", u.ID)
+	rows, err := s.Store.DB.Query("SELECT id, title, author, source FROM wants WHERE user_id = ? ORDER BY id DESC", u.ID)
 	if err != nil {
 		return err
 	}
@@ -27,7 +28,7 @@ func (s *Server) wants(w http.ResponseWriter, _ *http.Request, u *User) error {
 	list := []want{}
 	for rows.Next() {
 		var x want
-		if err := rows.Scan(&x.ID, &x.Title, &x.Author); err != nil {
+		if err := rows.Scan(&x.ID, &x.Title, &x.Author, &x.Source); err != nil {
 			return err
 		}
 		list = append(list, x)
