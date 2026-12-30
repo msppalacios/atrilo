@@ -38,6 +38,22 @@ server {
 }
 ```
 
+## A proxy that runs in Docker
+
+Put Atrilo on your proxy's network, here called `proxy`, and point the proxy at `atrilo:8484` instead of `127.0.0.1:8484`. Add this to `compose.yaml`, then run `docker compose up -d`:
+
+```yaml
+services:
+  atrilo:
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true
+```
+
+Merge these lines into the `atrilo` service that is already there.
+
 ## A path on a shared domain
 
 Set `ATRILO_BASE_PATH=/atrilo` ([how](Configuration)), and pass the path on to Atrilo. Apps under one domain can act for each other in the browser, so use a path only if you trust all of them.
