@@ -1,9 +1,10 @@
 <script lang="ts">
   // The dock under the page: full while something plays, small while reading.
-  import { Pause, Play, RotateCcw, RotateCw, Timer, Waves } from '@lucide/svelte'
+  import { Check, Moon, Pause, Play, RotateCcw, RotateCw, Waves } from '@lucide/svelte'
+  import { get } from '../lib/api'
   import { app, set } from '../lib/app.svelte'
   import { clock, WPM } from '../lib/format'
-  import { play, player, setSpeed, skip, sleeper, sleepLeft, toggle } from '../lib/player.svelte'
+  import { play, player, setSpeed, skip, sleepFor, sleepLeft, toggle } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import type { Chapter, FullBook } from '../lib/types'
 
@@ -29,11 +30,20 @@
   // The minutes shown count down while it plays.
   let minutes = $derived((player.block, sleepLeft()))
   let passed = $derived((inside / Math.max(1, chapter.count)) * total)
+  // This book's own narrator, where it has one, is the one that is heard.
+  let own = $state<Record<string, string>>({})
+  $effect(() => {
+    get<Record<string, string>>(`/books/${book.id}/reading`).then((r) => (own = r), () => {})
+  })
   let voice = $derived.by(() => {
-    if (app.settings.useService === 'yes' && app.settings.serviceVoice) return app.settings.serviceVoice
-    const id = app.settings.voice ?? 'af_heart'
+    const chosen = { ...app.settings, ...own }
+    if (chosen.useService === 'yes' && chosen.serviceVoice) return chosen.serviceVoice
+    const id = chosen.voice ?? 'af_heart'
     return id.slice(3, 4).toUpperCase() + id.slice(4)
   })
+  let sound = $derived(app.settings.sound ? app.settings.sound[0].toUpperCase() + app.settings.sound.slice(1) : '')
+  let sleeping = $state(false)
+  const sleepFrom = (choice: number | 'chapter') => ((sleeping = false), sleepFor(choice))
 
   function seek(e: Event) {
     const n = chapter.first + Number((e.target as HTMLInputElement).value)
@@ -44,6 +54,16 @@
   const start = () => (mine ? toggle() : play(book, at))
 </script>
 
+{#if sleeping}
+  <button class="away" aria-label="Close" tabindex="-1" onclick={() => (sleeping = false)}></button>
+  <div class="gl menu" role="menu" aria-label="Sleep timer">
+    {#each [[0, 'Off'], [15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], ['chapter', 'End of chapter']] as const as [choice, label] (label)}
+      <button role="menuitem" onclick={() => sleepFrom(choice)}>
+        {label}{#if choice === 0 ? !player.sleep && !player.until : choice === 'chapter' && player.until}<Check size={16} />{/if}
+      </button>
+    {/each}
+  </div>
+{/if}
 <div class="gl dock" class:big={mine}>
   {#if mine && player.loading}
     <p class="starting" role="status">{slow ? 'Still starting. The first time, the voice takes a little longer.' : 'Starting the voice'}</p>
@@ -70,11 +90,19 @@
     {/if}
     <div class="side">
       {#if mine}
-        <button class="sleep" aria-label={minutes ? `Sleep timer, ${minutes} minutes left` : 'Sleep timer'} title="Sleep timer" onclick={sleeper}>
-          <Timer size={21} />{#if minutes}<small>{minutes}</small>{/if}
+        <button class="sleep" aria-label={player.until ? 'Sleep timer: end of chapter' : minutes ? `Sleep timer, ${minutes} minutes left` : 'Sleep timer'} title="Sleep timer" aria-expanded={sleeping} onclick={() => (sleeping = !sleeping)}>
+          <Moon size={20} />{#if minutes}<small>{minutes}</small>{:else if player.until}<small>End</small>{/if}
         </button>
       {/if}
-      {#if !recording}<button class="sounds" aria-label="Soundscapes" title="Soundscapes" onclick={() => go('/sounds')}><Waves size={22} /></button>{/if}
+      {#if !recording}
+        <button class="sounds" aria-label={sound ? `Soundscape: ${sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds')}>
+          {#if sound}
+            <span class="waves" class:moving={player.playing} aria-hidden="true">{#each [0, 1, 2, 3] as i (i)}<i style="animation-delay:{-i * 0.37}s"></i>{/each}</span><small>{sound}</small>
+          {:else}
+            <Waves size={22} />
+          {/if}
+        </button>
+      {/if}
     </div>
     {#if !mine}<button class="rnd main" aria-label="Listen" onclick={start}><Play size={22} fill="currentColor" /></button>{/if}
   </div>
@@ -93,6 +121,67 @@
     align-items: stretch;
     padding: 16px 20px 12px;
     gap: 6px;
+  }
+  .away {
+    position: fixed;
+    inset: 0;
+    cursor: default;
+  }
+  .menu {
+    position: absolute;
+    right: 24px;
+    bottom: calc(100% - 4px);
+    display: grid;
+    min-width: 190px;
+    padding: 6px;
+    border-radius: 18px;
+    background: rgba(30, 30, 32, 0.96);
+    z-index: 2;
+    transform-origin: bottom right;
+    animation: appear 0.16s var(--ease-out) backwards;
+  }
+  .menu button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 14.5px;
+    text-align: left;
+  }
+  .menu button:hover {
+    background: var(--sel);
+  }
+  .waves {
+    display: flex;
+    align-items: center;
+    gap: 2.5px;
+    height: 20px;
+  }
+  .waves i {
+    width: 2.5px;
+    height: 16px;
+    border-radius: 2px;
+    background: currentColor;
+    transform: scaleY(0.45);
+  }
+  .waves.moving i {
+    animation: wave 1.5s ease-in-out infinite;
+  }
+  @keyframes wave {
+    50% {
+      transform: scaleY(1);
+    }
+  }
+  .sounds small {
+    font-size: 13px;
+    margin-left: 5px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .waves.moving i {
+      animation: none;
+    }
   }
   .starting {
     text-align: center;

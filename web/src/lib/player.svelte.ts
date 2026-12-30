@@ -19,6 +19,8 @@ export const player = $state({
   to: -1,
   /** Sleep timer end, in ms since the epoch, or 0. */
   sleep: 0,
+  /** Block to stop before, for "end of chapter", or 0. */
+  until: 0,
 })
 
 const audio = new Audio()
@@ -169,6 +171,7 @@ export function stop() {
   player.playing = player.loading = false
   player.block = player.from = player.to = -1
   player.sleep = 0
+  player.until = 0
 }
 
 async function poll() {
@@ -188,6 +191,11 @@ async function poll() {
 function follow() {
   if (player.sleep && Date.now() > player.sleep) {
     player.sleep = 0
+    audio.pause()
+  }
+  // A recording counts seconds, a read book blocks; both stop before `until`.
+  if (player.until && player.block >= player.until) {
+    player.until = 0
     audio.pause()
   }
   if (recorded(player.book)) return followRecording(player.book!)
@@ -253,6 +261,10 @@ audio.addEventListener('ended', () => {
     }
     return
   }
+  if (player.until && last && last.b + 1 >= player.until) {
+    stop()
+    return
+  }
   if (book && last && last.b + 1 < book.blocks && last.b >= start) play(book, last.b + 1)
   else {
     stop()
@@ -263,10 +275,11 @@ audio.addEventListener('ended', () => {
 /** Minutes left on the sleep timer, or 0. */
 export const sleepLeft = () => (player.sleep ? Math.max(1, Math.round((player.sleep - Date.now()) / 60000)) : 0)
 
-/** Steps the sleep timer: 15, 30, 45, 60 minutes, off. */
-export function sleeper() {
-  const next = [15, 30, 45, 60].find((m) => m > sleepLeft()) ?? 0
-  player.sleep = next ? Date.now() + next * 60000 : 0
+/** Sets the sleep timer: minutes from now, the end of this chapter, or off (0). */
+export function sleepFor(choice: number | 'chapter') {
+  player.sleep = typeof choice === 'number' && choice ? Date.now() + choice * 60000 : 0
+  const c = choice === 'chapter' ? player.book?.chapters.findLast((c) => c.first <= player.block) : null
+  player.until = c ? c.first + c.count : 0
 }
 
 export function toggle() {
