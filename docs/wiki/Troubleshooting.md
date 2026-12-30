@@ -30,6 +30,10 @@ The code is gone once the first account exists.
 
 The first play downloads the voice, about 100 MB. If you installed from a tarball, check that FFmpeg and espeak-ng are installed.
 
+## A service says its limit is used up
+
+Wait for it to reset, or turn off **Stop paid services at the limit** ([Models](Models#what-you-have-used)).
+
 ## A file is refused
 
 Atrilo takes EPUB and PDF books without copy protection, up to 200 MB, and MP3, M4B or zipped audiobooks, up to 2 GB.

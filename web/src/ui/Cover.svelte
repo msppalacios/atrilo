@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { at } from '../lib/base'
+  import { coverURL } from '../lib/app.svelte'
   import { paletteOf } from '../lib/format'
   import type { Book } from '../lib/types'
 
@@ -8,7 +8,7 @@
 </script>
 
 {#if book.cover}
-  <img src={at(`/api/books/${book.id}/cover`)} alt="" style="width:{width}px;border-radius:{Math.max(3, width * 0.045)}px" />
+  <img src={coverURL(book.id)} alt="" style="width:{width}px;border-radius:{Math.max(3, width * 0.045)}px" />
 {:else}
   <span class="lit" style="width:{width}px;height:{width * 1.5}px;border-radius:{Math.max(3, width * 0.045)}px;background:{pal[1]};color:{pal[3]};font-size:{width * 0.14}px;padding:{width * 0.1}px">
     {#if width > 56}{book.title}{/if}

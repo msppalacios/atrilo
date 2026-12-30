@@ -28,7 +28,7 @@ mac/sparkle.sh "$out/work"
 sparkle=$out/work/sparkle
 swiftc -O -target arm64-apple-macos14.0 -F "$sparkle" -framework Sparkle \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
-  mac/Sources/main.swift -o "$app/Contents/MacOS/Atrilo"
+  mac/Sources/main.swift mac/Sources/menu.swift -o "$app/Contents/MacOS/Atrilo"
 mkdir -p "$app/Contents/Frameworks"
 cp -R "$sparkle/Sparkle.framework" "$app/Contents/Frameworks/"
 # Only a sandboxed app needs these.

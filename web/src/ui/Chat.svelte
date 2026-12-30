@@ -2,7 +2,7 @@
   import { copy as copyText } from '../lib/copy'
   import { ArrowUp, Check, Copy, Paperclip, Quote } from '@lucide/svelte'
   import { tick } from 'svelte'
-  import { get, post, stream } from '../lib/api'
+  import { get, patch, post, stream } from '../lib/api'
   import { go } from '../lib/router.svelte'
   import { oops, say } from '../lib/toast.svelte'
   import type { FullBook, Kept, Message, Service } from '../lib/types'
@@ -83,9 +83,22 @@
 
   async function echo(m: Message) {
     try {
-      await post('/echoes', { message: m.id })
+      const made = await post<{ id: number }>('/echoes', { message: m.id })
       echoed.push(m.id)
-      say('Kept as an Echo')
+      // The same ink that says it was kept offers to write beside it.
+      say('Kept as an Echo', 6000, { label: 'Add a note', run: () => ((note = ''), (noting = made.id)) })
+      changed()
+    } catch (e) {
+      oops(e)
+    }
+  }
+
+  let noting = $state(0)
+  let note = $state('')
+  async function saveNote() {
+    try {
+      await patch(`/echoes/${noting}`, { note })
+      noting = 0
       changed()
     } catch (e) {
       oops(e)
@@ -141,6 +154,13 @@
     <button class="rnd send" aria-label="Send" disabled={asking || !question.trim() || ready === false}><ArrowUp size={22} /></button>
   </div>
 </form>
+
+{#if noting}
+  <Sheet close={() => (noting = 0)} title="Note">
+    <label class="field"><span>Only you can see it</span><textarea bind:value={note} rows="3" maxlength="4000"></textarea></label>
+    <button class="row" onclick={saveNote}><span class="grow">Save the note</span></button>
+  </Sheet>
+{/if}
 
 {#if attaching}
   <Sheet close={() => (attaching = false)} title="Kept">

@@ -41,6 +41,7 @@ type remote struct {
 	u     *User
 	svc   ai.Service
 	voice string
+	mine  bool
 }
 
 func (r remote) Key() string {
@@ -52,6 +53,11 @@ func (r remote) Key() string {
 }
 
 func (r remote) Say(ctx context.Context, text string) ([]int16, [][2]float64, error) {
+	// Asked here, so that audio already made still plays when the allowance is
+	// spent, and the built-in voice can read the rest.
+	if err := r.s.allowed(ctx, r.u, r.svc, r.mine); err != nil {
+		return nil, nil, err
+	}
 	sp, err := r.svc.Speak(ctx, text, r.voice)
 	if err != nil {
 		return nil, nil, err
@@ -143,7 +149,7 @@ func (s *Server) voiceFor(u *User, set map[string]string) (audio.Voice, error) {
 		backup = builtin{s.Worker, local}
 	}
 	if set["useService"] == "yes" {
-		svc, _, err := s.serviceFor(u, "voice")
+		svc, info, err := s.serviceFor(u, "voice")
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
@@ -153,7 +159,7 @@ func (s *Server) voiceFor(u *User, set map[string]string) (audio.Voice, error) {
 			if name == "" {
 				return nil, bad("choose a voice first")
 			}
-			v := audio.Voice(remote{s, u, svc, name})
+			v := audio.Voice(remote{s, u, svc, name, info.Mine})
 			if backup != nil {
 				v = audio.Fallback{Voice: v, Backup: backup}
 			}
@@ -222,6 +228,9 @@ func (s *Server) read(w http.ResponseWriter, u *User, b bookRow, blocks []blockR
 	set, err := s.readingSettings(u, b.ID)
 	if err != nil {
 		return err
+	}
+	if sound != "" && set["soundLevel"] != "" {
+		sound += "@" + set["soundLevel"]
 	}
 	v, err := s.voiceFor(u, set)
 	if err != nil {

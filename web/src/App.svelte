@@ -19,10 +19,13 @@
   import Cast from './screens/Cast.svelte'
   import Sounds from './screens/Sounds.svelte'
   import Settings from './screens/Settings.svelte'
+  import Reading from './screens/Reading.svelte'
+  import { screen } from './lib/wide.svelte'
   import Profile from './screens/Profile.svelte'
   import People from './screens/People.svelte'
   import Services from './screens/Services.svelte'
   import Credits from './screens/Credits.svelte'
+  import Updates from './screens/Updates.svelte'
   import PhoneSetup from './screens/PhoneSetup.svelte'
 
   let offline = $state(false)
@@ -75,12 +78,20 @@
       <People />
     {:else if route.path === '/settings/services'}
       <Services />
+    {:else if route.path === '/settings/voice'}
+      <Services only="voice" />
+    {:else if route.path === '/settings/chat'}
+      <Services only="chat" />
+    {:else if route.path === '/settings/spending'}
+      <Services only="spending" />
     {:else if route.path === '/settings/backup'}
       <Backup />
+    {:else if route.path === '/settings/updates'}
+      <Updates />
     {:else if route.path === '/settings/credits'}
       <Credits />
     {:else}
-      <Settings />
+      {#if screen.wide}<Reading />{:else}<Settings />{/if}
     {/if}
   </div>
 {:else}

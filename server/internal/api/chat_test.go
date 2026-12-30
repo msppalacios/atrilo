@@ -30,7 +30,7 @@ func TestChatStopsAtTheReadersPlace(t *testing.T) {
 		}
 	}
 	ask := func(position int, shelf string) string {
-		got, err := s.passages(bookRow{ID: id, Blocks: 40, Position: position, Shelf: shelf}, "lighthouse")
+		got, err := s.passages(bookRow{ID: id, Blocks: 40, Position: position, Shelf: shelf}, "lighthouse", contextRunes("cloudflare"))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -69,6 +70,8 @@ func Serve(dir string, in io.Reader, out io.Writer) error {
 // Worker starts the child when needed and stops it after a quiet spell.
 type Worker struct {
 	Dir string
+	// Easy has speech made on fewer processors, so other work stays quick.
+	Easy atomic.Bool
 
 	mu    sync.Mutex
 	cmd   *exec.Cmd
@@ -137,6 +140,9 @@ func (w *Worker) start() error {
 	cmd.Stderr = os.Stderr
 	// ONNX Runtime reports usage to Microsoft unless told not to before it loads.
 	cmd.Env = append(os.Environ(), "ORT_DISABLE_TELEMETRY=1")
+	if w.Easy.Load() {
+		cmd.Env = append(cmd.Env, "ATRILO_VOICE_EASY=1")
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

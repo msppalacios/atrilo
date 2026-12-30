@@ -1,6 +1,6 @@
 # Family and friends
 
-Everyone gets a private library, chats and notes.
+Everyone gets a private library, chats and notes. People can [send each other lines](Keeping-and-sharing#send-to-someone).
 
 ## Invite someone
 

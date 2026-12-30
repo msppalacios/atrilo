@@ -28,6 +28,20 @@
   let checked = $state(false)
   let notes = $state<string[]>([])
 
+  // Cloudflare shows an account ID and a token; the address is made from the ID.
+  const CLOUDFLARE = /accounts\/([^/]+)\/ai/
+  let account = $state('')
+  function setAccount(typed: string) {
+    // The whole address, or a dashboard link, holds the ID too.
+    account = typed.match(/[0-9a-f]{32}/i)?.[0] ?? typed.trim()
+    form.url = `https://api.cloudflare.com/client/v4/accounts/${account || 'ACCOUNT_ID'}/ai/v1`
+    reset()
+  }
+  const idIn = (url: string) => {
+    const id = url.match(CLOUDFLARE)?.[1] ?? ''
+    return id === 'ACCOUNT_ID' ? '' : id
+  }
+
   let preset = $derived(providers.find((p) => p.id === form.provider))
   const named = (id: string) => providers.find((p) => p.id === id)?.name ?? id
 
@@ -60,6 +74,7 @@
     const p = providers.find((p) => p.id === id)!
     const saved = KINDS.map(mine).find((s) => s?.provider === id)
     form = { ...form, provider: id, url: saved?.url || p.url, key: '' }
+    account = idIn(form.url)
     switches(id)
     reset()
   }
@@ -128,11 +143,12 @@
     if (!id) return
     if (start && start !== s?.provider) return choose(start)
     form = { provider: id, url: s?.url ?? '', key: '', shared: s?.shared ?? false }
+    account = idIn(form.url)
     switches(id)
   })
 </script>
 
-<Sheet {close} title={both && jobs.length === 2 ? 'Chat and voices' : kind === 'chat' ? 'Chat model' : 'Voice service'}>
+<Sheet {close} kind="form" title={both && jobs.length === 2 ? 'Chat and voices' : kind === 'chat' ? 'Chat model' : 'Voice service'}>
   <label class="field">
     <span>Service</span>
     <select value={form.provider} onchange={(e) => choose(e.currentTarget.value)}>
@@ -145,11 +161,13 @@
     {#if preset.keyPage}
       <a class="btn g s get" href={preset.keyPage} target="_blank" rel="noreferrer noopener">{preset.id === 'ollama' ? 'Get Ollama' : 'Get your key'}<ExternalLink size={16} /></a>
     {/if}
-    {#if preset.id === 'other' || preset.id === 'cloudflare' || preset.id === 'ollama'}
+    {#if preset.id === 'cloudflare'}
+      <label class="field"><span>Account ID</span><input value={account} oninput={(e) => setAccount(e.currentTarget.value)} placeholder="Paste it here" autocapitalize="off" autocomplete="off" spellcheck="false" /></label>
+    {:else if preset.id === 'other' || preset.id === 'ollama'}
       <label class="field"><span>Address</span><input bind:value={form.url} autocapitalize="off" spellcheck="false" /></label>
     {/if}
     {#if preset.id !== 'ollama'}
-      <label class="field"><span>Key</span><input type="password" bind:value={form.key} placeholder={hasKey ? 'Saved' : 'Paste it here'} autocomplete="off" /></label>
+      <label class="field"><span>{preset.id === 'cloudflare' ? 'API token' : 'API key'}</span><input type="password" bind:value={form.key} placeholder={hasKey ? 'Saved' : 'Paste it here'} autocomplete="off" /></label>
     {/if}
     {#if both}
       {#each KINDS as k (k)}
@@ -163,19 +181,26 @@
       {#if checked || model[k]}
         <label class="field">
           <span>{LABEL[k]} model</span>
-          <input bind:value={model[k]} list="models" autocapitalize="off" spellcheck="false" />
+          {#if k === 'chat' && models.length}
+            <select bind:value={model.chat}>
+              <option value="" disabled>Choose one</option>
+              {#if model.chat && !models.some((m) => m.id === model.chat)}<option value={model.chat}>{model.chat}</option>{/if}
+              {#each models as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+            </select>
+          {:else}
+            <input bind:value={model[k]} autocapitalize="off" spellcheck="false" />
+          {/if}
         </label>
       {/if}
     {/each}
-    <datalist id="models">{#each models as m (m.id)}<option value={m.id}>{m.name}</option>{/each}</datalist>
     {#if app.user?.owner}
       <div class="row"><span class="grow">Let people you invite use it</span><Toggle on={form.shared} label="Share with people" change={(v) => (form.shared = v)} /></div>
     {/if}
     {#each notes as line (line)}<p class="hint" role="status">{line}</p>{/each}
     {#if checked && jobs.includes('chat') && !model.chat}<p class="mut hint">Pick a chat model{both ? ', or switch chat off' : ''}.</p>{/if}
     <div class="both">
-      <button class="btn g" onclick={check} disabled={busy || !jobs.length}>{busy ? 'Working…' : 'Check'}</button>
-      <button class="btn" onclick={save} disabled={busy || (jobs.includes('chat') && !model.chat)}>Save</button>
+      <button class="btn g" onclick={check} disabled={busy || !jobs.length || (preset.id === 'cloudflare' && !account)}>{busy ? 'Working…' : 'Check'}</button>
+      <button class="btn" onclick={save} disabled={busy || (jobs.includes('chat') && !model.chat) || (preset.id === 'cloudflare' && !account)}>Save</button>
     </div>
     {#if services[kind]?.mine}<button class="row" onclick={remove}><span class="grow mut">Remove this service</span></button>{/if}
   {/if}

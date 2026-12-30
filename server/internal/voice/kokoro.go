@@ -57,9 +57,12 @@ func open(dir string) (*engine, error) {
 	if e.env, err = e.rt.NewEnv("atrilo", ort.LoggingLevelWarning); err != nil {
 		return nil, err
 	}
-	// Leave some of the machine free for everything else.
-	// All but one processor: speech is what the listener is waiting for.
+	// All but one processor: speech is what the listener is waiting for. Easy
+	// leaves most of the machine to other work.
 	threads := min(max(1, runtime.NumCPU()-1), 16)
+	if os.Getenv("ATRILO_VOICE_EASY") != "" {
+		threads = max(1, runtime.NumCPU()/4)
+	}
 	e.session, err = e.rt.NewSession(e.env, filepath.Join(dir, "model.onnx"), &ort.SessionOptions{IntraOpNumThreads: threads})
 	return e, err
 }

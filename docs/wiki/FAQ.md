@@ -30,7 +30,9 @@ English.
 
 ## I forgot my password
 
-Make a new one on the computer that holds your books. Put your account name in place of `NAME`.
+In the Mac or Linux app, the owner can choose **Forgot your password?** on the sign-in screen.
+
+For any other account, or a server, make a new one on the computer that holds your books. Put the account name in place of `NAME`.
 
 Linux package:
 

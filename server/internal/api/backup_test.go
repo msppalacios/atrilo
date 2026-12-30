@@ -2,6 +2,9 @@ package api
 
 import (
 	"bytes"
+	"io"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"atrilo/internal/store"
@@ -33,6 +36,19 @@ func TestBackupComesBack(t *testing.T) {
 	var file bytes.Buffer
 	if err := old.writeBackup(&file); err != nil {
 		t.Fatal(err)
+	}
+	var told []moving
+	if err := os.MkdirAll(old.Store.BookDir(7), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old.Store.BookDir(7), "cover"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.writeLibrary(io.Discard, func(m moving) { told = append(told, m) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(told) != 2 || told[0] != (moving{true, 0, 1}) || told[1] != (moving{true, 1, 1}) {
+		t.Fatalf("progress: %v", told)
 	}
 	take := func() error {
 		return new.takeBackup(bytes.NewReader(file.Bytes()), int64(file.Len()), t.TempDir())

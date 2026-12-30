@@ -61,9 +61,12 @@ final class LocalServer {
     let url: URL
     let phone: Bool
     private let port: UInt16
-    private let data: URL
+    let data: URL
     private let input = Pipe()
-    private(set) var lastLine = ""
+    /// How things stand, each time the menu asks or changes something.
+    var told: ((MenuState) -> Void)?
+    /// What went wrong, in the server's words for people.
+    private(set) var problem = ""
 
     init(phone: Bool) throws {
         self.phone = phone
@@ -75,7 +78,23 @@ final class LocalServer {
         process.arguments = ["-listen", "127.0.0.1:\(port)", "-data", data.path, "-stop-with-stdin"] + (phone ? ["-tailscale"] : [])
         process.environment = ProcessInfo.processInfo.environment.merging(["ATRILO_INSTALL": "app"]) { _, new in new }
         process.standardInput = input
-        process.standardOutput = FileHandle.nullDevice
+        let output = Pipe()
+        process.standardOutput = output
+        var pending = ""
+        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
+            pending += String(decoding: chunk, as: UTF8.self)
+            var lines = pending.components(separatedBy: "\n")
+            pending = lines.removeLast()
+            for line in lines where line.hasPrefix("menu ") {
+                guard let state = try? JSONDecoder().decode(MenuState.self, from: Data(line.dropFirst(5).utf8)) else { continue }
+                DispatchQueue.main.async { self?.told?(state) }
+            }
+        }
         let errors = Pipe()
         process.standardError = errors
         var opened = false
@@ -93,11 +112,19 @@ final class LocalServer {
                     let address = line[at.lowerBound...].split(separator: " ").first.map(String.init) ?? ""
                     DispatchQueue.main.async { URL(string: address).map { _ = NSWorkspace.shared.open($0) } }
                 }
-                let text = String(line)
-                DispatchQueue.main.async { self?.lastLine = text }
+                if line.hasPrefix("problem: ") {
+                    let text = String(line.dropFirst("problem: ".count))
+                    DispatchQueue.main.async { self?.problem = text }
+                }
             }
         }
         try process.run()
+    }
+
+    /// One command of the menu, answered with how things stand.
+    func ask(_ command: String) {
+        guard process.isRunning else { return }
+        try? input.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))
     }
 
     var answers: Bool { process.isRunning && !isFree(port) }
@@ -112,6 +139,12 @@ final class LocalServer {
         guard let text = try? String(contentsOf: data.appendingPathComponent("setup-code"), encoding: .utf8) else { return nil }
         let code = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return code.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } ? code : nil
+    }
+
+    /// Lets it go as the app quits, without making the reader wait: it stops by
+    /// itself within seconds, and takes the voice and audio tools with it.
+    func leave() {
+        try? input.fileHandleForWriting.close()
     }
 
     /// Asks it to stop cleanly, so the voice and audio tools stop with it.
@@ -163,12 +196,27 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     private var server: LocalServer?
     private var waiting: Timer?
     private var status: NSStatusItem?
+    private let panel = MenuPanel()
+    private let popover = NSPopover()
+    private var asking: Timer?
     /// Installs new releases. Nil in a build that has no update key.
     private var updater: SPUStandardUpdaterController?
     /// The address whose pages belong in this window. Nil on the first screen.
     private var origin: URL?
 
+    /// An earlier copy still running, such as one that was removed, is asked to
+    /// quit, so that only this one uses the library.
+    private func quitOtherCopies() {
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .filter { $0 != NSRunningApplication.current }
+        for other in others { other.terminate() }
+        for _ in 0..<80 where others.contains(where: { !$0.isTerminated }) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+    }
+
     func applicationDidFinishLaunching(_ note: Notification) {
+        quitOtherCopies()
         if Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil {
             updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         }
@@ -176,7 +224,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         let settings = WKWebViewConfiguration()
         settings.mediaTypesRequiringUserActionForPlayback = []
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        settings.applicationNameForUserAgent = "AtriloApp/\(version) (mac)" + (updater == nil ? "" : " AtriloUpdates")
+        settings.applicationNameForUserAgent = "AtriloApp/\(version) (mac) AtriloWays" + (updater == nil ? "" : " AtriloUpdates")
         view = WKWebView(frame: .zero, configuration: settings)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -209,7 +257,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         show()
     }
 
-    func applicationWillTerminate(_ note: Notification) { server?.stop() }
+    func applicationWillTerminate(_ note: Notification) { server?.leave() }
 
     // Closing or quitting stops everything, unless the owner chose otherwise.
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { server?.keepsRunning != true }
@@ -226,7 +274,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 
     private func stayInMenuBar() {
-        if status == nil { addStatusItem() }
         // Nothing plays or draws behind a closed window.
         view.evaluateJavaScript("dispatchEvent(new Event('atrilo-hidden'))")
         window.orderOut(nil)
@@ -240,8 +287,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     @objc private func show() {
         NSApp.setActivationPolicy(.regular)
-        status.map { NSStatusBar.system.removeStatusItem($0) }
-        status = nil
+        popover.performClose(nil)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -251,11 +297,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         case .unset: choose(first: true)
         case .server(let url): open(url, at: url)
         case .local(let phone):
+            // One that is already running has to be gone first.
+            stopServer()
             do {
                 server = try LocalServer(phone: phone)
                 wait()
             } catch {
-                choose("The server did not start: \(error.localizedDescription)")
+                NSLog("The server did not start: %@", error.localizedDescription)
+                choose("Atrilo could not start. Download it again.")
             }
         }
     }
@@ -264,8 +313,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         waiting?.invalidate()
         server?.stop()
         server = nil
-        status.map { NSStatusBar.system.removeStatusItem($0) }
-        status = nil
+        removeStatusItem()
     }
 
     /// Loads the first screen, with what went wrong if something did.
@@ -293,11 +341,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             tries += 1
             if server.answers {
                 timer.invalidate()
+                self.addStatusItem()
                 let page = server.setupCode.flatMap { URL(string: "/#code=\($0)", relativeTo: server.url) } ?? server.url
                 self.open(server.url, at: page)
             } else if !server.process.isRunning || tries > 200 {
                 timer.invalidate()
-                let problem = server.lastLine.isEmpty ? "The server did not start." : server.lastLine
+                let problem = server.problem.isEmpty ? "Atrilo could not start. Restart this Mac, then open Atrilo again." : server.problem
                 self.stopServer()
                 self.choose(problem)
             }
@@ -314,13 +363,22 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if url.scheme == "atrilo" {
             decisionHandler(.cancel)
+            // The ways out of the sign-in screen.
+            if ["choose", "reset", "fresh"].contains(url.host) && origin != nil {
+                guard action.sourceFrame.isMainFrame else { return }
+                if url.host == "choose" { startOver() }
+                if url.host == "reset" { newPassword() }
+                if url.host == "fresh" { emptyLibrary() }
+                return
+            }
             // Settings offers the update; Sparkle asks before installing.
             if url.host == "update" {
                 if origin != nil && action.sourceFrame.isMainFrame { updater?.checkForUpdates(nil) }
                 return
             }
             // Only the first screen may change where the books are.
-            if origin == nil, let place = Place.from(url) {
+            // A second click while the first is starting does nothing.
+            if origin == nil, server == nil, let place = Place.from(url) {
                 place.save()
                 start(place)
             }
@@ -361,14 +419,42 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         completionHandler(file)
     }
 
+    // While the library lives on this Mac, the menu bar shows what it is doing.
     private func addStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "book", accessibilityDescription: "Atrilo")
-        let menu = NSMenu()
-        menu.addItem(withTitle: "Open Atrilo", action: #selector(show), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Stop Atrilo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        item.menu = menu
+        removeStatusItem()
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Atrilo")
+        item.button?.target = self
+        item.button?.action = #selector(toggleMenu)
         status = item
+        popover.behavior = .transient
+        popover.appearance = NSAppearance(named: .darkAqua)
+        popover.contentViewController = panel
+        panel.send = { [weak self] in self?.server?.ask($0) }
+        panel.open = { [weak self] in self?.show() }
+        panel.quit = { NSApp.terminate(nil) }
+        server?.told = { [weak self] in self?.panel.show($0) }
+    }
+
+    private func removeStatusItem() {
+        asking?.invalidate()
+        popover.performClose(nil)
+        status.map { NSStatusBar.system.removeStatusItem($0) }
+        status = nil
+    }
+
+    // Asked only while the menu is open.
+    @objc private func toggleMenu() {
+        guard let button = status?.button else { return }
+        if popover.isShown { return popover.performClose(nil) }
+        server?.ask("state")
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate(ignoringOtherApps: true)
+        asking?.invalidate()
+        asking = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+            guard let self, self.popover.isShown else { return timer.invalidate() }
+            self.server?.ask("state")
+        }
     }
 
     @objc private func reload() { view.reload() }
@@ -381,6 +467,60 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 
     @objc private func checkForUpdates() { updater?.checkForUpdates(nil) }
+
+    /// Asks the person at this Mac, then opens the page that sets a new
+    /// password, with a code only this app could have left for the server.
+    private func newPassword() {
+        guard let server, confirm("Choose a new password?", "Everyone signed in as the owner is signed out.", "Continue") else { return }
+        let code = UUID().uuidString + UUID().uuidString
+        let file = server.data.appendingPathComponent("reset-code")
+        FileManager.default.createFile(atPath: file.path, contents: Data(code.utf8), attributes: [.posixPermissions: 0o600])
+        if let page = URL(string: "/reset#\(code)", relativeTo: server.url) { open(server.url, at: page) }
+    }
+
+    /// Sets the library aside, under another name, and starts again.
+    private func emptyLibrary() {
+        guard let data = server?.data else { return }
+        let files = FileManager.default
+        var old = data.deletingLastPathComponent().appendingPathComponent("Atrilo old")
+        var n = 2
+        while files.fileExists(atPath: old.path) {
+            old = data.deletingLastPathComponent().appendingPathComponent("Atrilo old \(n)")
+            n += 1
+        }
+        guard confirm("Start with an empty library?", "Your books and accounts are kept in the folder “\(old.lastPathComponent)”, beside the new one.", "Start over") else { return }
+        stopServer()
+        do {
+            try files.moveItem(at: data, to: old)
+            // The downloaded voice moves along, so it is not downloaded twice.
+            try? files.createDirectory(at: data, withIntermediateDirectories: true)
+            try? files.moveItem(at: old.appendingPathComponent("voice"), to: data.appendingPathComponent("voice"))
+            Place.unset.save()
+            choose(first: true)
+        } catch {
+            NSLog("The library was not moved: %@", error.localizedDescription)
+            choose("Your library could not be moved. Nothing was changed.")
+        }
+    }
+
+    private func confirm(_ title: String, _ detail: String, _ action: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: action)
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    // A server that cannot be reached leads back to the first screen, not to an
+    // empty window.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let code = (error as NSError).code
+        // Cancelled, or handed to a download: nothing failed.
+        guard server == nil, origin != nil, code != NSURLErrorCancelled, code != 102 else { return }
+        NSLog("The server was not reached: %@", error.localizedDescription)
+        choose("That server cannot be reached. Check the address and your connection.")
+    }
 
     private func menus() -> NSMenu {
         let bar = NSMenu()

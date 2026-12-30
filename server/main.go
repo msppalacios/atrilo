@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -73,6 +75,10 @@ func main() {
 		return
 	}
 	if err := run(); err != nil {
+		if slices.Contains(os.Args, "-stop-with-stdin") {
+			// The app shows this line; the next one is for the log.
+			fmt.Fprintln(os.Stderr, "problem: "+plain(err))
+		}
 		log.Fatal(err)
 	}
 }
@@ -148,10 +154,16 @@ func run() error {
 		return err
 	}
 	st, err := store.Open(*data)
+	if errors.Is(err, store.ErrInUse) && *child {
+		st, err = takeOver(*data)
+	}
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	if *child {
+		keepLog(filepath.Join(*data, "atrilo.log"))
+	}
 	player, err := audio.NewPlayer(filepath.Join(*data, "cache"))
 	if err != nil {
 		return err
@@ -185,13 +197,24 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	commands := make(chan string, 8)
 	if *child {
 		// However the app that started this ends, even by crashing, the pipe closes.
 		go func() {
-			io.Copy(io.Discard, os.Stdin)
+			lines := bufio.NewScanner(os.Stdin)
+			for lines.Scan() {
+				select {
+				case commands <- lines.Text():
+				default: // nothing is waiting for the menu yet
+				}
+			}
 			stop()
 		}()
+		// Something else may still hold the pipe open, so the app is watched too.
+		go watchParent(os.Getppid(), stop)
 	}
+	go s.CheckFiction(ctx)
+	go s.CheckColors(ctx)
 	handler := s.Handler()
 	srv := func() *http.Server {
 		return &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
@@ -229,8 +252,20 @@ func run() error {
 	// owner's choice in Settings stands.
 	phone.Resume(*funnel)
 	defer phone.Close()
+	if *child {
+		go answerMenu(commands, os.Stdout, *data, s, phone, worker)
+	}
 	select {
 	case <-ctx.Done():
+		stop() // a second signal ends the process at once
+		// Nothing may keep a stopped Atrilo alive: a request still open, the
+		// voice or the phone address. A desktop app has nobody left to serve.
+		if *child {
+			time.AfterFunc(2*time.Second, func() { os.Exit(0) })
+			local.Close()
+			return nil
+		}
+		time.AfterFunc(10*time.Second, func() { os.Exit(0) })
 		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		local.Shutdown(shut)
@@ -241,6 +276,28 @@ func run() error {
 		}
 		return err
 	}
+}
+
+// keepLog also writes the log to a file in the library: a desktop app's output
+// is seen by nobody. One older file is kept, so it cannot keep growing.
+func keepLog(path string) {
+	if i, err := os.Stat(path); err == nil && i.Size() > 1<<20 {
+		os.Rename(path, path+".old")
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		log.Printf("log file: %v", err)
+		return
+	}
+	log.SetOutput(io.MultiWriter(os.Stderr, f))
+}
+
+// watchParent calls gone once the process that started this one has ended.
+func watchParent(parent int, gone func()) {
+	for os.Getppid() == parent {
+		time.Sleep(500 * time.Millisecond)
+	}
+	gone()
 }
 
 // setupCode is short enough to type and drawn from unambiguous characters.

@@ -318,9 +318,9 @@ func (s *Server) putLine(w http.ResponseWriter, r *http.Request, u *User) error 
 // addSpeakers lets each paragraph ask who is talking. The chat model is asked
 // about a chapter once, when the voice first reaches speech in it.
 func (s *Server) addSpeakers(u *User, b bookRow, set map[string]string, list []audio.Block) error {
-	svc, _, err := s.serviceFor(u, "chat")
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil // no model, so one voice
+	svc, err := s.use(context.Background(), u, "chat")
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errSpent) {
+		return nil // no model to ask, so one voice
 	} else if err != nil {
 		return err
 	}

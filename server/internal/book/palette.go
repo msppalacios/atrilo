@@ -38,6 +38,29 @@ func Cover(raw []byte) (small []byte, palette string) {
 	return out.Bytes(), string(p)
 }
 
+// Square cuts the middle out of a picture for a portrait, or returns nil if the
+// bytes are not one.
+func Square(raw []byte) []byte {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > 40_000_000 {
+		return nil
+	}
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	b := img.Bounds()
+	side := min(b.Dx(), b.Dy())
+	at := image.Pt(b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2)
+	dst := image.NewRGBA(image.Rect(0, 0, 256, 256))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), img, image.Rectangle{at, at.Add(image.Pt(side, side))}, draw.Over, nil)
+	var out bytes.Buffer
+	if jpeg.Encode(&out, dst, &jpeg.Options{Quality: 86}) != nil {
+		return nil
+	}
+	return out.Bytes()
+}
+
 type lab [3]float64 // OKLab
 
 func dist(a, b lab, lw float64) float64 {
@@ -141,9 +164,17 @@ func paletteOf(img image.Image) []string {
 		return 1
 	})
 	var p []lab
+	var share []float64
 	for _, i := range order {
 		if n[i] > .012 && len(p) < 3 && !slices.ContainsFunc(p, func(o lab) bool { return dist(c[i], o, 1) <= .1 }) {
-			p = append(p, c[i])
+			p, share = append(p, c[i]), append(share, n[i])
+		}
+	}
+	// The ground is what covers the cover. A small loud color that scores as
+	// high as a ground twice its size must not take its place.
+	for i := 1; i < len(p); i++ {
+		if share[i] > 1.8*share[0] {
+			p[0], p[i], share[0], share[i] = p[i], p[0], share[i], share[0]
 		}
 	}
 	if len(p) == 0 {

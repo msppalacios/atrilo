@@ -26,20 +26,24 @@ python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$work/0.0.2" >/d
 server=$!
 trap 'kill $server; sudo apt-get remove -y -qq atrilo atrilo-server >/dev/null 2>&1 || true' EXIT
 
-sudo apt-get install -y -qq "$work"/0.0.1/*.deb >/dev/null
+# Silent unless it fails: apt says what went wrong on the output hidden otherwise.
+quiet() { "$@" >"$work/log" 2>&1 || { cat "$work/log"; return 1; }; }
+
+quiet sudo apt-get install -y -qq "$work"/0.0.1/*.deb
 # What the app's Update button runs.
-sudo /usr/lib/atrilo/update >/dev/null
+quiet sudo /usr/lib/atrilo/update
 [[ $(dpkg-query -W -f '${Version}' atrilo) == 0.0.2 ]]
 echo "apt: the app updated itself to 0.0.2"
 # What the system's software updater runs.
-sudo apt-get update -qq
-sudo apt-get upgrade -y -qq >/dev/null
+quiet sudo apt-get update -qq
+# Only Atrilo's packages: the runner's own are not under test.
+quiet sudo apt-get install --only-upgrade -y -qq atrilo atrilo-server
 [[ $(atrilo -version) == *0.0.2* ]]
 [[ $(dpkg-query -W -f '${Version}' atrilo) == 0.0.2 ]]
 echo "apt: upgraded to 0.0.2"
-sudo apt-get remove -y -qq atrilo >/dev/null
+quiet sudo apt-get remove -y -qq atrilo
 test -f /etc/apt/sources.list.d/atrilo.sources
-sudo apt-get remove -y -qq atrilo-server >/dev/null
+quiet sudo apt-get remove -y -qq atrilo-server
 test ! -e /etc/apt/sources.list.d/atrilo.sources
 
 docker run --rm --network host -v "$work:/work:ro" fedora:42 sh -ec '

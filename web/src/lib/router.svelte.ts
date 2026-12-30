@@ -22,14 +22,19 @@ addEventListener('popstate', (e) => (e.hasUAVisualTransition ? sync() : change(s
 
 export function go(to: string, replace = false) {
   if (to === here() + location.hash) return
+  // The entry is made while the click is still being handled: browsers may skip
+  // over entries a page adds later on its own.
+  history[replace ? 'replaceState' : 'pushState']({ inApp: true }, '', base + to)
   change(() => {
-    history[replace ? 'replaceState' : 'pushState']({ inApp: true }, '', base + to)
     sync()
     scrollTo(0, 0)
   })
 }
 
 export function back(fallback = '/') {
-  if (history.state?.inApp) history.back()
-  else go(fallback, true)
+  if (!history.state?.inApp) return go(fallback, true)
+  const from = location.href
+  history.back()
+  // Where going back through history does nothing, go there directly.
+  setTimeout(() => location.href === from && go(fallback, true), 350)
 }

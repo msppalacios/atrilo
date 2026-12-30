@@ -1,18 +1,18 @@
 <script lang="ts">
   // One paragraph: its words lit as they are spoken, and its underlines.
-  type Props = { text: string; underlines: string[]; spoken: { from: number; to: number } | null }
+  type Props = { text: string; underlines: { id: number; text: string }[]; spoken: { from: number; to: number } | null }
   let { text, underlines, spoken }: Props = $props()
 
   let words = $derived(text.split(/\s+/).filter(Boolean))
   let marked = $derived.by(() => {
-    const out = new Set<number>()
+    const out = new Map<number, number>() // word -> its underline
     const joined = words.join(' ')
     for (const u of underlines) {
-      const at = joined.indexOf(u)
+      const at = joined.indexOf(u.text)
       if (at < 0) continue
       const first = joined.slice(0, at).split(' ').length - 1
-      const n = u.split(' ').length
-      for (let i = first; i < first + n; i++) out.add(i)
+      const n = u.text.split(' ').length
+      for (let i = first; i < first + n; i++) out.set(i, u.id)
     }
     return out
   })
@@ -22,9 +22,10 @@
   {#each words as w, i (i)}<span
       class="w"
       class:u={marked.has(i)}
+      data-u={marked.get(i)}
       class:now={spoken && i >= spoken.from && i < spoken.to && spoken.to - spoken.from < 3}
       class:line={spoken && i >= spoken.from && i < spoken.to && spoken.to - spoken.from >= 3}
-      class:later={spoken && i >= spoken.to}>{w}</span><span class:u={marked.has(i) && marked.has(i + 1)}>{' '}</span>{/each}
+      class:later={spoken && i >= spoken.to}>{w}</span><span class:u={marked.has(i) && marked.get(i) === marked.get(i + 1)} data-u={marked.get(i) === marked.get(i + 1) ? marked.get(i) : undefined}>{' '}</span>{/each}
 {:else}
   {text}
 {/if}

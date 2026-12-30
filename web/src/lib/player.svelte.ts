@@ -3,7 +3,7 @@ import Hls from 'hls.js/light'
 import { quiet } from './ambient'
 import { ApiError, get, post, put } from './api'
 import { holding, load, signature } from './offline.svelte'
-import { app } from './app.svelte'
+import { app, coverURL } from './app.svelte'
 import { finish } from './finish'
 import { at } from './base'
 import { oops } from './toast.svelte'
@@ -19,6 +19,8 @@ export const player = $state({
   to: -1,
   /** Sleep timer end, in ms since the epoch, or 0. */
   sleep: 0,
+  /** Block to stop before, for "end of chapter", or 0. */
+  until: 0,
 })
 
 const audio = new Audio()
@@ -89,7 +91,7 @@ function followRecording(book: FullBook) {
   if (Math.abs(second - saved) >= 5) {
     saved = second
     book.position = second
-    put(`/books/${book.id}/position`, { block: second }).catch(() => {})
+    save(second, !audio.paused)
   }
 }
 
@@ -132,6 +134,8 @@ export async function play(book: FullBook, block: number) {
     metadata()
   } catch (e) {
     if (mine !== turn) return
+    // Something paused it before it had begun: a cancel, not a failure.
+    if (e instanceof DOMException && e.name === 'AbortError') return stop()
     if (here && e instanceof ApiError && e.status === 0) return await playSaved(here.key, block, mine).catch(fail)
     const why = session ? await get<{ error?: string }>(`/play/${session}/marks`).then((r) => r.error, () => '') : ''
     if (mine !== turn) return
@@ -155,6 +159,9 @@ async function playSaved(key: string, block: number, mine: number) {
 }
 
 function fail(e: unknown) {
+  // Written to the library's log, so a failure can be looked up afterwards.
+  const why = audio.error ? `media error ${audio.error.code} ${audio.error.message}` : `ready ${audio.readyState}, network ${audio.networkState}`
+  post('/problem', { text: `playing: ${e instanceof Error ? e.message : e} (${why})` }).catch(() => {})
   stop()
   oops(e)
 }
@@ -169,6 +176,7 @@ export function stop() {
   player.playing = player.loading = false
   player.block = player.from = player.to = -1
   player.sleep = 0
+  player.until = 0
 }
 
 async function poll() {
@@ -190,6 +198,11 @@ function follow() {
     player.sleep = 0
     audio.pause()
   }
+  // A recording counts seconds, a read book blocks; both stop before `until`.
+  if (player.until && player.block >= player.until) {
+    player.until = 0
+    audio.pause()
+  }
   if (recorded(player.book)) return followRecording(player.book!)
   const t = audio.currentTime
   let lo = 0
@@ -207,9 +220,18 @@ function follow() {
     if (m.b !== saved && player.book) {
       saved = m.b
       player.book.position = m.b
-      put(`/books/${player.book.id}/position`, { block: m.b }).catch(() => {})
+      save(m.b, !audio.paused)
     }
   }
+}
+
+// Saves the place. A library on this computer may answer that its menu asked
+// for a pause.
+function save(block: number, playing: boolean) {
+  put<{ pause?: boolean }>(`/books/${player.book!.id}/position`, { block, playing }).then(
+    (r) => r?.pause && audio.pause(),
+    () => {},
+  )
 }
 
 let frame = 0
@@ -225,6 +247,7 @@ audio.addEventListener('playing', () => {
   animate()
 })
 audio.addEventListener('pause', () => {
+  if (player.playing && player.book && saved >= 0) save(saved, false)
   player.playing = false
   cancelAnimationFrame(frame)
 })
@@ -253,6 +276,10 @@ audio.addEventListener('ended', () => {
     }
     return
   }
+  if (player.until && last && last.b + 1 >= player.until) {
+    stop()
+    return
+  }
   if (book && last && last.b + 1 < book.blocks && last.b >= start) play(book, last.b + 1)
   else {
     stop()
@@ -263,13 +290,16 @@ audio.addEventListener('ended', () => {
 /** Minutes left on the sleep timer, or 0. */
 export const sleepLeft = () => (player.sleep ? Math.max(1, Math.round((player.sleep - Date.now()) / 60000)) : 0)
 
-/** Steps the sleep timer: 15, 30, 45, 60 minutes, off. */
-export function sleeper() {
-  const next = [15, 30, 45, 60].find((m) => m > sleepLeft()) ?? 0
-  player.sleep = next ? Date.now() + next * 60000 : 0
+/** Sets the sleep timer: minutes from now, the end of this chapter, or off (0). */
+export function sleepFor(choice: number | 'chapter') {
+  player.sleep = typeof choice === 'number' && choice ? Date.now() + choice * 60000 : 0
+  const c = choice === 'chapter' ? player.book?.chapters.findLast((c) => c.first <= player.block) : null
+  player.until = c ? c.first + c.count : 0
 }
 
 export function toggle() {
+  // Pressed while the voice is still starting: stop waiting for it.
+  if (player.loading && !player.playing) return stop()
   if (audio.paused) {
     quiet()
     // A stream left for long is gone from the server; start again from the same place.
@@ -308,7 +338,7 @@ function metadata() {
     artist: b.author,
     album: b.title,
     // Android puts this picture on the lock screen and the notification.
-    artwork: [b.cover ? { src: at(`/api/books/${b.id}/cover`) } : { src: at('/icon-512.png'), sizes: '512x512', type: 'image/png' }],
+    artwork: [b.cover ? { src: coverURL(b.id) } : { src: at('/icon-512.png'), sizes: '512x512', type: 'image/png' }],
   })
   const actions: [MediaSessionAction, () => void][] = [
     ['play', toggle],

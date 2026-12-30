@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { at } from '../lib/base'
   // A kept line as a picture, always with the book's title and author.
+  import { get, post } from '../lib/api'
+  import { coverURL } from '../lib/app.svelte'
   import { X } from '@lucide/svelte'
   import { paletteOf } from '../lib/format'
+  import { compose, lead, readCover } from '../lib/compose'
   import { light } from '../lib/light'
-  import { oops } from '../lib/toast.svelte'
+  import { oops, say } from '../lib/toast.svelte'
   import type { Book, Kept } from '../lib/types'
 
   let { kept, book, close }: { kept: Kept; book?: Book; close: () => void } = $props()
@@ -13,6 +15,17 @@
   let shape = $state<keyof typeof sizes>('Portrait')
   let canvas: HTMLCanvasElement
   let cut = $state(false)
+
+  // Other people here, for a line that is kept and so can be sent.
+  let others = $state<{ id: number; name: string }[]>([])
+  let choosing = $state(false)
+  $effect(() => {
+    if (kept.id) get<typeof others>('/others').then((o) => (others = o)).catch(() => {})
+  })
+  async function send(to: { id: number; name: string }) {
+    choosing = false
+    await post('/sent', { to: to.id, kind: kept.kind, id: kept.id }).then(() => say(`Sent to ${to.name}.`), oops)
+  }
   // One drawing surface for every shape: browsers allow only a few.
   const back = document.createElement('canvas')
 
@@ -42,7 +55,7 @@
     const text = kept.text
     const run = async () => {
       await Promise.all([document.fonts.load("400 40px 'Literata Variable'"), document.fonts.load("500 40px 'Inter Variable'")])
-      const cover = book?.cover ? await image(at(`/api/books/${book.id}/cover`)) : null
+      const cover = book?.cover ? await image(coverURL(book.id)) : null
       canvas.width = w
       canvas.height = h
       const c = canvas.getContext('2d')!
@@ -51,7 +64,10 @@
       const pal = paletteOf(book)
       c.fillStyle = pal[0]
       c.fillRect(0, 0, w, h)
-      if (light(back, { pal, seed: kept.book, cov: 1, shp: [1.3, 1.5, 1, 0.22], dim: 0.94, px: 3, t: 2 })) c.drawImage(back, 0, 0, w, h)
+      // The same light the book has everywhere else.
+      const read = book?.cover ? await readCover(coverURL(book.id), lead(pal)) : undefined
+      const made = compose(pal, kept.book, read?.at ?? [0.5, 0.5], read?.hues, read?.colors)
+      if (light(back, { ...made, seed: kept.book, cov: 1, shp: [1.3, 1.5, 1, 0.22], dim: 0.94, px: 3, t: 2 })) c.drawImage(back, 0, 0, w, h)
       const room = h - 420
       let size = 92
       let lines: string[] = []
@@ -67,7 +83,7 @@
         lines = lines.slice(0, fits)
         lines[fits - 1] += '…'
       }
-      c.fillStyle = '#f7f4ee'
+      c.fillStyle = made.pale ? '#1c1710' : '#f7f4ee'
       c.textBaseline = 'top'
       lines.forEach((l, i) => c.fillText(l, 84, 96 + i * size * 1.32))
       let x = 84
@@ -81,7 +97,7 @@
       c.fillText(wrap(c, kept.title, w - x - 84)[0], x, h - 150, w - x - 84)
       c.font = "400 34px 'Inter Variable'"
       c.globalAlpha = 0.86
-      c.fillText(kept.author, x, h - 100, w - x - 84)
+      c.fillText(kept.kind === 'echo' && kept.id ? `${kept.author}, answered by AI` : kept.author, x, h - 100, w - x - 84)
       c.globalAlpha = 1
     }
     run().catch(oops)
@@ -114,7 +130,15 @@
     {#each Object.keys(sizes) as s (s)}<button class:on={shape === s} onclick={() => (shape = s as keyof typeof sizes)}>{s}</button>{/each}
   </div>
   {#if cut}<p class="mut">The line is longer than the card holds.</p>{/if}
-  <button class="btn" onclick={share}>Share image</button>
+  {#if choosing}
+    <div class="people">
+      {#each others as p (p.id)}<button class="btn g" onclick={() => send(p)}>{p.name}</button>{/each}
+      <button class="mut" onclick={() => (choosing = false)}>Back</button>
+    </div>
+  {:else}
+    <button class="btn" onclick={share}>Share image</button>
+    {#if others.length}<button class="btn g" onclick={() => (choosing = true)}>Send to someone on this server</button>{/if}
+  {/if}
 </dialog>
 
 <style>
@@ -157,6 +181,19 @@
   .btn {
     width: 100%;
     max-width: 380px;
+    flex: none;
+  }
+  .people {
+    width: 100%;
+    max-width: 380px;
+    max-height: 40vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: none;
+  }
+  .people button {
     flex: none;
   }
 </style>

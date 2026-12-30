@@ -272,8 +272,8 @@ func (s *Server) user(r *http.Request) (*User, error) {
 	}
 	var u User
 	var seen int64
-	err = s.Store.DB.QueryRow(`SELECT u.id, u.name, u.owner, u.may_share, s.id, s.seen FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.hash = ? AND s.seen > unixepoch() - 180*86400`, store.Hash(c.Value)).Scan(&u.ID, &u.Name, &u.Owner, &u.MayShare, &u.session, &seen)
+	err = s.Store.DB.QueryRow(`SELECT u.id, u.name, u.owner, u.may_share, u.photo_at, s.id, s.seen FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.hash = ? AND s.seen > unixepoch() - 180*86400`, store.Hash(c.Value)).Scan(&u.ID, &u.Name, &u.Owner, &u.MayShare, &u.Photo, &u.session, &seen)
 	if err != nil {
 		return nil, denied
 	}
@@ -354,7 +354,7 @@ func (s *Server) password(w http.ResponseWriter, r *http.Request, u *User) error
 }
 
 func (s *Server) people(w http.ResponseWriter, _ *http.Request, _ *User) error {
-	rows, err := s.Store.DB.Query("SELECT id, name, owner, may_share FROM users ORDER BY owner DESC, name")
+	rows, err := s.Store.DB.Query("SELECT id, name, owner, may_share, photo_at FROM users ORDER BY owner DESC, name")
 	if err != nil {
 		return err
 	}
@@ -362,7 +362,7 @@ func (s *Server) people(w http.ResponseWriter, _ *http.Request, _ *User) error {
 	out := []User{}
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Name, &u.Owner, &u.MayShare); err != nil {
+		if err := rows.Scan(&u.ID, &u.Name, &u.Owner, &u.MayShare, &u.Photo); err != nil {
 			return err
 		}
 		out = append(out, u)
