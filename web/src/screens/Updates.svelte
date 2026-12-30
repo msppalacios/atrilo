@@ -9,7 +9,7 @@
   let ready = $state<Notice[]>([])
   let page = $state('')
   let checking = $state(false)
-  let state = $state('')
+  let said = $state('')
   let at = $state(localStorage.getItem('checked') ?? '')
 
   async function load(now: boolean) {
@@ -19,14 +19,14 @@
       ready = notices(u)
       page = u.page ?? ''
       if (!now) return
-      if (u.failed) state = 'Could not check. Try again later.'
+      if (u.failed) said = 'Could not check. Try again later.'
       else {
-        state = ready.length ? '' : 'Atrilo is up to date.'
+        said = ready.length ? '' : 'Atrilo is up to date.'
         at = new Date().toISOString()
         localStorage.setItem('checked', at)
       }
     } catch {
-      if (now) state = 'Could not check. Try again later.'
+      if (now) said = 'Could not check. Try again later.'
     } finally {
       checking = false
     }
@@ -49,7 +49,7 @@
   {/each}
 
   <div class="row">
-    <span class="grow">Version {app.version}<br /><small class="mut" role="status">{state || last}</small></span>
+    <span class="grow">Version {app.version}<br /><small class="mut" role="status">{said || last}</small></span>
     <button class="btn g s" disabled={checking} onclick={() => load(true)}>{checking ? 'Checking' : 'Check now'}</button>
   </div>
   {#if page}
