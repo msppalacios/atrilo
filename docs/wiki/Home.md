@@ -20,7 +20,7 @@ Atrilo is a free, open source, self-hosted smart book reader. It reads your EPUB
 
 - [Listening](Listening)
 - [Chat and summaries](Chat-and-summaries)
-- [Underlines, Echoes and cards](Keeping-and-sharing)
+- [Highlights, bookmarks, Echoes and cards](Keeping-and-sharing)
 - [Family and friends](Family-and-friends)
 - [Models: free and paid](Models)
 

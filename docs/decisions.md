@@ -14,9 +14,13 @@
   download page, then paste and check.
 - Voice, chat, both or neither. Chat answers from the book in the third person, never as the
   author.
-- Chapter summaries for non-fiction only, about half length, labeled as lossy.
+- In short: the whole of a non-fiction book at about half length, read aloud, highlighted and
+  bookmarked like the full text, labeled as lossy. What is kept from it says so.
+- Everything about listening opens out of the player bar. There is no separate screen for it.
+- A reading day counts once the person's own daily goal is reached.
+- A service is saved only after it has been tried and works.
 - No built-in Spanish voices in the first release.
-- Family accounts with private libraries. Books cannot be shared between users. Underlines and
+- Family accounts with private libraries. Books cannot be shared between users. Highlights and
   Echoes can, with title and author on every card.
 - A library on a computer must move to a server seamlessly: one portable folder, copied, with
   the original kept.

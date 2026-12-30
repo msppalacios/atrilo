@@ -23,6 +23,6 @@
     </div>
   {/each}
   <p class="mut" style="margin-top:20px">Each sound is one loop: trimmed, leveled and crossfaded end to start.</p>
-  <p class="mut" style="margin-top:20px">The built-in voice is <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noreferrer noopener">Kokoro</a> (Apache 2.0).</p>
+  <p class="mut" style="margin-top:20px">The built-in voice is <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noreferrer noopener">Kokoro</a> (Apache 2.0). Chat finds passages with <a href="https://huggingface.co/Snowflake/snowflake-arctic-embed-xs" target="_blank" rel="noreferrer noopener">Arctic Embed</a> (Apache 2.0).</p>
   <p class="mut" style="margin-top:20px">Icons are by <a href="https://lucide.dev" target="_blank" rel="noreferrer noopener">Lucide</a> (ISC) and <a href="https://github.com/lobehub/lobe-icons" target="_blank" rel="noreferrer noopener">Lobe Icons</a> (MIT). The marks of model services belong to their owners.</p>
 </main>

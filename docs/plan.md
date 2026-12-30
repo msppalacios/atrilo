@@ -9,7 +9,7 @@
 2. Server, accounts and book import.
 3. Library and reading.
 4. Voices and listening.
-5. Chat, Underlines, Echoes and summaries.
+5. Chat, Highlights, Echoes and summaries.
 6. Setup, family and settings.
 7. Mac app, Linux app, server release, with automatic publishing to GitHub Releases.
 8. Security review, then the website (reviewed before publishing), wiki and README.

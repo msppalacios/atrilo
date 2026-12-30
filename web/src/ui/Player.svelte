@@ -112,6 +112,8 @@
     display: flex;
     flex-direction: column;
     padding: 14px 18px 10px;
+    /* Dark enough that its small print can be read over a light page. */
+    background: rgba(24, 24, 26, 0.8);
     transition: background 0.26s;
   }
   /* Open, it is solid enough to read on, whatever the page behind. */
