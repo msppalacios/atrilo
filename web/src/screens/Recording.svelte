@@ -58,6 +58,11 @@
     height: 420px;
     mask-image: linear-gradient(#000 45%, transparent);
   }
+  /* A pale light holds only the title: the list under it is written light. */
+  .wash:global([data-pale]) {
+    height: 272px;
+    mask-image: linear-gradient(#000 86%, transparent);
+  }
   .page {
     position: relative;
     padding-bottom: calc(var(--bot) + 190px);

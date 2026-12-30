@@ -23,7 +23,7 @@ final class MenuPanel: NSViewController {
     var quit: () -> Void = {}
 
     private let cover = NSImageView()
-    private let title = NSTextField(labelWithString: "")
+    private let name = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
     private let pause = NSButton()
     private let reach = NSSwitch()
@@ -39,15 +39,15 @@ final class MenuPanel: NSViewController {
         cover.layer?.masksToBounds = true
         cover.widthAnchor.constraint(equalToConstant: 34).isActive = true
         cover.heightAnchor.constraint(equalToConstant: 50).isActive = true
-        title.lineBreakMode = .byTruncatingTail
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        name.lineBreakMode = .byTruncatingTail
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         quiet(detail)
         quiet(reachNote)
         pause.image = NSImage(systemSymbolName: "pause.fill", accessibilityDescription: "Pause")
         pause.isBordered = false
         pause.target = self
         pause.action = #selector(pausePlaying)
-        playing = row([cover, column([title, detail]), spacer(), pause])
+        playing = row([cover, column([name, detail]), spacer(), pause])
         rule = line()
         reach.target = self
         reach.action = #selector(setReach)
@@ -80,7 +80,7 @@ final class MenuPanel: NSViewController {
         playing.isHidden = state.now == nil
         rule.isHidden = state.now == nil
         if let now = state.now {
-            title.stringValue = now.title
+            name.stringValue = now.title
             detail.stringValue = (now.playing ? "Playing on " : "Paused on ") + (now.device == "this computer" ? "this Mac" : now.device)
             cover.image = now.cover.flatMap { NSImage(contentsOfFile: $0) }
             cover.isHidden = cover.image == nil

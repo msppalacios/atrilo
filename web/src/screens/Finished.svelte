@@ -65,6 +65,10 @@
     position: absolute;
     inset: 0;
   }
+  /* Everything on this card lies on the light. */
+  .wash:global([data-pale]) + .over :is(h1, p) {
+    color: #1c1710;
+  }
   .over {
     position: relative;
     flex: 1;

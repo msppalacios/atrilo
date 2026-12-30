@@ -4,6 +4,7 @@
   import { coverURL } from '../lib/app.svelte'
   import { X } from '@lucide/svelte'
   import { paletteOf } from '../lib/format'
+  import { compose, lead, readCover } from '../lib/compose'
   import { light } from '../lib/light'
   import { oops, say } from '../lib/toast.svelte'
   import type { Book, Kept } from '../lib/types'
@@ -63,7 +64,10 @@
       const pal = paletteOf(book)
       c.fillStyle = pal[0]
       c.fillRect(0, 0, w, h)
-      if (light(back, { pal, seed: kept.book, cov: 1, shp: [1.3, 1.5, 1, 0.22], dim: 0.94, px: 3, t: 2 })) c.drawImage(back, 0, 0, w, h)
+      // The same light the book has everywhere else.
+      const read = book?.cover ? await readCover(coverURL(book.id), lead(pal)) : undefined
+      const made = compose(pal, kept.book, read?.at ?? [0.5, 0.5], read?.hues, read?.colors)
+      if (light(back, { ...made, seed: kept.book, cov: 1, shp: [1.3, 1.5, 1, 0.22], dim: 0.94, px: 3, t: 2 })) c.drawImage(back, 0, 0, w, h)
       const room = h - 420
       let size = 92
       let lines: string[] = []
@@ -79,7 +83,7 @@
         lines = lines.slice(0, fits)
         lines[fits - 1] += '…'
       }
-      c.fillStyle = '#f7f4ee'
+      c.fillStyle = made.pale ? '#1c1710' : '#f7f4ee'
       c.textBaseline = 'top'
       lines.forEach((l, i) => c.fillText(l, 84, 96 + i * size * 1.32))
       let x = 84

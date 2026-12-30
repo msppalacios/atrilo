@@ -8,7 +8,7 @@
   let { pal, seed = 1, book, setup = false, shp, dim }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number } = $props()
 
   // What the cover's picture says, once it has been read.
-  let read = $state<{ at: [number, number]; hues: string[] }>({ at: [0.5, 0.5], hues: [] })
+  let read = $state<{ at: [number, number]; hues: string[]; colors: { hex: string; share: number }[] }>({ at: [0.5, 0.5], hues: [], colors: [] })
   $effect(() => {
     if (book?.cover) readCover(coverURL(book.id), lead(pal)).then((r) => (read = r))
   })
@@ -20,6 +20,14 @@
   let box: HTMLDivElement
   let size = $state({ w: 0, h: 0 })
   let failed = $state(false)
+  let pale = $state(false)
+
+  // The screen is told, so that what it writes over a pale light turns dark.
+  $effect(() => {
+    const host = box.parentElement
+    host?.toggleAttribute('data-pale', pale)
+    return () => host?.removeAttribute('data-pale')
+  })
 
   $effect(() => {
     const watch = new ResizeObserver(() => (size = { w: box.clientWidth, h: box.clientHeight }))
@@ -34,7 +42,8 @@
     const wide = setup ? Math.max(w, h * 1.6) : w
     // Soft light moving: one device pixel per point is enough, and kinder to the machine.
     const r = 1
-    const made = compose(pal, seed, read.at, read.hues)
+    const made = compose(pal, seed, read.at, read.hues, read.colors)
+    pale = made.pale && !setup
     canvas.width = Math.round(wide * r)
     canvas.height = Math.round(h * r)
     canvas.style.width = wide + 'px'
@@ -43,7 +52,7 @@
     const draw = (seconds: number) => {
       const turn = (2 * Math.PI * seconds) / 16
       if (!setup)
-        return light(canvas, { ...made, seed, cov: 1, shp: shp ?? [1.4, 1.6, 1, 0.4], dim: dim ?? 0.94, t: 2 + 4.5 * Math.sin(turn), mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)] })
+        return light(canvas, { ...made, seed, cov: 1, shp: (!made.pale && shp) || [1.4, 1.6, 1, 0.4], dim: dim ?? 0.94, t: 2 + 4.5 * Math.sin(turn), mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)] })
       const m = 0.85 * (0.5 - 0.5 * Math.cos(turn))
       return light(canvas, {
         pal: MOBY.map((c, i) => mix(c, ROSE[i], m)),
