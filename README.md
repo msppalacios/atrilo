@@ -2,7 +2,7 @@
 
 **No time to read? Listen.**
 
-Turn the books you own into audiobooks. Free, open source and self-hosted.
+Atrilo reads the books you own out loud. Free, open source and self-hosted.
 
 Atrilo reads EPUB and PDF books and plays your own audiobooks (MP3, M4B, or a zip of them). Over HTTPS,
 you can save chapters to a device and listen offline. This is an early release: expect rough edges.
