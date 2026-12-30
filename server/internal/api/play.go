@@ -197,6 +197,47 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 	return s.read(w, u, b, blocks, in.Sound, s.Player.Start)
 }
 
+// openingWords is more than Prepare makes: about a minute of speech.
+const openingWords = 150
+
+// getReady makes the first sentences from a place before anyone asks to hear
+// them, so that play is answered at once. Only with the built-in voice: a
+// service is paid for what may never be heard.
+func (s *Server) getReady(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Block int
+		Short bool
+	}
+	if err := read(w, r, &in); err != nil {
+		return err
+	}
+	set, err := s.readingSettings(u, b.ID)
+	if err != nil {
+		return err
+	}
+	v, err := s.voiceFor(u, set)
+	if err != nil || b.Format == "audio" {
+		return ok(w) // no voice yet: play itself says what is missing
+	}
+	if _, free := v.(builtin); !free {
+		return ok(w)
+	}
+	blocks, err := s.blocksFrom(b.ID, in.Block, openingWords)
+	if err != nil {
+		return err
+	}
+	var list []audio.Block
+	for _, bl := range blocks {
+		list = append(list, audio.Block{N: bl.N, Text: bl.Text})
+	}
+	s.Player.Prepare(u.ID, list, v)
+	return ok(w)
+}
+
 // save makes one chapter into a file for listening without a connection.
 func (s *Server) save(w http.ResponseWriter, r *http.Request, u *User) error {
 	b, err := s.owned(r, u)

@@ -156,3 +156,35 @@ func TestMixAt(t *testing.T) {
 		}
 	}
 }
+
+type stuck struct{}
+
+func (stuck) Key() string { return "stuck" }
+func (stuck) Say(ctx context.Context, _ string) ([]int16, [][2]float64, error) {
+	time.Sleep(3 * time.Second) // does not listen to ctx
+	return nil, nil, ctx.Err()
+}
+
+func TestAStuckStreamHoldsUpNothing(t *testing.T) {
+	p, err := NewPlayer(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if p.Ready() != nil {
+		t.Skip("no ffmpeg")
+	}
+	blocks := []Block{{N: 0, Text: "One."}}
+	at := time.Now()
+	for _, id := range []string{"a", "b", "c"} {
+		if _, err := p.Start(1, id, blocks, stuck{}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p.Job(1, "a") != nil || p.Job(1, "c") == nil {
+		t.Error("the wrong stream is current")
+	}
+	if d := time.Since(at); d > time.Second {
+		t.Errorf("starting again took %v", d)
+	}
+}

@@ -99,6 +99,8 @@ type Player struct {
 	ffmpeg string
 	mu     sync.Mutex
 	jobs   map[string]*Job
+	early  map[int64]context.CancelFunc
+	ending sync.WaitGroup // streams dropped and not yet gone
 
 	// Limit is the most the kept speech may take, in bytes.
 	Limit atomic.Int64
@@ -153,7 +155,7 @@ func NewPlayer(dir string) (*Player, error) {
 			return nil, err
 		}
 	}
-	p := &Player{dir: dir, jobs: map[string]*Job{}}
+	p := &Player{dir: dir, jobs: map[string]*Job{}, early: map[int64]context.CancelFunc{}}
 	p.ffmpeg = find("ffmpeg")
 	p.Limit.Store(DefaultCacheBytes)
 	go p.sweep()
@@ -203,22 +205,36 @@ func (p *Player) sweep() {
 	}
 }
 
-// drop stops a job and removes its files. p.mu is held.
+// drop stops a job and removes its files. p.mu is held, so it does not wait:
+// whatever a stream is stuck on must never hold up everyone else's.
 func (p *Player) drop(id string) {
 	if j := p.jobs[id]; j != nil {
-		j.cancel()
-		<-j.stopped
 		delete(p.jobs, id)
-		os.RemoveAll(j.dir)
+		j.cancel()
+		p.ending.Add(1)
+		go func() {
+			defer p.ending.Done()
+			<-j.stopped
+			os.RemoveAll(j.dir)
+		}()
 	}
 }
 
-// Close stops everything.
+// Close stops everything, and waits a moment for it to have ended.
 func (p *Player) Close() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	for id := range p.jobs {
 		p.drop(id)
+	}
+	for owner := range p.early {
+		p.unready(owner)
+	}
+	p.mu.Unlock()
+	ended := make(chan struct{})
+	go func() { p.ending.Wait(); close(ended) }()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
 	}
 }
 
@@ -250,7 +266,11 @@ func (p *Player) start(owner int64, id string, blocks []Block, v Voice, sound st
 	if name, _ := mixAt(sound); name != "" && !isSound(name) {
 		return nil, errors.New("unknown soundscape")
 	}
-	dir := filepath.Join(p.dir, "play", id)
+	// A folder of its own: the last stream may still be clearing its up.
+	dir, err := os.MkdirTemp(filepath.Join(p.dir, "play"), "")
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	j := &Job{ID: id, Owner: owner, dir: dir, touched: time.Now(), cancel: cancel, stopped: make(chan struct{}), whole: whole}
 	if whole {
@@ -262,11 +282,7 @@ func (p *Player) start(owner int64, id string, blocks []Block, v Voice, sound st
 			p.drop(other)
 		}
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		p.mu.Unlock()
-		cancel()
-		return nil, err
-	}
+	p.unready(owner)
 	p.jobs[id] = j
 	p.mu.Unlock()
 	go func() {
@@ -392,6 +408,70 @@ func (p *Player) run(ctx context.Context, j *Job, blocks []Block, v Voice, sound
 	return feedErr
 }
 
+// pieces splits a block into what is spoken in one go.
+func pieces(b Block) []piece {
+	var quotes []int
+	if b.Speaker != nil {
+		quotes = Quotes(b.Text)
+	}
+	var out []piece
+	for _, s := range Sentences(b.Text) {
+		if quotes == nil {
+			out = append(out, piece{Sentence: s})
+		} else {
+			out = append(out, parts(s, quotes)...)
+		}
+	}
+	return out
+}
+
+// opening is how many seconds of speech Prepare makes: enough that a stream
+// begins at once, and its next sentences are made while these are heard.
+const opening = 20.0
+
+// Prepare makes the first sentences of blocks and keeps them, so that pressing
+// play is answered at once. It also has the voice loaded by then. A listener
+// has one of these at a time; starting a stream ends it.
+func (p *Player) Prepare(owner int64, blocks []Block, v Voice) {
+	if p.Ready() != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	p.mu.Lock()
+	p.unready(owner)
+	p.early[owner] = cancel
+	p.mu.Unlock()
+	go func() {
+		defer cancel()
+		var made float64
+		for _, b := range blocks {
+			for _, s := range pieces(b) {
+				if s.Quote > 0 { // who says it is worked out when it is played
+					return
+				}
+				pcm, _, err := p.speak(ctx, owner, v, s.Text)
+				if err != nil {
+					if ctx.Err() == nil {
+						log.Printf("audio: getting ready: %v", err)
+					}
+					return
+				}
+				if made += float64(len(pcm)) / rate; made >= opening {
+					return
+				}
+			}
+		}
+	}()
+}
+
+// unready ends a Prepare. p.mu is held.
+func (p *Player) unready(owner int64) {
+	if cancel := p.early[owner]; cancel != nil {
+		cancel()
+		delete(p.early, owner)
+	}
+}
+
 func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block, v Voice) error {
 	var made float64
 	write := func(pcm []int16) error {
@@ -399,19 +479,7 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 		return binary.Write(out, binary.LittleEndian, pcm)
 	}
 	for _, b := range blocks {
-		var quotes []int
-		if b.Speaker != nil {
-			quotes = Quotes(b.Text)
-		}
-		var pieces []piece
-		for _, s := range Sentences(b.Text) {
-			if quotes == nil {
-				pieces = append(pieces, piece{Sentence: s})
-			} else {
-				pieces = append(pieces, parts(s, quotes)...)
-			}
-		}
-		for _, s := range pieces {
+		for _, s := range pieces(b) {
 			// Wait until the listener is close enough to need more.
 			for {
 				j.mu.Lock()
