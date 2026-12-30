@@ -117,6 +117,12 @@ final class LocalServer {
         return code.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } ? code : nil
     }
 
+    /// Lets it go as the app quits, without making the reader wait: it stops by
+    /// itself within seconds, and takes the voice and audio tools with it.
+    func leave() {
+        try? input.fileHandleForWriting.close()
+    }
+
     /// Asks it to stop cleanly, so the voice and audio tools stop with it.
     func stop() {
         guard process.isRunning else { return }
@@ -224,7 +230,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         show()
     }
 
-    func applicationWillTerminate(_ note: Notification) { server?.stop() }
+    func applicationWillTerminate(_ note: Notification) { server?.leave() }
 
     // Closing or quitting stops everything, unless the owner chose otherwise.
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { server?.keepsRunning != true }
