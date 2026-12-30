@@ -1,0 +1,12 @@
+name: try
+on: {push: {branches: [feature/try-mac]}}
+permissions: {contents: read}
+jobs:
+  try:
+    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-26]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - run: |
+          git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
+          sw_vers; bash try/app.sh
