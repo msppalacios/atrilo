@@ -3,6 +3,7 @@
   import { app, loadBooks } from '../lib/app.svelte'
   import { when } from '../lib/format'
   import { go } from '../lib/router.svelte'
+  import { keep, last } from '../lib/seen'
   import { oops } from '../lib/toast.svelte'
   import type { ChatRow } from '../lib/types'
   import Cover from '../ui/Cover.svelte'
@@ -10,9 +11,9 @@
   import Me from '../ui/Me.svelte'
   import TabBar from '../ui/TabBar.svelte'
 
-  let chats = $state<ChatRow[] | null>(null)
+  let chats = $state(last<ChatRow[]>('/chats'))
   let picking = $state(false)
-  get<ChatRow[]>('/chats').then((c) => (chats = c)).catch(oops)
+  get<ChatRow[]>('/chats').then((c) => (chats = keep('/chats', c))).catch(oops)
   if (!app.books) loadBooks().catch(oops)
   const bookOf = (id: number) => app.books?.find((b) => b.id === id)
 </script>

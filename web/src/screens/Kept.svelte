@@ -2,16 +2,17 @@
   import { Search } from '@lucide/svelte'
   import { get } from '../lib/api'
   import { app, loadBooks } from '../lib/app.svelte'
+  import { keep, last } from '../lib/seen'
   import { oops } from '../lib/toast.svelte'
   import type { Kept } from '../lib/types'
   import KeptList from '../ui/KeptList.svelte'
   import Me from '../ui/Me.svelte'
   import TabBar from '../ui/TabBar.svelte'
 
-  let kept = $state<Kept[] | null>(null)
+  let kept = $state(last<Kept[]>('/kept'))
   let searching = $state(false)
   let query = $state('')
-  const reload = () => get<Kept[]>('/kept').then((k) => (kept = k)).catch(oops)
+  const reload = () => get<Kept[]>('/kept').then((k) => (kept = keep('/kept', k))).catch(oops)
   reload()
   if (!app.books) loadBooks().catch(oops)
   let shown = $derived((kept ?? []).filter((k) => (k.text + ' ' + k.note + ' ' + k.title).toLowerCase().includes(query.toLowerCase())))

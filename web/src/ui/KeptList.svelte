@@ -36,7 +36,7 @@
 </div>
 <div class="cols">
 {#each shown as k (k.kind + k.id)}
-  <article class="in">
+  <article>
     <button class="text" onclick={() => ((open = k), (note = k.note))} aria-label="Options for this line">
       <span class="lit" class:u={k.kind === 'underline'}>{k.text}</span>
     </button>
@@ -85,9 +85,12 @@
   .cols .empty {
     column-span: all;
   }
+  /* The list fades in as one: WebKit lays animated columns out as a single one
+     until they have settled. */
   .cols {
     columns: 320px;
     column-gap: 64px;
+    animation: appear 0.26s var(--ease-out) backwards;
   }
   article {
     break-inside: avoid;
@@ -124,5 +127,19 @@
   }
   .kind {
     margin-left: auto;
+  }
+  @media (min-width: 900px) {
+    .kinds {
+      gap: 32px;
+      font-size: 19px;
+      margin-bottom: 18px;
+    }
+    .kinds button {
+      padding: 10px 0;
+    }
+    .text span {
+      font-size: 22px;
+      line-height: 34px;
+    }
   }
 </style>

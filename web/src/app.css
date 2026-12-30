@@ -44,7 +44,7 @@ h1.title{font-size:36px;line-height:1.05}
 @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes appear{from{opacity:0}}
 /* What arrives after its screen, such as a fetched list, fades in rather than popping. */
-:where(.page,.column,.cols,.voices,.inner,.days,main ul)>*{animation:appear .26s var(--ease-out) backwards}
+:where(.page,.column,.voices,.inner,.days,main ul)>*{animation:appear .26s var(--ease-out) backwards}
 canvas,img{animation:appear .3s var(--ease-out) backwards}
 /* One screen crossfades into the next. The tab bar stays where it is. */
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.22s;animation-timing-function:var(--ease-out)}
