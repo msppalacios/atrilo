@@ -1,7 +1,7 @@
 <script lang="ts">
   import { RotateCcw } from '@lucide/svelte'
   import { app, set } from '../lib/app.svelte'
-  import { looks } from '../lib/looks'
+  import { looks, spacing, spacings } from '../lib/looks'
   import { oops } from '../lib/toast.svelte'
   import Head from '../ui/Head.svelte'
   import Setting from '../ui/Setting.svelte'
@@ -25,6 +25,11 @@
     <span style="font-size:20px">A</span>
     <output class="mut">{size} px</output>
     <button class="mut reset" aria-label="Reset text size" title="Reset" disabled={size === 20} onclick={() => save({ size: '20' })}><RotateCcw size={16} /></button>
+  </Setting>
+  <Setting title="Line spacing" about="The room between lines.">
+    <select value={spacing(app.settings.spacing).id} aria-label="Line spacing" onchange={(e) => save({ spacing: e.currentTarget.value })}>
+      {#each spacings as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
+    </select>
   </Setting>
   <Setting title="Color" about="The page’s background and text.">
     {#each looks as l (l.id)}

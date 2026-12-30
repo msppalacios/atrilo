@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { looks } from '../lib/looks'
+  import { looks, spacing, spacings } from '../lib/looks'
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, RotateCcw, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, RotateCcw, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote, Sun, SunDim } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
@@ -269,6 +269,8 @@
   const show = (t: string) => go(t === 'read' ? `/book/${id}` : `/book/${id}/${t}`, true)
   let look = $derived(app.settings.theme ?? 'night')
   let size = $derived(Number(app.settings.size ?? 20))
+  let lines = $derived(spacing(app.settings.spacing))
+  let brightness = $derived(Number(app.settings.brightness ?? 100))
 </script>
 
 <svelte:window onscroll={scrolled} />
@@ -305,7 +307,7 @@
       </header>
 
       {#if tab === 'read' || (wide && tab !== 'kept')}
-        <article bind:this={article} class="lit in" onclick={touched} style="font-size:{size}px;line-height:1.65">
+        <article bind:this={article} class="lit in" onclick={touched} style="font-size:{size}px;line-height:{lines.height}">
           {#if chapter}
             {#if !short && titled}
               <h1 class="disp" data-n={titled.n}><Passage text={titled.text} underlines={[]} spoken={speaking === titled.n ? { from: player.from, to: player.to } : null} /></h1>
@@ -370,6 +372,8 @@
     </div>
   {/if}
 
+  {#if tab === 'read' && brightness < 100}<div class="dim" style="opacity:{1 - brightness / 100}"></div>{/if}
+
   {#if sheet === 'look'}
     <Sheet close={() => (sheet = '')}>
       <div class="sizes">
@@ -380,6 +384,19 @@
         <output>{size} px</output>
         <button aria-label="Reset text size" title="Reset" onclick={() => set({ size: '20' }).catch(oops)} disabled={size === 20}><RotateCcw size={18} /></button>
       </div>
+      <div class="pick" role="group" aria-label="Line spacing">
+        {#each spacings as o, i (o.id)}
+          <button class:on={lines.id === o.id} aria-label={o.name} aria-pressed={lines.id === o.id} title={o.name} onclick={() => set({ spacing: o.id }).catch(oops)}>
+            <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 {11 - 4 - i * 2}h14M4 11h14M4 {11 + 4 + i * 2}h14" /></svg>
+          </button>
+        {/each}
+      </div>
+      <label class="bright">
+        <SunDim size={20} />
+        <input type="range" min="35" max="100" step="5" value={brightness} aria-label="Brightness"
+          oninput={(e) => (app.settings.brightness = e.currentTarget.value)} onchange={(e) => set({ brightness: e.currentTarget.value }).catch(oops)} />
+        <Sun size={20} />
+      </label>
       <div class="swatches">
         {#each looks as { id: key, name: label } (key)}
           <button class="look-{key}" class:on={look === key} onclick={() => set({ theme: key }).catch(oops)}><span class="lit">Aa</span>{label}</button>
@@ -765,5 +782,42 @@
   .plain .docked {
     opacity: 0;
     visibility: hidden;
+  }
+  /* A page turned down: a veil that lets every touch through, under the panels. */
+  .dim {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    pointer-events: none;
+    z-index: 4;
+  }
+  .pick {
+    display: flex;
+    justify-content: space-around;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.07);
+    padding: 4px;
+  }
+  .pick button {
+    flex: 1;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 20px;
+    opacity: 0.5;
+  }
+  .pick button.on {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .bright {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 6px;
+  }
+  .bright input {
+    flex: 1;
+    accent-color: var(--fg);
   }
 </style>

@@ -1,3 +1,11 @@
+// How far apart the lines of a page are.
+export const spacings = [
+  { id: 'close', name: 'Close lines', height: 1.45 },
+  { id: 'normal', name: 'Normal lines', height: 1.65 },
+  { id: 'open', name: 'Open lines', height: 1.95 },
+]
+export const spacing = (id?: string) => spacings.find((s) => s.id === id) ?? spacings[1]
+
 // The page's colors, as the reader draws them.
 export const looks = [
   { id: 'night', name: 'Night', page: '#000', ink: '#f1efeb' },
