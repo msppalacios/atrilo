@@ -157,13 +157,37 @@
     selection = { block, text: words, y: rect.bottom, u: underlines.find((u) => u.block === block && u.text.includes(words))?.id }
   }
 
+  // The plain page: a tap puts the bars away, and another brings them back.
+  let plain = $state(false)
+  // A tap that only closes a selection leaves the bars as they are.
+  let marked = false
+
   // A tap on underlined words brings up what can be done with them.
   function touched(e: MouseEvent) {
     if (getSelection()?.toString().trim()) return
+    if ((e.target as HTMLElement).closest('button, a')) return
     const word = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')
     const k = word && underlines.find((u) => u.id === Number(word.dataset.u))
-    if (!word || !k) return
-    selection = { block: k.block, text: k.text, y: word.getBoundingClientRect().bottom, u: k.id }
+    if (word && k) selection = { block: k.block, text: k.text, y: word.getBoundingClientRect().bottom, u: k.id }
+    else if (selection || marked) selection = null
+    else plain = !plain
+  }
+
+  // On a phone a sideways swipe moves between the page, the chat and what was kept.
+  let from: { x: number; y: number } | null = null
+  const touch = (e: TouchEvent) => {
+    const t = e.touches[0]
+    const field = (e.target as HTMLElement).closest('input, textarea, select')
+    from = wide || e.touches.length > 1 || field ? null : { x: t.clientX, y: t.clientY }
+  }
+  function lift(e: TouchEvent) {
+    if (!from || getSelection()?.toString().trim()) return
+    const dx = e.changedTouches[0].clientX - from.x
+    const dy = e.changedTouches[0].clientY - from.y
+    // The screen's own edges belong to the phone's back gesture.
+    if (from.x < 24 || from.x > innerWidth - 24 || Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return
+    const next = tabs[tabs.findIndex(([t]) => t === tab) + (dx < 0 ? 1 : -1)]
+    if (next) show(next[0])
   }
 
   async function erase() {
@@ -251,14 +275,15 @@
 </script>
 
 <svelte:window onscroll={scrolled} />
-<svelte:document onselectionchange={selected} />
+<svelte:document onselectionchange={selected} onpointerdown={() => (marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
 
 {#if missing}
   <div class="page plain"><h1 class="disp title">That book is not here</h1><button class="btn" style="margin-top:20px" onclick={() => go('/')}>Library</button></div>
 {:else if book}
-  <div class="book look-{look}" class:split={wide && split && wants.chat}>
+  <div class="book look-{look}" class:split={wide && split && wants.chat} class:plain={plain && tab === 'read'}>
     <div class="column">
       <div class="topfade"></div>
+      <span class="quiet" aria-hidden="true">{book.title}</span>
       <header>
         <button class="rnd gl" aria-label="Back to the library" onclick={() => back('/')}><ChevronLeft size={22} /></button>
         {#if wide}
@@ -713,5 +738,35 @@
   }
   .book:is(.look-paper, .look-sand, .look-clear, .look-strong) .docked {
     --line: rgba(255, 255, 255, 0.16);
+  }
+  .quiet {
+    position: fixed;
+    z-index: 1;
+    top: calc(var(--top) + 18px);
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--mut);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .split .quiet {
+    right: 420px;
+  }
+  .plain .quiet {
+    opacity: 1;
+  }
+  header,
+  .docked {
+    transition:
+      opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      visibility 200ms;
+  }
+  .plain header,
+  .plain .docked {
+    opacity: 0;
+    visibility: hidden;
   }
 </style>
