@@ -223,6 +223,9 @@ func (s *Server) read(w http.ResponseWriter, u *User, b bookRow, blocks []blockR
 	if err != nil {
 		return err
 	}
+	if sound != "" && set["soundLevel"] != "" {
+		sound += "@" + set["soundLevel"]
+	}
 	v, err := s.voiceFor(u, set)
 	if err != nil {
 		return err

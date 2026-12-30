@@ -15,7 +15,7 @@ export const saved = $state({ list: [] as Entry[] })
 
 /** The choices that change how a chapter sounds. */
 export const signature = (s: Settings & Record<string, string | undefined>) =>
-  [s.useService === 'yes' ? s.serviceVoice : (s.voice ?? 'af_heart'), s.expressiveness, s.cast, s.sound].map((v) => v ?? '').join('|')
+  [s.useService === 'yes' ? s.serviceVoice : (s.voice ?? 'af_heart'), s.expressiveness, s.cast, s.sound, s.sound ? s.soundLevel : ''].map((v) => v ?? '').join('|')
 
 const done = <T>(r: IDBRequest<T>) =>
   new Promise<T>((ok, no) => {

@@ -232,7 +232,7 @@ func (s *Server) usage(w http.ResponseWriter, _ *http.Request, u *User) error {
 	return reply(w, out)
 }
 
-var settingKeys = map[string]bool{"talking": true, "voice": true, "serviceVoice": true, "useService": true, "sound": true,
+var settingKeys = map[string]bool{"talking": true, "voice": true, "serviceVoice": true, "useService": true, "sound": true, "soundLevel": true,
 	"size": true, "theme": true, "speed": true, "streaks": true, "onboarded": true}
 
 func (s *Server) settings(uid int64) (map[string]string, error) {
