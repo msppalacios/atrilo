@@ -165,7 +165,7 @@ func (s *Server) saveBook(uid int64, hash string, b *book.Book, original []byte)
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec("INSERT INTO books(user_id, title, author, format, hash, cover, palette, blocks, words, fiction, checked, colors) VALUES (?,?,?,?,?,?,?,?,?,?,1,2)", 
+	res, err := tx.Exec("INSERT INTO books(user_id, title, author, format, hash, cover, palette, blocks, words, fiction, checked, colors) VALUES (?,?,?,?,?,?,?,?,?,?,1,2)",
 		uid, b.Title, b.Author, b.Format, hash, coverName, palette, total, b.Words(), b.Fiction())
 	if err != nil {
 		return 0, err
