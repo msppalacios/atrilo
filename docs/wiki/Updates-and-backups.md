@@ -2,7 +2,7 @@
 
 Everything is in one folder: books, accounts, notes and the key that protects your service keys. Keep backups private.
 
-**Settings** says when a newer version is out.
+**Settings > Updates** shows your version and any newer one. Choose **Check now** to look right away.
 
 ## Back up from Atrilo
 
@@ -15,6 +15,8 @@ To restore, start a new Atrilo, and on its first screen enter the setup code, th
 1. [Install Atrilo on the server](Server-setup) and do not create an account there.
 2. On the Atrilo you have, choose **Settings > Backup and moving**.
 3. Enter the server's address and setup code, then choose **Move my library**.
+
+The page shows how much has arrived. You can keep reading meanwhile.
 
 The old copy stays until you remove it. A server on the internet needs [HTTPS](Reverse-proxy).
 
@@ -69,7 +71,7 @@ Your library stays in `/var/lib/private/atrilo`.
 
 ## Apps
 
-When a new version is out, **Settings** shows **Update**. On a Mac, Atrilo also offers it by itself. On Linux, enter your password when asked.
+When a new version is out, **Settings > Updates** shows **Update**. On a Mac, Atrilo also offers it by itself. On Linux, enter your password when asked.
 
 Your library stays where it is:
 

@@ -2,7 +2,7 @@
 
 The built-in voice is free and runs on your machine. Chat and "In short" summaries need a model.
 
-In Atrilo, open **Settings**, pick a service, follow its button to the key page, paste the key and check it.
+In Atrilo, open **Settings**, then **Services and usage** (on a computer, **Settings > Chat** or **Voice**). Pick a service, follow its button to the key page, paste the key and check it. Cloudflare asks for your **Account ID** and an **API token**.
 
 | Service | For | Cost | Get a key |
 | --- | --- | --- | --- |
@@ -19,6 +19,13 @@ In Atrilo, open **Settings**, pick a service, follow its button to the key page,
 Other compatible services work too: enter their address.
 
 Free tiers and limits can change. Ollama needs a strong computer.
+
+## What you have used
+
+**Settings**, then **Services and usage** (on a computer, **Settings > Spending**), shows the characters sent this month. For an ElevenLabs key, or an OpenRouter key with a limit, it also shows how much is left.
+
+- **Tell me at 80%** warns you before the limit.
+- **Stop paid services at the limit** stops requests once the limit is used up.
 
 ## What free services do with your words
 

@@ -8,4 +8,6 @@ Open **Chat** in any book. Answers come from the book's passages. You can also s
 
 ## In short
 
-Non-fiction chapters have an **In short** switch that shows them at about half their length. Every new book is marked as fiction: to get the switch, hold the book in the library (or right-click it) and turn **Fiction** off. Details are lost and a model can be wrong. **Full** takes you back.
+Non-fiction chapters have an **In short** switch that shows them at about half their length. Details are lost and a model can be wrong. **Full** takes you back.
+
+Atrilo marks each book as fiction or non-fiction when you add it. If a book is marked wrongly, hold it in the library (or right-click it) and change **Fiction**.
