@@ -30,7 +30,8 @@
     ['chat', 'Ask', 'Read yourself, and chat about the book.', MessageCircle],
     ['neither', 'Just read', 'No voices or chat. Nothing to set up.', BookOpen],
   ] as const
-  let step = $state<'tour' | 'ways' | 'voice' | 'model' | 'book' | 'phone' | 'ready'>('tour')
+  // The owner saw the tour before making the account.
+  let step = $state<'tour' | 'ways' | 'voice' | 'model' | 'book' | 'phone' | 'ready'>(app.user?.owner ? 'ways' : 'tour')
   let providers = $state<Provider[]>([])
   let adding = $state('')
   // Programs listed above their provider rows, which then drop out.

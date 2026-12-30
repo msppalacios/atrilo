@@ -4,6 +4,7 @@
 import { mount, unmount } from 'svelte'
 import { light, mix } from '../lib/light'
 import Opening from '../ui/Opening.svelte'
+import Tour from '../ui/Tour.svelte'
 
 const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']
 const ROSE = ['#1b1036', '#46245f', '#d9628f', '#ffb3b0']
@@ -80,19 +81,32 @@ here.addEventListener('click', () => {
   location.href = 'atrilo://local?phone=0'
 })
 
-// The greeting comes first, once: the app says when this is its first start.
+// The greeting and the tour come first, once: the app says when this is its
+// first start.
 const opening = document.querySelector<HTMLElement>('#opening')!
+function leave(then: () => void) {
+  opening.classList.add('leaving')
+  setTimeout(then, 450)
+}
 if (document.body.hasAttribute('data-first')) {
   const greeting = mount(Opening, {
     target: opening,
     props: {
-      onstart: () => {
-        opening.classList.add('leaving')
-        setTimeout(() => {
+      onstart: () =>
+        leave(() => {
           unmount(greeting)
-          opening.remove()
-        }, 450)
-      },
+          opening.classList.replace('leaving', 'touring')
+          const tour = mount(Tour, {
+            target: opening,
+            props: {
+              done: () =>
+                leave(() => {
+                  unmount(tour)
+                  opening.remove()
+                }),
+            },
+          })
+        }),
     },
   })
 } else opening.remove()
