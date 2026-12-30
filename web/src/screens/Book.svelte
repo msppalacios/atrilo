@@ -797,6 +797,7 @@
     border-radius: 24px;
     background: rgba(255, 255, 255, 0.07);
     padding: 4px;
+    margin-bottom: 14px;
   }
   .pick button {
     flex: 1;
@@ -815,6 +816,7 @@
     align-items: center;
     gap: 14px;
     padding: 0 6px;
+    margin-bottom: 18px;
   }
   .bright input {
     flex: 1;
