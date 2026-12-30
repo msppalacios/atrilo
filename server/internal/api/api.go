@@ -47,6 +47,7 @@ type Server struct {
 	limiter limiter
 	import1 sync.Mutex // one heavy import at a time
 	seen    sync.Map   // when each person's place was last saved
+	plans   sync.Map   // what each key had left when last asked
 }
 
 // User is the signed-in person.

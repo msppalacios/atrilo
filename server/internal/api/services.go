@@ -208,7 +208,7 @@ func (s *Server) count(u *User, kind string, amount int) {
 }
 
 // usage reports characters sent to services this month.
-func (s *Server) usage(w http.ResponseWriter, _ *http.Request, u *User) error {
+func (s *Server) usage(w http.ResponseWriter, r *http.Request, u *User) error {
 	rows, err := s.Store.DB.Query(`SELECT p.name, k.kind, sum(k.amount) FROM usage k JOIN users p ON p.id = k.user_id
 		WHERE substr(k.day, 1, 7) = ? AND (k.user_id = ? OR ?) GROUP BY p.name, k.kind ORDER BY p.name`, today()[:7], u.ID, u.Owner)
 	if err != nil {
@@ -231,11 +231,16 @@ func (s *Server) usage(w http.ResponseWriter, _ *http.Request, u *User) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	return reply(w, out)
+	plans, err := s.ownPlans(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	return reply(w, map[string]any{"sent": out, "plans": plans})
 }
 
 var settingKeys = map[string]bool{"talking": true, "voice": true, "serviceVoice": true, "useService": true, "sound": true, "soundLevel": true,
-	"size": true, "theme": true, "speed": true, "streaks": true, "short": true, "onboarded": true, "spacing": true, "brightness": true}
+	"size": true, "theme": true, "speed": true, "streaks": true, "short": true, "onboarded": true, "spacing": true, "brightness": true,
+	"warnNear": true, "stopAtLimit": true}
 
 func (s *Server) settings(uid int64) (map[string]string, error) {
 	rows, err := s.Store.DB.Query("SELECT key, value FROM settings WHERE user_id = ?", uid)

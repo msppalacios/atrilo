@@ -212,7 +212,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request, u *User) error {
 	if in.Question == "" || len(in.Question) > 4000 || len(in.Underlines)+len(in.Echoes) > 20 {
 		return bad("ask a shorter question")
 	}
-	svc, _, err := s.serviceFor(u, "chat")
+	svc, err := s.use(r.Context(), u, "chat")
 	if errors.Is(err, sql.ErrNoRows) {
 		return fail{http.StatusConflict, "add a chat model in Settings first"}
 	} else if err != nil {
@@ -293,7 +293,7 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request, u *User) error 
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	svc, _, err := s.serviceFor(u, "chat")
+	svc, err := s.use(r.Context(), u, "chat")
 	if errors.Is(err, sql.ErrNoRows) {
 		return fail{http.StatusConflict, "add a chat model in Settings first"}
 	} else if err != nil {

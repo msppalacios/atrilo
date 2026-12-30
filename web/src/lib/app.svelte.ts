@@ -1,7 +1,8 @@
 import { get, put } from './api'
 import { at } from './base'
 import { clear } from './offline.svelte'
-import type { Book, Settings, State, User } from './types'
+import { say } from './toast.svelte'
+import type { Book, Settings, State, Usage, User } from './types'
 
 export const app = $state({
   ready: false,
@@ -23,6 +24,14 @@ export async function boot() {
   app.user = s.user ?? null
   if (app.user) app.settings = await get<Settings>('/settings')
   app.ready = true
+  if (app.user && app.settings.warnNear !== 'no') warnNear().catch(() => {})
+}
+
+// Says so once, on opening, when a key has little left.
+async function warnNear() {
+  const { plans } = await get<Usage>('/usage')
+  const near = plans.find((p) => p.used >= p.limit * 0.8)
+  if (near) say(`${near.used >= near.limit ? 'A service has used up its limit' : 'A service has used 80% of its limit'}. See Settings, Spending.`, 6000)
 }
 
 export function signedOut() {
