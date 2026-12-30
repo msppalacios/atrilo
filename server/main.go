@@ -206,6 +206,7 @@ func run() error {
 		go watchParent(os.Getppid(), stop)
 	}
 	go s.CheckFiction(ctx)
+	go s.CheckColors(ctx)
 	handler := s.Handler()
 	srv := func() *http.Server {
 		return &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}

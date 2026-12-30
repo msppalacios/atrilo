@@ -1,7 +1,13 @@
 // Each book gets its own composition of light, taken from its cover: where the
 // cover's accent color sits decides where the light falls.
 
-export type Composition = { pal: string[]; lay: [number, number, number, number]; side: 1 | -1 }
+export type Composition = {
+  pal: string[]
+  lay: [number, number, number, number]
+  side: 1 | -1
+  /** The approved Moby-Dick wash, for warm light under a dark cool cover. */
+  wash: boolean
+}
 
 // Gray and white covers have no color to give, so they get a cool to warm range.
 const PALE = ['#090a12', '#272b47', '#8f7d85', '#ecd8c6']
@@ -11,18 +17,26 @@ const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 
 const spread = (hex: string) => Math.max(...rgb(hex)) - Math.min(...rgb(hex))
 const luma = (hex: string) => (rgb(hex)[0] * 0.21 + rgb(hex)[1] * 0.72 + rgb(hex)[2] * 0.07) / 255
 
+/** The color that leads: a cover's one loud color counts, even when a pale one covers more of it. */
+export const lead = (pal: string[]) => (pal[4] && spread(pal[2]) < 60 && spread(pal[4]) > 90 ? pal[4] : pal[2])
+
 export function compose(pal: string[], seed: number, at: [number, number]): Composition {
-  const gray = spread(pal[2]) < 40 && spread(pal[1]) < 40
-  const colors = gray ? (luma(pal[2]) > 0.6 ? PALE : DIM) : pal.slice(0, 4)
+  let [dark, mid, main, light] = pal
+  if (lead(pal) !== main) [main, light] = [lead(pal), lead(pal)]
+  // A near black ground with one strong color keeps it. A gray picture does not.
+  const gray = spread(mid) < 40 && (spread(main) < 40 || luma(mid) > 0.15)
+  let colors = [dark, mid, main, light]
+  if (gray) colors = luma(main) > 0.6 && spread(main) < 40 ? PALE : DIM
   const [x, y] = at
   const turn = seed % 2 ? 1 : -1
+  const wash = !gray && y > 0.63 && luma(mid) < 0.35
   let lay: Composition['lay']
   // A strong light on a near black cover needs room, or it reads as a stripe.
   if (luma(colors[2]) - luma(colors[0]) > 0.6) lay = [0.16, 0.34, 0.3 * turn, -0.2]
   else if (y < 0.4) lay = [-0.05, 0.5, (x - 0.5) * 0.5 + 0.16 * turn, 0.22 * turn]
   else if (y < 0.62) lay = [0.3, 0.2, 0.3 * turn, seed % 3 ? -0.12 : 0.18]
   else lay = [0.56, 0.24, -0.22 * turn, 0.25 * turn]
-  return { pal: colors, lay, side: seed % 3 === 2 ? -1 : 1 }
+  return { pal: colors, lay, side: seed % 3 === 2 && !wash ? -1 : 1, wash }
 }
 
 const found = new Map<string, Promise<[number, number]>>()

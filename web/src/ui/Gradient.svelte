@@ -1,6 +1,6 @@
 <script lang="ts">
   // A cover's colors as light. It drifts on a 16 s loop; `setup` also warms toward rose.
-  import { accentAt, compose } from '../lib/compose'
+  import { accentAt, compose, lead } from '../lib/compose'
   import { at } from '../lib/base'
   import { light, mix, type Light } from '../lib/light'
   import type { Book } from '../lib/types'
@@ -10,7 +10,7 @@
   // Where the cover's accent sits, once its picture has been read.
   let spot = $state<[number, number]>([0.5, 0.5])
   $effect(() => {
-    if (book?.cover) accentAt(at(`/api/books/${book.id}/cover`), pal[2]).then((a) => (spot = a))
+    if (book?.cover) accentAt(at(`/api/books/${book.id}/cover`), lead(pal)).then((a) => (spot = a))
   })
 
   const MOBY = ['#032234', '#163c53', '#fe8a60', '#ffbe9e']
@@ -43,7 +43,7 @@
     const draw = (seconds: number) => {
       const turn = (2 * Math.PI * seconds) / 16
       if (!setup)
-        return light(canvas, { ...made, seed, cov: 1, shp: shp ?? [1.4, 1.6, 1, 0.4], dim: dim ?? 0.95, t: 2 + 4.5 * Math.sin(turn), mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)] })
+        return light(canvas, { ...made, seed, cov: 1, shp: shp ?? [1.4, 1.6, 1, 0.4], dim: dim ?? 0.94, t: 2 + 4.5 * Math.sin(turn), mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)] })
       const m = 0.85 * (0.5 - 0.5 * Math.cos(turn))
       return light(canvas, {
         pal: MOBY.map((c, i) => mix(c, ROSE[i], m)),

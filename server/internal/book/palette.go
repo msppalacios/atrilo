@@ -141,9 +141,17 @@ func paletteOf(img image.Image) []string {
 		return 1
 	})
 	var p []lab
+	var share []float64
 	for _, i := range order {
 		if n[i] > .012 && len(p) < 3 && !slices.ContainsFunc(p, func(o lab) bool { return dist(c[i], o, 1) <= .1 }) {
-			p = append(p, c[i])
+			p, share = append(p, c[i]), append(share, n[i])
+		}
+	}
+	// The ground is what covers the cover. A small loud color that scores as
+	// high as a ground twice its size must not take its place.
+	for i := 1; i < len(p); i++ {
+		if share[i] > 1.8*share[0] {
+			p[0], p[i], share[0], share[i] = p[i], p[0], share[i], share[0]
 		}
 	}
 	if len(p) == 0 {

@@ -45,3 +45,42 @@ func (s *Server) CheckFiction(ctx context.Context) {
 		}
 	}
 }
+
+// colors is the version of the way a cover's colors are read.
+const colors = 2
+
+// CheckColors reads each cover's colors again when the way of reading them has
+// changed.
+func (s *Server) CheckColors(ctx context.Context) {
+	rows, err := s.Store.DB.Query("SELECT id FROM books WHERE colors < ?", colors)
+	if err != nil {
+		log.Printf("reading covers: %v", err)
+		return
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return
+		}
+		var palette string
+		if data, err := os.ReadFile(filepath.Join(s.Store.BookDir(id), "cover.jpg")); err == nil {
+			_, palette = book.Cover(data)
+		}
+		set := "UPDATE books SET colors = ? WHERE id = ?"
+		args := []any{colors, id}
+		if palette != "" {
+			set, args = "UPDATE books SET colors = ?, palette = ? WHERE id = ?", []any{colors, palette, id}
+		}
+		if _, err := s.Store.DB.Exec(set, args...); err != nil {
+			log.Printf("reading covers: %v", err)
+			return
+		}
+	}
+}
