@@ -126,15 +126,6 @@ go(0)
 
 // The share cards carry the same light as the setup screens.
 for (const card of $$('.turn .sky, .t-keep .sky')) whileSeen(card, (seconds) => paintSky(card, seconds))
-// The audiobook card carries Moby-Dick's cover gradient, drawn as the app draws it.
-const wash = $('.t-audio .cover')
-new ResizeObserver(() => {
-  const r = Math.min(devicePixelRatio, 2)
-  wash.width = Math.round(wash.clientWidth * r)
-  wash.height = Math.round(wash.clientHeight * r)
-  if (wash.width && wash.height) light(wash, { pal: ['#080665', '#2842c8', '#e1dacb', '#ded7c8'], seed: 1, cov: 1, shp: [1.4, 1.6, 1, 0.4], dim: 0.95, t: 2 })
-}).observe(wash)
-
 // The ask card: a question, a moment's thought, the answer word by word.
 const ask = $('.t-ask'), reply = split($('.t-ask .lit'))
 let asked
