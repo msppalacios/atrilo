@@ -199,6 +199,8 @@ func run() error {
 			io.Copy(io.Discard, os.Stdin)
 			stop()
 		}()
+		// Something else may still hold the pipe open, so the app is watched too.
+		go watchParent(os.Getppid(), stop)
 	}
 	handler := s.Handler()
 	srv := func() *http.Server {
@@ -239,6 +241,15 @@ func run() error {
 	defer phone.Close()
 	select {
 	case <-ctx.Done():
+		stop() // a second signal ends the process at once
+		// Nothing may keep a stopped Atrilo alive: a request still open, the
+		// voice or the phone address. A desktop app has nobody left to serve.
+		if *child {
+			time.AfterFunc(2*time.Second, func() { os.Exit(0) })
+			local.Close()
+			return nil
+		}
+		time.AfterFunc(10*time.Second, func() { os.Exit(0) })
 		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		local.Shutdown(shut)
@@ -249,6 +260,14 @@ func run() error {
 		}
 		return err
 	}
+}
+
+// watchParent calls gone once the process that started this one has ended.
+func watchParent(parent int, gone func()) {
+	for os.Getppid() == parent {
+		time.Sleep(500 * time.Millisecond)
+	}
+	gone()
 }
 
 // setupCode is short enough to type and drawn from unambiguous characters.
