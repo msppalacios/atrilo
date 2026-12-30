@@ -59,6 +59,11 @@ p{text-wrap:pretty}
 .eq{display:flex;align-items:center;gap:4px;height:32px;overflow:hidden}
 .eq i{width:3px;flex:none;height:100%;border-radius:2px;background:currentColor;transform:scaleY(.14);transition:transform .3s}
 @keyframes eq{to{transform:scaleY(.95)}}
+.does{margin-top:22px;font-size:clamp(18px,1.6vw,21px);line-height:1.45;color:#fff;max-width:24em;text-wrap:balance}
+.says{position:relative}
+/* Above the demo card, whose shadow would otherwise fall across the button. */
+.act,.fine{position:relative;z-index:1}
+.sh>span .ico{margin-right:.45em}
 .fine{margin-top:28px;font-size:14.5px;color:rgba(255,255,255,.85);text-wrap:balance}
 
 .show{container-type:inline-size;position:relative;height:clamp(560px,78vh,724px);border-radius:36px;background:#0b0908;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 40px 90px rgba(0,0,0,.45);overflow:hidden}
@@ -111,6 +116,7 @@ p{text-wrap:pretty}
   .hero{grid-template-columns:minmax(0,520px);gap:0;text-align:center}
   .intro{display:contents}
   .heads{order:1;margin-top:14px}
+  .does{order:2;margin:16px auto 0;font-size:17px;max-width:20em}
   .head{font-size:clamp(40px,14.6vw,68px);line-height:1}
   .head:last-child{font-size:clamp(34px,12.4vw,64px)}
   .show{order:4;height:460px;border-radius:28px;text-align:left;margin-top:26px}
@@ -144,6 +150,7 @@ section.part{padding:clamp(72px,9vw,128px) 0 0;position:relative}
 .small a{color:var(--fg);text-underline-offset:3px}
 /* Everything at once. */
 .bento{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(290px,auto);gap:16px;margin-top:clamp(28px,4vw,48px)}
+#features h2{padding-left:28px}
 .tile{position:relative;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;gap:14px;padding:28px;border-radius:30px;background:#0e0c0b;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .tile h3{font-size:25px;letter-spacing:-.025em;line-height:1.1}
 .tile p{color:#c6c3bd}
@@ -162,12 +169,17 @@ section.part{padding:clamp(72px,9vw,128px) 0 0;position:relative}
 .t-ask .bubble{align-self:flex-end;background:var(--acc);color:#190a04;font-weight:600;padding:11px 16px;border-radius:20px 20px 6px 20px;margin-top:auto}
 .t-ask .lit{color:var(--fg);font-size:18px;line-height:1.55}
 .t-keep{background:linear-gradient(160deg,#fe8a60,#032234 60%,#000)}
-.t-keep .lit{margin-block:auto;font-size:23px;line-height:1.45;color:#fff}
+.t-keep .lit{margin-block:auto;font-size:23px;line-height:1.55;color:#fff}
+.t-keep u{text-decoration:underline 3px var(--acc);text-underline-offset:6px}
 .t-keep .note{color:#ffd9c8}
 .t-audio{background:#000}
 .t-audio .cover{position:absolute;inset:0;width:100%;height:100%;z-index:-1;-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
 .t-audio p{color:#fff}
 .t-audio img{width:min(74%,200px);margin:auto auto -200px}
+.player{display:flex;align-items:center;gap:16px;color:var(--acc)}
+.player>.ico{width:22px;height:22px;fill:currentColor}
+.player .eq{flex:1;min-width:0;height:28px;gap:4px}
+.player .eq i{transform:scaleY(var(--h))}
 .lengths{display:grid;gap:10px;margin-block:auto}
 .lengths span{display:flex;align-items:center;height:46px;padding:0 16px;border-radius:14px;font-weight:600;background:rgba(255,255,255,.1)}
 .lengths span:last-child{width:52%;background:var(--fg);color:#0b0908;white-space:nowrap}
@@ -211,6 +223,7 @@ section.part{padding:clamp(72px,9vw,128px) 0 0;position:relative}
 @media (max-width:640px){
   .bento{grid-template-columns:minmax(0,1fr);gap:12px;grid-auto-rows:auto}
   .tile{padding:22px;border-radius:26px;gap:12px}
+  #features h2{padding-left:22px}
   .t-read{grid-column:auto}
   .t-voices,.t-offline{grid-row:auto}
   .t-voices ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
