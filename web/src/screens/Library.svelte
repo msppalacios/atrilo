@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Play, Plus, Search, X } from '@lucide/svelte'
+  import { Play, Plus } from '@lucide/svelte'
   import { del, get, patch } from '../lib/api'
   import { app, loadBooks } from '../lib/app.svelte'
   import { left, paletteOf, progress } from '../lib/format'
@@ -30,7 +30,7 @@
   let current = $derived(books.find((b) => b.opened > 0 && b.shelf === 'reading') ?? books[0])
   let shown = $derived(
     books.filter((b) => {
-      if (query) return (b.title + ' ' + b.author).toLowerCase().includes(query.toLowerCase())
+      if (query || searching) return (b.title + ' ' + b.author).toLowerCase().includes(query.toLowerCase())
       if (shelf !== 'all') return b.shelf === shelf
       return b.id !== current?.id
     }),
@@ -110,14 +110,7 @@
           <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} /></button>
         </div>
       </div>
-      {#if searching}
-        <div class="search gl in">
-          <Search size={19} />
-          <!-- svelte-ignore a11y_autofocus -->
-          <input bind:value={query} placeholder="Title or author" aria-label="Search your books" autofocus />
-          <button aria-label="Close search" onclick={() => ((searching = false), (query = ''))}><X size={19} /></button>
-        </div>
-      {:else if current}
+      {#if current && !query && !searching}
         {#key current.id}
           <div class="now in">
             <button class="art" onclick={() => go(`/book/${current.id}`)} aria-label="Open {current.title}"><Cover book={current} width={118} /></button>
@@ -180,7 +173,7 @@
 </main>
 
 {#if editing}
-  <Sheet close={() => (editing = null)} title="Details">
+  <Sheet close={() => (editing = null)} title="Details" kind="form">
     <label class="field"><span>Title</span><input bind:value={editing.title} /></label>
     <label class="field"><span>Author</span><input bind:value={editing.author} /></label>
     <label class="field">
@@ -203,7 +196,7 @@
   </Sheet>
 {/if}
 
-<TabBar on="/" action={() => (searching = true)} />
+<TabBar on="/" bind:query bind:searching />
 
 <style>
   main {
@@ -299,17 +292,6 @@
     height: 100%;
     border-radius: 2px;
     background: #f1efeb;
-  }
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    border-radius: 26px;
-    padding: 14px 18px;
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
   }
   .body {
     padding-top: 14px;

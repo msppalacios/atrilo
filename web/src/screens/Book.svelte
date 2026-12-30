@@ -365,7 +365,7 @@
       </div>
     </Sheet>
   {:else if sheet === 'chapters'}
-    <Sheet close={() => (sheet = '')} title="Chapters">
+    <Sheet close={() => (sheet = '')} title="Chapters" kind="side">
       {#each book.chapters as c (c.n)}
         <button class="row" onclick={() => ((sheet = ''), show('read'), (at = c.first), open(c.n).catch(oops), player.playing && play(book!, c.first))}>
           <span class="grow">{c.title || `Chapter ${c.n + 1}`}</span>
@@ -378,7 +378,7 @@
       <button class="row" onclick={clearChat}><span class="grow">Clear this chat</span></button>
     </Sheet>
   {:else if sheet === 'who' && speakers}
-    <Sheet close={() => (sheet = '')} title="Who is speaking?">
+    <Sheet close={() => (sheet = '')} title="Who is speaking?" kind="form">
       {#each speakers.lines as line (line.q)}
         <label class="field">
           <span>{line.text}</span>
@@ -390,7 +390,7 @@
       {/each}
     </Sheet>
   {:else if sheet === 'note'}
-    <Sheet close={() => (sheet = '')} title="Note">
+    <Sheet close={() => (sheet = '')} title="Note" kind="form">
       <label class="field"><span>Only you can see it</span><textarea bind:value={note} rows="3" maxlength="4000"></textarea></label>
       <button class="btn" style="width:100%;margin-top:16px" onclick={saveNote}>Save</button>
     </Sheet>

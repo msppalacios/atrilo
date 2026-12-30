@@ -148,7 +148,7 @@
   })
 </script>
 
-<Sheet {close} title={both && jobs.length === 2 ? 'Chat and voices' : kind === 'chat' ? 'Chat model' : 'Voice service'}>
+<Sheet {close} kind="form" title={both && jobs.length === 2 ? 'Chat and voices' : kind === 'chat' ? 'Chat model' : 'Voice service'}>
   <label class="field">
     <span>Service</span>
     <select value={form.provider} onchange={(e) => choose(e.currentTarget.value)}>

@@ -65,7 +65,7 @@
   </Sheet>
 {/if}
 {#if link}
-  <Sheet close={() => (link = '')} title="Invite">
+  <Sheet close={() => (link = '')} title="Invite" kind="form">
     <p class="mut">The link works once, for three days.</p>
     {#if /\/\/(localhost|127\.0\.0\.1)[:/]/.test(link)}<p class="mut">This link only opens on this computer. To invite someone elsewhere, turn on phone access first.</p>{/if}
     <label class="field"><span>Link</span><input value={link} readonly onfocus={(e) => e.currentTarget.select()} /></label>

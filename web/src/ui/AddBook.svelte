@@ -50,7 +50,7 @@
 {@render children(() => input.click(), busy, status)}
 
 {#if match}
-  <Sheet close={() => (match = null)} title="This is the audiobook of {match.title}">
+  <Sheet close={() => (match = null)} title="This is the audiobook of {match.title}" kind="form">
     <p class="mut" style="margin-bottom:18px">Put them together to find the recording with the book.</p>
     <button class="btn" style="width:100%" onclick={join}>Put them together</button>
     <button class="btn g" style="width:100%;margin-top:10px" onclick={() => (match = null)}>Keep them separate</button>

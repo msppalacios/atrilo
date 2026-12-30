@@ -230,6 +230,17 @@
   .body.wide {
     max-width: 460px;
   }
+  /* In a window the services sit two across, so the page does not run past it. */
+  @media (min-width: 900px) {
+    .body.wide {
+      max-width: 820px;
+    }
+    .providers {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: 34px;
+    }
+  }
   .glow {
     position: absolute;
     inset: 0;
