@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { Play, Plus } from '@lucide/svelte'
+  import { ChevronRight, Play, Plus } from '@lucide/svelte'
   import { del, get, patch } from '../lib/api'
   import { app, loadBooks } from '../lib/app.svelte'
   import { left, paletteOf, progress } from '../lib/format'
   import { play } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
-  import type { Book, FullBook } from '../lib/types'
+  import type { Block, Book, FullBook } from '../lib/types'
   import AddBook from '../ui/AddBook.svelte'
   import Avatar from '../ui/Avatar.svelte'
   import Cover from '../ui/Cover.svelte'
@@ -46,6 +46,46 @@
       return days.includes(key)
     }),
   )
+
+  // A window has its own layout: shelves as tabs beside the reading days, and
+  // a whole page for the only book.
+  const windowed = matchMedia('(min-width: 900px)')
+  let wide = $state(windowed.matches)
+  $effect(() => {
+    const change = () => (wide = windowed.matches)
+    windowed.addEventListener('change', change)
+    return () => windowed.removeEventListener('change', change)
+  })
+  const TABS = [['reading', 'Reading'], ['want', 'Want to read'], ['finished', 'Finished']] as const
+  let tab = $state<'reading' | 'want' | 'finished'>('reading')
+  let rest = $derived(books.filter((b) => b.id !== current?.id))
+  let grid = $derived(query || searching ? shown : rest.filter((b) => b.shelf === tab))
+  let alone = $derived(books.length === 1 && !searching && !query)
+
+  // Days in a row, counting back from today, or from yesterday if today has none yet.
+  let streak = $derived.by(() => {
+    const kept = week.toReversed()
+    if (!kept[0]) kept.shift()
+    const end = kept.indexOf(false)
+    return end < 0 ? kept.length : end
+  })
+  let talks = $derived(app.settings.talking !== 'chat' && app.settings.talking !== 'neither')
+
+  // The only book's page quotes it from where the reader is.
+  let quote = $state('')
+  $effect(() => {
+    const b = current
+    quote = ''
+    if (!wide || !alone || !b || b.format === 'audio') return
+    get<FullBook>(`/books/${b.id}`)
+      .then(async (full) => {
+        const chapter = full.chapters.findLast((c) => c.first <= b.position) ?? full.chapters[0]
+        const blocks = await get<Block[]>(`/books/${b.id}/chapters/${chapter.n}`)
+        const text = blocks.find((x) => x.kind === 'p' && x.n >= b.position && x.text.length > 40)?.text ?? ''
+        quote = text.length > 180 ? text.slice(0, text.lastIndexOf(' ', 180)) + '…' : text
+      })
+      .catch(() => {})
+  })
 
   const chapterOf = (b: Book) => (b.position === 0 ? 'New' : `${Math.round(progress(b) * 100)}%, ${left(b)}`)
 
@@ -97,6 +137,99 @@
   }
 </script>
 
+{#snippet add()}
+  <AddBook done={() => loadBooks().catch(oops)}>
+    {#snippet children(pick, busy, status)}<button class="rnd gl" aria-label={busy ? status : 'Add a book'} title={busy ? status : undefined} onclick={pick} disabled={busy}>{#if busy}<small>{status.match(/\d+%/)?.[0] ?? '…'}</small>{:else}<Plus size={22} />{/if}</button>{/snippet}
+  </AddBook>
+{/snippet}
+
+{#snippet reading()}
+  {#if app.settings.streaks !== 'no' && days.length > 0}
+    <button class="streak" onclick={() => go('/days')}>
+      <span><strong>{streak > 1 ? `${streak} days in a row` : 'Reading days'}</strong><small class="mut">{streak > 1 ? 'Reading days' : 'The last two weeks'}</small></span>
+      <span class="ticks" role="img" aria-label="{week.filter(Boolean).length} of the last 14 days">{#each week as on, i (i)}<i class:on></i>{/each}</span>
+      <ChevronRight size={18} />
+    </button>
+  {/if}
+{/snippet}
+
+{#if wide && app.books && books.length && current}
+  <main class="desk" class:alone>
+    <header>
+      {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} shp={[0.55, 1, 1, 0.4]} dim={0.94} />{/key}
+      <div class="inner">
+        <div class="head">
+          <h1 class="disp title">Library</h1>
+          <div class="buttons">
+            {@render add()}
+            <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} /></button>
+          </div>
+        </div>
+        {#if !query && !searching}
+          {#key current.id}
+            <div class="hero in">
+              <button class="art" use:hold={current} aria-label="Open {current.title}"><Cover book={current} width={alone ? 300 : 184} /></button>
+              <div class="about">
+                <h2 class="disp" class:long={current.title.length > 24}>{current.title}</h2>
+                <p>{current.author}</p>
+                {#if alone && quote}<p class="quote lit">“{quote}”</p>{/if}
+                <div class="actions">
+                  {#if current.format === 'audio' || talks}
+                    <button class="rnd play" aria-label="Listen" onclick={() => listen(current)}><Play size={22} fill="currentColor" /></button>
+                  {/if}
+                  <button class="read" onclick={() => go(`/book/${current.id}`)}>{current.format === 'audio' ? 'Open' : current.position ? 'Keep reading' : 'Read'}</button>
+                  <div class="at">
+                    <span>{chapterOf(current)}</span>
+                    <div class="bar"><i style="width:{progress(current) * 100}%"></i></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          {/key}
+        {/if}
+      </div>
+    </header>
+
+    <div class="inner body">
+      {#if alone}
+        <div class="foot">
+          <AddBook done={() => loadBooks().catch(oops)}>
+            {#snippet children(pick, busy, status)}
+              <button class="another" onclick={pick} disabled={busy}>
+                <span class="plus"><Plus size={24} /></span>
+                <span><strong>{busy ? status : 'Add another book'}</strong><small class="mut">EPUB, PDF or audiobook.</small></span>
+              </button>
+            {/snippet}
+          </AddBook>
+          {@render reading()}
+        </div>
+      {:else}
+        {#if !query && !searching}
+          <div class="tabline">
+            <div class="tabsrow" role="tablist">
+              {#each TABS as [id, name] (id)}
+                <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id)}>{name}<small class="mut">{rest.filter((b) => b.shelf === id).length}</small></button>
+              {/each}
+            </div>
+            {@render reading()}
+          </div>
+        {/if}
+        <ul>
+          {#each grid as b (b.id)}
+            <li class="in">
+              <button use:hold={b}>
+                <span class="slot"><Cover book={b} width={148} /></span>
+                <span class="name">{b.title}</span>
+                <span class="mut by">{b.author}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+        {#if !grid.length}<p class="empty">{query ? 'No book matches.' : tab === 'reading' ? 'No other book on the go.' : tab === 'want' ? 'Nothing on this list yet.' : 'No finished books yet.'}</p>{/if}
+      {/if}
+    </div>
+  </main>
+{:else}
 <main>
   <header class:empty={!current}>
     {#if current}<Gradient pal={paletteOf(current)} seed={current.id} book={current} />{/if}
@@ -171,6 +304,7 @@
     {/if}
   </div>
 </main>
+{/if}
 
 {#if editing}
   <Sheet close={() => (editing = null)} title="Details" kind="form">
@@ -427,5 +561,210 @@
     .at {
       max-width: 520px;
     }
+  }
+  .desk {
+    padding-bottom: 40px;
+  }
+  .desk header {
+    border-radius: 0;
+    min-height: 500px;
+    padding-bottom: 0;
+  }
+  /* The light runs out into the page. */
+  .desk header::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 130px;
+    background: linear-gradient(transparent, var(--bg));
+    pointer-events: none;
+  }
+  .desk header .inner {
+    z-index: 1;
+  }
+  .hero {
+    display: flex;
+    gap: 44px;
+    align-items: center;
+    padding-bottom: 30px;
+  }
+  .hero .art {
+    box-shadow: 0 34px 64px -16px rgba(0, 0, 0, 0.7);
+  }
+  .hero .about {
+    flex: 1;
+  }
+  .hero h2 {
+    font-size: 72px;
+    line-height: 1;
+  }
+  .hero h2.long {
+    font-size: 48px;
+  }
+  .hero p {
+    font-size: 20px;
+  }
+  .hero .actions {
+    gap: 22px;
+    align-items: center;
+    margin-top: 34px;
+  }
+  .hero .play {
+    width: 60px;
+    height: 60px;
+    border-radius: 30px;
+    flex: none;
+  }
+  .hero .read {
+    height: 60px;
+    padding: 0 32px;
+    border-radius: 30px;
+    font-size: 18px;
+    white-space: nowrap;
+  }
+  .hero .at {
+    display: grid;
+    gap: 11px;
+    flex: 1;
+    max-width: 340px;
+    margin: 0;
+    font-size: 15.5px;
+  }
+  .hero .bar {
+    flex: none;
+  }
+  .tabline {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    min-height: 56px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 30px;
+  }
+  .tabsrow {
+    display: flex;
+    gap: 34px;
+    align-self: stretch;
+    font-size: 19px;
+    font-weight: 600;
+  }
+  .tabsrow button {
+    color: #8b8882;
+    transition: color 0.2s;
+    border-bottom: 2px solid transparent;
+  }
+  .tabsrow button.on {
+    color: var(--fg);
+    border-color: var(--fg);
+  }
+  .tabsrow small {
+    font-size: 14px;
+    font-weight: 500;
+    margin-left: 8px;
+  }
+  .streak {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    text-align: right;
+    margin-left: auto;
+    padding: 8px 0;
+  }
+  .streak > span:first-child {
+    display: grid;
+    font-size: 15px;
+  }
+  .ticks {
+    display: flex;
+    gap: 5px;
+    align-items: flex-end;
+    height: 32px;
+  }
+  .ticks i {
+    width: 8px;
+    height: 8px;
+    border-radius: 3px;
+    background: var(--s2);
+  }
+  .ticks i.on {
+    height: 32px;
+    background: var(--acc);
+  }
+  .desk ul {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 36px;
+  }
+  .desk .slot,
+  .desk .slot :global(img),
+  .desk .slot :global(span) {
+    max-height: 228px;
+  }
+  .desk .slot {
+    height: 228px;
+  }
+  .desk.alone {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-bottom: 0;
+  }
+  .desk.alone header {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .desk.alone header > .inner {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .desk.alone .hero {
+    flex: 1;
+    gap: 80px;
+    justify-content: center;
+    padding: 0 56px 40px;
+  }
+  .desk.alone .about {
+    flex: 0 1 760px;
+  }
+  .desk.alone .hero h2 {
+    font-size: 96px;
+  }
+  .desk.alone .hero h2.long {
+    font-size: 56px;
+  }
+  .quote {
+    font-size: 27px !important;
+    line-height: 1.55;
+    margin-top: 40px !important;
+  }
+  .foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--line);
+    padding-top: 26px;
+    padding-bottom: 40px;
+  }
+  .another {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    text-align: left;
+  }
+  .another > span:last-child {
+    display: grid;
+  }
+  .plus {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.24);
   }
 </style>
