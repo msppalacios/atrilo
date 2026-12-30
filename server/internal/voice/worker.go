@@ -68,7 +68,9 @@ func Serve(dir string, in io.Reader, out io.Writer) error {
 func answer(e *engine, asked <-chan request, out io.Writer) error {
 	w := bufio.NewWriter(out)
 	for q := range asked {
+		late := time.AfterFunc(8*time.Second, func() { log.Printf("voice: 8 seconds into a sentence, at %v", e.at.Load()) })
 		audio, words, err := e.say(context.Background(), q.Text, q.Voice, q.Speed)
+		late.Stop()
 		r := reply{Words: words, Samples: len(audio)}
 		if err != nil {
 			r, audio = reply{Err: err.Error()}, nil
@@ -93,6 +95,8 @@ func answer(e *engine, asked <-chan request, out io.Writer) error {
 // Worker starts the child when needed and stops it after a quiet spell.
 type Worker struct {
 	Dir string
+	// single has speech made on one processor, after the usual way got stuck.
+	single bool
 	// Easy has speech made on fewer processors, so other work stays quick.
 	Easy atomic.Bool
 	// Idle is how long the model stays loaded after its last sentence.
@@ -116,7 +120,7 @@ type Worker struct {
 
 const (
 	idle     = 3 * time.Minute
-	patience = time.Minute
+	patience = 45 * time.Second
 )
 
 var errStuck = errors.New("the built-in voice did not answer")
@@ -154,7 +158,10 @@ func (w *Worker) Say(ctx context.Context, text, voice string, speed float64) ([]
 		defer func() { <-w.turn }()
 		r := w.say(text, voice, speed)
 		if errors.Is(r.err, errStuck) {
-			log.Printf("voice: %v; starting it again", r.err)
+			// Again, without the model's own threads: they are what can wait for
+			// each other for good.
+			log.Printf("voice: %v; starting it again on one processor", r.err)
+			w.single = true
 			r = w.say(text, voice, speed)
 		}
 		done <- r
@@ -178,6 +185,9 @@ func (w *Worker) say(text, voice string, speed float64) result {
 	limit := w.Patience
 	if limit <= 0 {
 		limit = patience
+	}
+	if w.single {
+		limit *= 4
 	}
 	var stuck atomic.Bool
 	watch := time.AfterFunc(limit, func() {
@@ -249,6 +259,9 @@ func (w *Worker) start() error {
 	cmd.Env = append(cmd.Environ(), "ORT_DISABLE_TELEMETRY=1")
 	if w.Easy.Load() {
 		cmd.Env = append(cmd.Env, "ATRILO_VOICE_EASY=1")
+	}
+	if w.single {
+		cmd.Env = append(cmd.Env, "ATRILO_VOICE_THREADS=1")
 	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
