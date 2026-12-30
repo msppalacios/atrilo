@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -196,10 +197,17 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	commands := make(chan string, 8)
 	if *child {
 		// However the app that started this ends, even by crashing, the pipe closes.
 		go func() {
-			io.Copy(io.Discard, os.Stdin)
+			lines := bufio.NewScanner(os.Stdin)
+			for lines.Scan() {
+				select {
+				case commands <- lines.Text():
+				default: // nothing is waiting for the menu yet
+				}
+			}
 			stop()
 		}()
 		// Something else may still hold the pipe open, so the app is watched too.
@@ -244,6 +252,9 @@ func run() error {
 	// owner's choice in Settings stands.
 	phone.Resume(*funnel)
 	defer phone.Close()
+	if *child {
+		go answerMenu(commands, os.Stdout, *data, s, phone, worker)
+	}
 	select {
 	case <-ctx.Done():
 		stop() // a second signal ends the process at once

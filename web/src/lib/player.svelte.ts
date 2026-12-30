@@ -91,7 +91,7 @@ function followRecording(book: FullBook) {
   if (Math.abs(second - saved) >= 5) {
     saved = second
     book.position = second
-    put(`/books/${book.id}/position`, { block: second }).catch(() => {})
+    save(second, !audio.paused)
   }
 }
 
@@ -220,9 +220,18 @@ function follow() {
     if (m.b !== saved && player.book) {
       saved = m.b
       player.book.position = m.b
-      put(`/books/${player.book.id}/position`, { block: m.b }).catch(() => {})
+      save(m.b, !audio.paused)
     }
   }
+}
+
+// Saves the place. A library on this computer may answer that its menu asked
+// for a pause.
+function save(block: number, playing: boolean) {
+  put<{ pause?: boolean }>(`/books/${player.book!.id}/position`, { block, playing }).then(
+    (r) => r?.pause && audio.pause(),
+    () => {},
+  )
 }
 
 let frame = 0
@@ -238,6 +247,7 @@ audio.addEventListener('playing', () => {
   animate()
 })
 audio.addEventListener('pause', () => {
+  if (player.playing && player.book && saved >= 0) save(saved, false)
   player.playing = false
   cancelAnimationFrame(frame)
 })

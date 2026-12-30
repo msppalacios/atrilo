@@ -63,6 +63,8 @@ final class LocalServer {
     private let port: UInt16
     let data: URL
     private let input = Pipe()
+    /// How things stand, each time the menu asks or changes something.
+    var told: ((MenuState) -> Void)?
     /// What went wrong, in the server's words for people.
     private(set) var problem = ""
 
@@ -76,7 +78,23 @@ final class LocalServer {
         process.arguments = ["-listen", "127.0.0.1:\(port)", "-data", data.path, "-stop-with-stdin"] + (phone ? ["-tailscale"] : [])
         process.environment = ProcessInfo.processInfo.environment.merging(["ATRILO_INSTALL": "app"]) { _, new in new }
         process.standardInput = input
-        process.standardOutput = FileHandle.nullDevice
+        let output = Pipe()
+        process.standardOutput = output
+        var pending = ""
+        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
+            pending += String(decoding: chunk, as: UTF8.self)
+            var lines = pending.components(separatedBy: "\n")
+            pending = lines.removeLast()
+            for line in lines where line.hasPrefix("menu ") {
+                guard let state = try? JSONDecoder().decode(MenuState.self, from: Data(line.dropFirst(5).utf8)) else { continue }
+                DispatchQueue.main.async { self?.told?(state) }
+            }
+        }
         let errors = Pipe()
         process.standardError = errors
         var opened = false
@@ -101,6 +119,12 @@ final class LocalServer {
             }
         }
         try process.run()
+    }
+
+    /// One command of the menu, answered with how things stand.
+    func ask(_ command: String) {
+        guard process.isRunning else { return }
+        try? input.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))
     }
 
     var answers: Bool { process.isRunning && !isFree(port) }
@@ -172,6 +196,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     private var server: LocalServer?
     private var waiting: Timer?
     private var status: NSStatusItem?
+    private let panel = MenuPanel()
+    private let popover = NSPopover()
+    private var asking: Timer?
     /// Installs new releases. Nil in a build that has no update key.
     private var updater: SPUStandardUpdaterController?
     /// The address whose pages belong in this window. Nil on the first screen.
@@ -247,7 +274,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 
     private func stayInMenuBar() {
-        if status == nil { addStatusItem() }
         // Nothing plays or draws behind a closed window.
         view.evaluateJavaScript("dispatchEvent(new Event('atrilo-hidden'))")
         window.orderOut(nil)
@@ -261,8 +287,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     @objc private func show() {
         NSApp.setActivationPolicy(.regular)
-        status.map { NSStatusBar.system.removeStatusItem($0) }
-        status = nil
+        popover.performClose(nil)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -288,8 +313,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         waiting?.invalidate()
         server?.stop()
         server = nil
-        status.map { NSStatusBar.system.removeStatusItem($0) }
-        status = nil
+        removeStatusItem()
     }
 
     /// Loads the first screen, with what went wrong if something did.
@@ -317,6 +341,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             tries += 1
             if server.answers {
                 timer.invalidate()
+                self.addStatusItem()
                 let page = server.setupCode.flatMap { URL(string: "/#code=\($0)", relativeTo: server.url) } ?? server.url
                 self.open(server.url, at: page)
             } else if !server.process.isRunning || tries > 200 {
@@ -394,14 +419,42 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         completionHandler(file)
     }
 
+    // While the library lives on this Mac, the menu bar shows what it is doing.
     private func addStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "book", accessibilityDescription: "Atrilo")
-        let menu = NSMenu()
-        menu.addItem(withTitle: "Open Atrilo", action: #selector(show), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Stop Atrilo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        item.menu = menu
+        removeStatusItem()
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Atrilo")
+        item.button?.target = self
+        item.button?.action = #selector(toggleMenu)
         status = item
+        popover.behavior = .transient
+        popover.appearance = NSAppearance(named: .darkAqua)
+        popover.contentViewController = panel
+        panel.send = { [weak self] in self?.server?.ask($0) }
+        panel.open = { [weak self] in self?.show() }
+        panel.quit = { NSApp.terminate(nil) }
+        server?.told = { [weak self] in self?.panel.show($0) }
+    }
+
+    private func removeStatusItem() {
+        asking?.invalidate()
+        popover.performClose(nil)
+        status.map { NSStatusBar.system.removeStatusItem($0) }
+        status = nil
+    }
+
+    // Asked only while the menu is open.
+    @objc private func toggleMenu() {
+        guard let button = status?.button else { return }
+        if popover.isShown { return popover.performClose(nil) }
+        server?.ask("state")
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate(ignoringOtherApps: true)
+        asking?.invalidate()
+        asking = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+            guard let self, self.popover.isShown else { return timer.invalidate() }
+            self.server?.ask("state")
+        }
     }
 
     @objc private func reload() { view.reload() }

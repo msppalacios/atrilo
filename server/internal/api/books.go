@@ -542,7 +542,11 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 	if err != nil {
 		return err
 	}
-	var in struct{ Block int }
+	var in struct {
+		Block int
+		// Set by a player: whether the book is being heard.
+		Playing *bool
+	}
 	if err := read(w, r, &in); err != nil {
 		return err
 	}
@@ -566,6 +570,9 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 	}
 	if err := s.follow(u, b, in.Block); err != nil {
 		return err
+	}
+	if in.Playing != nil && s.hear(u, b.ID, r.UserAgent(), *in.Playing) {
+		return reply(w, map[string]bool{"pause": true})
 	}
 	return ok(w)
 }

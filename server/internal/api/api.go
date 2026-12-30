@@ -48,9 +48,13 @@ type Server struct {
 	import1 sync.Mutex // one heavy import at a time
 	// The move of this library to another server, while one runs.
 	moveLock sync.Mutex
-	moved    atomic.Pointer[moving]
-	seen     sync.Map // when each person's place was last saved
-	plans    sync.Map // what each key had left when last asked
+	// What the owner plays, for the menu of a desktop app.
+	menu  sync.Mutex
+	heard *listening
+	pause int64
+	moved atomic.Pointer[moving]
+	seen  sync.Map // when each person's place was last saved
+	plans sync.Map // what each key had left when last asked
 }
 
 // User is the signed-in person.
