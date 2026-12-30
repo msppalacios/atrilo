@@ -186,18 +186,6 @@
     // The list is loaded again after a change, and the same button then stands for the new copy.
     return { update: (b: Book) => (book = b) }
   }
-  // On a wide window the light falls away below what is written in the header: a
-  // pale one only once the dark ink has ended, any other from well above it.
-  let words = $state<HTMLDivElement>()
-  let headed = $state(0)
-  let pale = $state(false)
-  let ink = $state(400)
-  $effect(() => {
-    void [headed, current?.id]
-    const end = words?.querySelector('.hero .actions')
-    if (words && end) ink = end.getBoundingClientRect().bottom - words.getBoundingClientRect().top
-  })
-  const fall = $derived<[number, number]>(pale ? [ink + 40, ink + 360] : [ink * 0.35, ink + 160])
 </script>
 
 {#snippet add()}
@@ -238,11 +226,9 @@
 {#if wide && app.books && books.length && current}
   <main class="desk" class:alone>
     <header>
-      <!-- The light runs well past the header and falls away over a long reach. -->
-      <div class="lightbox" style:height="{Math.ceil(fall[1] / 0.86)}px">
-        {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} {fall} dim={0.94} onpale={(p) => (pale = p)} />{/key}
-      </div>
-      <div class="inner" bind:this={words} bind:clientHeight={headed}>
+      <!-- One book: the light is the whole screen. More: it is a card, as on a phone. -->
+      {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} />{/key}
+      <div class="inner top">
         <div class="head">
           <h1 class="disp title">Library</h1>
           <div class="buttons">
@@ -253,7 +239,7 @@
         {#if !query && !searching}
           {#key current.id}
             <div class="hero in">
-              <button class="art" use:hold={current} aria-label="Open {current.title}"><Cover book={current} width={alone ? 300 : 184} /></button>
+              <button class="art" style:border-radius="{(alone ? 300 : 184) * 0.045}px" use:hold={current} aria-label="Open {current.title}"><Cover book={current} width={alone ? 300 : 184} /></button>
               <div class="about">
                 <h2 class="disp" class:long={current.title.length > 24}>{current.title}</h2>
                 <p>{current.author}</p>
@@ -273,27 +259,29 @@
           {/key}
         {/if}
       </div>
+      {#if alone}
+        <div class="inner">
+          <div class="foot">
+            <AddBook done={added}>
+              {#snippet children(pick, busy, status)}
+                <button class="another" onclick={pick} disabled={busy}>
+                  <span class="plus"><Plus size={24} /></span>
+                  <span><strong>{busy ? status : 'Add another book'}</strong><small class="mut">EPUB, PDF or audiobook.</small></span>
+                </button>
+              {/snippet}
+            </AddBook>
+            <button class="another" onclick={() => (adding = { title: '', author: '' })}>
+              <span class="plus"><Bookmark size={22} /></span>
+              <span><strong>Want to read</strong><small class="mut">Add a title, no file needed.</small></span>
+            </button>
+            {@render reading()}
+          </div>
+        </div>
+      {/if}
     </header>
 
-    <!-- What follows starts where the light is nearly gone. -->
-    <div class="inner body" style:padding-top="{Math.max(14, fall[0] + (pale ? 190 : 0) - headed)}px">
-      {#if alone}
-        <div class="foot">
-          <AddBook done={added}>
-            {#snippet children(pick, busy, status)}
-              <button class="another" onclick={pick} disabled={busy}>
-                <span class="plus"><Plus size={24} /></span>
-                <span><strong>{busy ? status : 'Add another book'}</strong><small class="mut">EPUB, PDF or audiobook.</small></span>
-              </button>
-            {/snippet}
-          </AddBook>
-          <button class="another" onclick={() => (adding = { title: '', author: '' })}>
-            <span class="plus"><Bookmark size={22} /></span>
-            <span><strong>Want to read</strong><small class="mut">Add a title, no file needed.</small></span>
-          </button>
-          {@render reading()}
-        </div>
-      {:else}
+    {#if !alone}
+      <div class="inner body">
         {#if !query && !searching}
           <div class="tabline">
             <div class="tabsrow" role="tablist">
@@ -317,8 +305,8 @@
           {#if tab === 'want' && !query && !searching}{@render later(222)}{/if}
         </ul>
         {#if !grid.length && (query || tab !== 'want')}<p class="empty">{query ? 'No book matches.' : tab === 'reading' ? 'No other book on the go.' : 'No finished books yet.'}</p>{/if}
-      {/if}
-    </div>
+      </div>
+    {/if}
   </main>
 {:else}
 <main>
@@ -688,23 +676,7 @@
     padding-bottom: 40px;
   }
   .desk header {
-    border-radius: 0;
-    min-height: 500px;
-    padding-bottom: 0;
-    overflow: visible;
-  }
-  .lightbox {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    pointer-events: none;
-  }
-  .desk .body {
-    position: relative;
-  }
-  .desk header .inner {
-    z-index: 1;
+    padding-bottom: 14px;
   }
   .hero {
     display: flex;
@@ -713,6 +685,7 @@
     padding-bottom: 30px;
   }
   .hero .art {
+    /* The shadow keeps to the cover's corners, which shows on a pale light. */
     box-shadow: 0 34px 64px -16px rgba(0, 0, 0, 0.7);
   }
   .hero .about {
@@ -836,11 +809,16 @@
     padding-bottom: 0;
   }
   .desk.alone header {
+    border-radius: 0;
+    padding-bottom: 0;
     flex: 1;
     display: flex;
     flex-direction: column;
   }
   .desk.alone header > .inner {
+    width: 100%;
+  }
+  .desk.alone header > .top {
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -865,6 +843,17 @@
     line-height: 1.55;
     margin-top: 40px !important;
   }
+  /* A low window keeps the buttons in sight: the quoted line gives way. */
+  @media (max-height: 780px) {
+    .quote {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin-top: 24px !important;
+    }
+  }
   .foot {
     display: flex;
     flex-wrap: wrap;
@@ -874,6 +863,16 @@
     border-top: 1px solid var(--line);
     padding-top: 26px;
     padding-bottom: 40px;
+  }
+  /* On the light itself, the quiet words and lines are white, not gray. */
+  .desk.alone .foot {
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  .desk.alone .foot :is(small, .mut) {
+    color: rgba(255, 255, 255, 0.74);
+  }
+  .desk.alone .foot .ticks i:not(.on) {
+    background: rgba(255, 255, 255, 0.22);
   }
   .another {
     display: flex;
