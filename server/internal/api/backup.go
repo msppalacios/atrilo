@@ -281,7 +281,7 @@ func (s *Server) takeBackup(file io.ReaderAt, size int64, tmp string) error {
 
 // Every table a library has, parents before those that point at them.
 var tables = []string{"users", "invites", "settings", "books", "chapters", "blocks", "underlines", "echoes", "messages",
-	"summaries", "services", "usage", "reading_days", "book_settings", "characters", "speakers", "cast_done", "tracks", "recordings", "wants", "sent"}
+	"summaries", "services", "usage", "reading_days", "book_settings", "characters", "speakers", "cast_done", "tracks", "recordings", "wants", "sent", "bookmarks"}
 
 // copyRows brings the rows of another library into this empty one, column by
 // column, so a backup from an older version still fits.

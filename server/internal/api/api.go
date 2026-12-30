@@ -53,8 +53,10 @@ type Server struct {
 	heard *listening
 	pause int64
 	moved atomic.Pointer[moving]
-	seen  sync.Map // when each person's place was last saved
-	plans sync.Map // what each key had left when last asked
+	// One lock for each chapter being shortened, so it is asked for once.
+	shortening sync.Map
+	seen       sync.Map // when each person's place was last saved
+	plans      sync.Map // what each key had left when last asked
 }
 
 // User is the signed-in person.
@@ -172,6 +174,10 @@ func (s *Server) Handler() http.Handler {
 	in("POST /api/echoes", s.addEcho)
 	in("PATCH /api/echoes/{id}", s.noteEcho)
 	in("DELETE /api/echoes/{id}", s.deleteEcho)
+
+	in("GET /api/books/{id}/bookmarks", s.bookmarks)
+	in("POST /api/books/{id}/bookmarks", s.addBookmark)
+	in("DELETE /api/bookmarks/{id}", s.deleteBookmark)
 
 	in("GET /api/chats", s.chats)
 	in("GET /api/books/{id}/messages", s.messages)

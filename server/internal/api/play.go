@@ -180,6 +180,7 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 		Book  int64
 		Block int
 		Sound string
+		Short bool
 	}
 	if err := read(w, r, &in); err != nil {
 		return err
@@ -188,13 +189,30 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
+	if in.Short {
+		// Asked before the model is: a missing voice should not cost anything.
+		set, err := s.readingSettings(u, b.ID)
+		if err != nil {
+			return err
+		}
+		if _, err := s.voiceFor(u, set); err != nil {
+			return err
+		}
+		list, more, err := s.playShort(r.Context(), u, b, in.Block)
+		if err != nil {
+			return err
+		}
+		return s.read(w, u, b, list, in.Sound, func(owner int64, id string, blocks []audio.Block, v audio.Voice, sound string) (*audio.Job, error) {
+			return s.Player.StartOn(owner, id, blocks, more, v, sound)
+		})
+	}
 	// The stream runs on past the chapter, so a locked phone keeps playing
 	// without asking for anything. The page starts another when it ends.
 	blocks, err := s.blocksFrom(b.ID, in.Block, streamWords)
 	if err != nil {
 		return err
 	}
-	return s.read(w, u, b, blocks, in.Sound, s.Player.Start)
+	return s.read(w, u, b, spoken(blocks), in.Sound, s.Player.Start)
 }
 
 // openingWords is more than Prepare makes: about a minute of speech.
@@ -226,15 +244,25 @@ func (s *Server) getReady(w http.ResponseWriter, r *http.Request, u *User) error
 	if _, free := v.(builtin); !free {
 		return ok(w)
 	}
+	if in.Short {
+		n, err := s.chapterOf(b.ID, in.Block)
+		if err != nil {
+			return err
+		}
+		rows, err := s.short(r.Context(), u, b, n, false)
+		if err != nil {
+			return err
+		}
+		if len(rows) > 0 {
+			s.Player.Prepare(u.ID, shortFrom(rows, in.Block), v)
+		}
+		return ok(w)
+	}
 	blocks, err := s.blocksFrom(b.ID, in.Block, openingWords)
 	if err != nil {
 		return err
 	}
-	var list []audio.Block
-	for _, bl := range blocks {
-		list = append(list, audio.Block{N: bl.N, Text: bl.Text})
-	}
-	s.Player.Prepare(u.ID, list, v)
+	s.Player.Prepare(u.ID, spoken(blocks), v)
 	return ok(w)
 }
 
@@ -253,16 +281,19 @@ func (s *Server) save(w http.ResponseWriter, r *http.Request, u *User) error {
 		return err
 	}
 	blocks = slices.DeleteFunc(blocks, func(b blockRow) bool { return b.Kind == "img" })
-	return s.read(w, u, b, blocks, in.Sound, s.Player.Save)
+	return s.read(w, u, b, spoken(blocks), in.Sound, s.Player.Save)
 }
 
 type begin func(owner int64, id string, blocks []audio.Block, v audio.Voice, sound string) (*audio.Job, error)
 
-func (s *Server) read(w http.ResponseWriter, u *User, b bookRow, blocks []blockRow, sound string, start begin) error {
-	var list []audio.Block
+func spoken(blocks []blockRow) (list []audio.Block) {
 	for _, bl := range blocks {
 		list = append(list, audio.Block{N: bl.N, Text: bl.Text})
 	}
+	return list
+}
+
+func (s *Server) read(w http.ResponseWriter, u *User, b bookRow, list []audio.Block, sound string, start begin) error {
 	if len(list) == 0 {
 		return bad("there is nothing to read here")
 	}

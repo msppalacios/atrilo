@@ -26,6 +26,7 @@ import (
 var bookKeys = map[string][]string{
 	"useService": {"yes", "no"}, "voice": nil, "serviceVoice": nil,
 	"expressiveness": {"subtle", "balanced", "expressive"}, "cast": {"on", "off"},
+	"short": {"yes", "no"},
 }
 
 func (s *Server) bookSettings(bookID int64) (map[string]string, error) {
