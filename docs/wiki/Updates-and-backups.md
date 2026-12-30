@@ -54,6 +54,19 @@ To restore, stop Atrilo, run `sudo tar -C /var/lib/private -xzf atrilo-backup.tg
 
 Remove with `sudo apt remove atrilo-server` or `sudo dnf remove atrilo-server`. Your library stays in `/var/lib/private/atrilo`.
 
+## Tarball
+
+To update, install the newer tarball the [same way](Install-server-packages#without-a-package), then run `sudo systemctl restart atrilo`. Back up and restore as with the packages.
+
+To remove:
+
+```sh
+sudo systemctl disable --now atrilo
+sudo rm /usr/bin/atrilo /etc/systemd/system/atrilo.service
+```
+
+Your library stays in `/var/lib/private/atrilo`.
+
 ## Apps
 
 When a new version is out, **Settings** shows **Update**. On a Mac, Atrilo also offers it by itself. On Linux, enter your password when asked.
