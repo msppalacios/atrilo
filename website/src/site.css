@@ -19,10 +19,12 @@ p{text-wrap:pretty}
 .lead{font-size:clamp(18px,2vw,21px);color:var(--desc);max-width:30em;margin-top:18px}
 ::selection{background:var(--acc);color:#1c0500}
 .wrap{width:100%;max-width:var(--wrap);margin:0 auto;padding-inline:var(--pad)}
-.gl{background:var(--glo);backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7);box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 rgba(255,255,255,.14),0 18px 40px -18px rgba(0,0,0,.8)}
 
-.top{position:fixed;z-index:20;left:0;right:0;top:max(12px,env(safe-area-inset-top));padding-inline:clamp(12px,3vw,24px)}
-.top nav{max-width:1352px;margin:0 auto;height:56px;border-radius:28px;display:flex;transition:background .3s,box-shadow .3s;align-items:center;gap:4px;padding:0 8px 0 22px}
+.top{--gap:max(12px,env(safe-area-inset-top));position:fixed;z-index:20;left:0;right:0;top:var(--gap);padding-inline:clamp(12px,3vw,24px)}
+/* The bar's glass reaches both edges and leaves as much under the links as over them. */
+.top:before{content:"";position:absolute;z-index:-1;left:0;right:0;top:calc(-1 * var(--gap));height:calc(var(--gap) * 2 + 56px);background:var(--glo);backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7);box-shadow:0 1px 0 var(--line),0 18px 40px -18px rgba(0,0,0,.8);opacity:0;pointer-events:none;transition:opacity .3s}
+.top.gl:before{opacity:1}
+.top nav{max-width:1352px;margin:0 auto;height:56px;display:flex;align-items:center;gap:4px;padding:0 8px 0 22px}
 .brand{font-family:Bricolage,sans-serif;font-weight:700;font-size:21px;letter-spacing:-.03em;text-decoration:none;margin-right:auto}
 .top a:not(.brand){white-space:nowrap;text-decoration:none;font-size:15px;font-weight:600;color:#cfccc6;padding:9px 14px;border-radius:20px;transition:background .25s,color .25s}
 .top a:not(.brand):hover{background:var(--sel);color:var(--fg)}

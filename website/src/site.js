@@ -152,8 +152,8 @@ whileSeen(save, (seconds) => {
 })
 
 // The bar is bare over the hero and turns to glass once you move on.
-const nav = $('.top nav')
-const bare = () => nav.classList.toggle('gl', scrollY > 24)
+const bar = $('.top')
+const bare = () => bar.classList.toggle('gl', scrollY > 24)
 addEventListener('scroll', bare, { passive: true })
 bare()
 
