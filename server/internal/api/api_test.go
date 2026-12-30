@@ -132,6 +132,15 @@ func TestOnePersonNeverSeesAnothers(t *testing.T) {
 	book := idOf(t, ana.do("POST", "/api/books?name=a.epub", epub(t, "Whale"), 200))
 	ana.do("POST", "/api/underlines", map[string]any{"book": json.Number(book), "block": 1, "text": "whale is white"}, 200)
 	under := idOf(t, []byte(`{"id":1}`))
+	// Underlining the same words again, or some of them, keeps one underline.
+	for _, words := range []string{"whale is white", "is", "whale is"} {
+		if got := idOf(t, ana.do("POST", "/api/underlines", map[string]any{"book": json.Number(book), "block": 1, "text": words}, 200)); got != under {
+			t.Errorf("underlining %q again made %s", words, got)
+		}
+	}
+	if kept := string(ana.do("GET", "/api/kept", nil, 200)); strings.Count(kept, `"underline"`) != 1 {
+		t.Errorf("kept holds more than one underline: %s", kept)
+	}
 
 	for _, path := range []string{"", "/cover", "/img/1.png", "/chapters/0", "/search?q=whale", "/messages"} {
 		ben.do("GET", "/api/books/"+book+path, nil, 404)

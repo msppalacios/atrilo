@@ -1,7 +1,7 @@
 <script lang="ts">
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, RotateCcw, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
@@ -31,7 +31,7 @@
   let sheet = $state<'' | 'look' | 'chapters' | 'more' | 'note' | 'who'>('')
   let cast = $state(false) // character voices are on for this book
   let speakers = $state<{ block: number; lines: Line[]; people: Person[] } | null>(null)
-  let selection = $state<{ block: number; text: string; y: number } | null>(null)
+  let selection = $state<{ block: number; text: string; y: number; u?: number } | null>(null)
   let note = $state('')
   let noteFor = $state(0)
   let draft = $state('')
@@ -152,7 +152,27 @@
     const a = of(s.anchorNode)
     if (!a || a !== of(s.focusNode) || !article?.contains(a) || short) return void (selection = null)
     const rect = s.getRangeAt(0).getBoundingClientRect()
-    selection = { block: Number(a.dataset.n), text: wholeWords(a.textContent ?? '', text), y: rect.bottom }
+    const words = wholeWords(a.textContent ?? '', text)
+    const block = Number(a.dataset.n)
+    selection = { block, text: words, y: rect.bottom, u: underlines.find((u) => u.block === block && u.text.includes(words))?.id }
+  }
+
+  // A tap on underlined words brings up what can be done with them.
+  function touched(e: MouseEvent) {
+    if (getSelection()?.toString().trim()) return
+    const word = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')
+    const k = word && underlines.find((u) => u.id === Number(word.dataset.u))
+    if (!word || !k) return
+    selection = { block: k.block, text: k.text, y: word.getBoundingClientRect().bottom, u: k.id }
+  }
+
+  async function erase() {
+    const u = selection?.u
+    if (!u) return
+    getSelection()?.removeAllRanges()
+    selection = null
+    await del(`/underlines/${u}`).catch(oops)
+    await reloadKept()
   }
 
   // Grow a selection to whole words.
@@ -170,13 +190,14 @@
     const s = selection
     if (!s || !book) return
     try {
-      const made = await post<{ id: number }>('/underlines', { book: id, block: s.block, text: s.text })
+      // Words already underlined keep their underline and its note.
+      const made = s.u ? { id: s.u } : await post<{ id: number }>('/underlines', { book: id, block: s.block, text: s.text })
       getSelection()?.removeAllRanges()
       selection = null
       await reloadKept()
       if (then === 'note') {
         noteFor = made.id
-        note = ''
+        note = kept.find((k) => k.kind === 'underline' && k.id === made.id)?.note ?? ''
         sheet = 'note'
       } else if (then === 'share') sharing = kept.find((k) => k.kind === 'underline' && k.id === made.id) ?? null
     } catch (e) {
@@ -227,7 +248,6 @@
   const show = (t: string) => go(t === 'read' ? `/book/${id}` : `/book/${id}/${t}`, true)
   let look = $derived(app.settings.theme ?? 'night')
   let size = $derived(Number(app.settings.size ?? 20))
-  const step = (by: number) => set({ size: String(Math.min(32, Math.max(15, size + by))) }).catch(oops)
 </script>
 
 <svelte:window onscroll={scrolled} />
@@ -263,7 +283,7 @@
       </header>
 
       {#if tab === 'read' || (wide && tab !== 'kept')}
-        <article bind:this={article} class="lit in" style="font-size:{size}px;line-height:1.65">
+        <article bind:this={article} class="lit in" onclick={touched} style="font-size:{size}px;line-height:1.65">
           {#if chapter}
             {#if !short && titled}
               <h1 class="disp" data-n={titled.n}><Passage text={titled.text} underlines={[]} spoken={speaking === titled.n ? { from: player.from, to: player.to } : null} /></h1>
@@ -287,7 +307,7 @@
                 <img src={under(`/api/books/${id}/img/${b.src}`)} alt={b.text} />
               {:else}
                 <svelte:element this={b.kind === 'h' ? 'h2' : b.kind === 'quote' ? 'blockquote' : 'p'} data-n={b.n} class={b.kind}>
-                  <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n).map((u) => u.text)} spoken={speaking === b.n ? { from: player.from, to: player.to } : null} />
+                  <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n)} spoken={speaking === b.n ? { from: player.from, to: player.to } : null} />
                 </svelte:element>
               {/if}
             {/each}
@@ -316,7 +336,11 @@
 
   {#if selection}
     <div class="gl pop" style="top:{Math.min(selection.y + 14, innerHeight - 190)}px" role="toolbar" aria-label="Selected words">
-      <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><PenLine size={20} />Underline</button>
+      {#if selection.u}
+        <button onpointerdown={(e) => e.preventDefault()} onclick={erase}><Eraser size={20} />Remove</button>
+      {:else}
+        <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><PenLine size={20} />Underline</button>
+      {/if}
       <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('note')}><StickyNote size={20} />Note</button>
       {#if wants.chat}<button onpointerdown={(e) => e.preventDefault()} onclick={askAbout}><MessageCircle size={20} />Ask</button>{/if}
       {#if cast}<button onpointerdown={(e) => e.preventDefault()} onclick={who}><AudioLines size={20} />Voice</button>{/if}
@@ -327,12 +351,12 @@
   {#if sheet === 'look'}
     <Sheet close={() => (sheet = '')}>
       <div class="sizes">
-        <button aria-label="Smaller text" onclick={() => step(-1)} disabled={size <= 15} style="font-size:15px">A</button>
-        <button class="now" onclick={() => set({ size: '20' }).catch(oops)} disabled={size === 20}>
-          <span aria-live="polite">{Math.round((size / 20) * 100)}%</span>
-          <small>{size === 20 ? 'Text size' : 'Reset'}</small>
-        </button>
-        <button aria-label="Larger text" onclick={() => step(1)} disabled={size >= 32} style="font-size:23px">A</button>
+        <span style="font-size:14px">A</span>
+        <input type="range" min="15" max="32" step="1" value={size} aria-label="Text size" style="--at:{((size - 15) / 17) * 100}%"
+          oninput={(e) => (app.settings.size = e.currentTarget.value)} onchange={(e) => set({ size: e.currentTarget.value }).catch(oops)} />
+        <span style="font-size:23px">A</span>
+        <output>{size} px</output>
+        <button aria-label="Reset text size" title="Reset" onclick={() => set({ size: '20' }).catch(oops)} disabled={size === 20}><RotateCcw size={18} /></button>
       </div>
       <div class="swatches">
         {#each looks as [key, label] (key)}
@@ -466,6 +490,8 @@
   article blockquote {
     margin-bottom: 0.7em;
     hyphens: auto;
+    /* Keeps the selection highlight to the paragraph, not out to the window's edges. */
+    position: relative;
     scroll-margin-top: calc(var(--top) + 80px);
   }
   article h2 {
@@ -562,13 +588,47 @@
   }
   .sizes {
     display: flex;
+    align-items: center;
+    gap: 12px;
     background: rgba(255, 255, 255, 0.07);
     border-radius: 26px;
     margin-bottom: 16px;
+    padding: 6px 10px 6px 18px;
+  }
+  .sizes input {
+    flex: 1;
+    min-width: 0;
+    appearance: none;
+    height: 40px;
+    background: linear-gradient(90deg, var(--fg) var(--at), rgba(255, 255, 255, 0.18) var(--at)) center / 100% 4px no-repeat;
+  }
+  .sizes input::-webkit-slider-thumb {
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .sizes input::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .sizes output {
+    min-width: 42px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
   }
   .sizes button {
-    flex: 1;
-    height: 52px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+  }
+  .sizes button:disabled {
+    opacity: 0.35;
   }
   .swatches {
     display: grid;
@@ -642,5 +702,16 @@
   .book.look-strong {
     --line: rgba(0, 0, 0, 0.14);
     --ul: #e2a100;
+  }
+  /* Light pages have light controls, or the title and buttons cannot be seen. */
+  .book:is(.look-paper, .look-sand, .look-clear, .look-strong) header {
+    color: var(--ink);
+    --fg: var(--ink);
+    --glo: rgba(255, 255, 255, 0.66);
+    --sel: rgba(0, 0, 0, 0.09);
+    --mut: rgba(0, 0, 0, 0.58);
+  }
+  .book:is(.look-paper, .look-sand, .look-clear, .look-strong) .docked {
+    --line: rgba(255, 255, 255, 0.16);
   }
 </style>

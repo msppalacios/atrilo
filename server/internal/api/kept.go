@@ -1,7 +1,9 @@
 package api
 
 import (
+	"cmp"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -62,12 +64,93 @@ func (s *Server) addUnderline(w http.ResponseWriter, r *http.Request, u *User) e
 	if in.Text == "" || !strings.Contains(text, in.Text) {
 		return bad("select words from one paragraph")
 	}
-	res, err := s.Store.DB.Exec("INSERT INTO underlines(user_id, book_id, block, text) VALUES (?,?,?,?)", u.ID, b.ID, in.Block, in.Text)
+	n, err := s.mark(u.ID, b.ID, in.Block, text, in.Text)
 	if err != nil {
 		return err
 	}
-	n, _ := res.LastInsertId()
 	return reply(w, map[string]int64{"id": n})
+}
+
+// mark underlines words of a paragraph. Words already underlined, or touching
+// an underline, become one underline with it: nothing is kept twice.
+func (s *Server) mark(uid, bookID int64, block int, paragraph, words string) (int64, error) {
+	paragraph = strings.Join(strings.Fields(paragraph), " ")
+	from := strings.Index(paragraph, words)
+	if from < 0 {
+		return 0, bad("select words from one paragraph")
+	}
+	to := from + len(words)
+	tx, err := s.Store.DB.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query("SELECT id, text, note FROM underlines WHERE user_id = ? AND book_id = ? AND block = ? ORDER BY id", uid, bookID, block)
+	if err != nil {
+		return 0, err
+	}
+	type kept struct {
+		id         int64
+		text, note string
+		from       int
+	}
+	var all []kept
+	for rows.Next() {
+		var k kept
+		if err := rows.Scan(&k.id, &k.text, &k.note); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if k.from = strings.Index(paragraph, k.text); k.from >= 0 {
+			all = append(all, k)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	var joined []kept
+	in := map[int64]bool{}
+	// Joining one can make the stretch reach another.
+	for grew := true; grew; {
+		grew = false
+		for _, k := range all {
+			end := k.from + len(k.text)
+			if !in[k.id] && from <= end+1 && k.from <= to+1 {
+				from, to = min(from, k.from), max(to, end)
+				in[k.id], grew = true, true
+				joined = append(joined, k)
+			}
+		}
+	}
+	text := paragraph[from:to]
+	if len(joined) == 0 {
+		res, err := tx.Exec("INSERT INTO underlines(user_id, book_id, block, text) VALUES (?,?,?,?)", uid, bookID, block, text)
+		if err != nil {
+			return 0, err
+		}
+		n, err := res.LastInsertId()
+		if err != nil {
+			return 0, err
+		}
+		return n, tx.Commit()
+	}
+	keep := slices.MinFunc(joined, func(a, b kept) int { return cmp.Compare(a.id, b.id) })
+	var notes []string
+	for _, k := range joined {
+		if k.note != "" && !slices.Contains(notes, k.note) {
+			notes = append(notes, k.note)
+		}
+		if k.id != keep.id {
+			if _, err := tx.Exec("DELETE FROM underlines WHERE id = ?", k.id); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if _, err := tx.Exec("UPDATE underlines SET text = ?, note = ? WHERE id = ?", text, strings.Join(notes, "\n\n"), keep.id); err != nil {
+		return 0, err
+	}
+	return keep.id, tx.Commit()
 }
 
 func (s *Server) noteUnderline(w http.ResponseWriter, r *http.Request, u *User) error {
