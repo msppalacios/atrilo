@@ -46,8 +46,11 @@ type Server struct {
 
 	limiter limiter
 	import1 sync.Mutex // one heavy import at a time
-	seen    sync.Map   // when each person's place was last saved
-	plans   sync.Map   // what each key had left when last asked
+	// The move of this library to another server, while one runs.
+	moveLock sync.Mutex
+	moved    atomic.Pointer[moving]
+	seen     sync.Map // when each person's place was last saved
+	plans    sync.Map // what each key had left when last asked
 }
 
 // User is the signed-in person.
@@ -129,6 +132,7 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/reading-days", s.readingDays)
 	owner("GET /api/backup", s.backup)
 	owner("POST /api/move", s.move)
+	owner("GET /api/move", s.moveProgress)
 	in("GET /api/updates", s.updates)
 
 	in("GET /api/books", s.books)
