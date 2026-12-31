@@ -52,9 +52,9 @@ h1.title{font-size:36px;line-height:1.05}
 .val{display:flex;align-items:center;gap:5px;color:#bdbab4;text-align:right}
 .field{display:block;border-bottom:1px solid var(--line);padding:10px 0 9px;transition:border-color .2s}
 .field:focus-within{border-color:var(--fg)}
-.field span{display:block;font-size:13.5px;color:var(--mut)}
-.field input,.field select,.field textarea{width:100%;font-size:17px;padding-top:6px;resize:none}
-.field select option{background:#111112}
+.field>span{display:block;font-size:13.5px;color:var(--mut)}
+.field>input,.field>textarea{width:100%;font-size:17px;padding-top:6px;resize:none}
+.field>.pick{font-size:17px}
 .seg{display:inline-flex;padding:4px;border-radius:24px;font-size:15px;font-weight:600}
 .seg>*{padding:9px 17px;border-radius:20px;color:var(--mut);transition:background .25s,color .25s;text-decoration:none}
 .seg>.on{background:var(--sel);color:var(--fg)}

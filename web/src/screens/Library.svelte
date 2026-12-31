@@ -14,6 +14,7 @@
   import Gradient from '../ui/Gradient.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import TabBar from '../ui/TabBar.svelte'
+  import Pick from '../ui/Pick.svelte'
   import Toggle from '../ui/Toggle.svelte'
 
   let searching = $state(false)
@@ -419,10 +420,10 @@
       {#if editing.changed}<button class="mut" onclick={restore}>Restore the file's details</button>{/if}
       <input bind:this={pick} type="file" accept="image/*" hidden onchange={newCover} />
     </div>
-    <label class="field">
+    <div class="field">
       <span>Shelf</span>
-      <select bind:value={editing.shelf}><option value="reading">Reading</option><option value="want">Want to read</option><option value="finished">Finished</option></select>
-    </label>
+      <Pick block value={editing.shelf} label="Shelf" options={[{ value: 'reading', label: 'Reading' }, { value: 'want', label: 'Want to read' }, { value: 'finished', label: 'Finished' }]} change={(v) => editing && (editing.shelf = v as typeof editing.shelf)} />
+    </div>
     {#if editing.recording}
       <button class="row" onclick={apart}><span class="grow">Separate the audiobook</span></button>
     {/if}

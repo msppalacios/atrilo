@@ -39,7 +39,7 @@
 </main>
 
 {#if picking}
-  <Sheet close={() => (picking = false)} title="Ask which book?">
+  <Sheet close={() => (picking = false)} title="Ask which book?" typed={askable.length > 6}>
     {#if askable.length > 6}
       <!-- svelte-ignore a11y_autofocus -->
       <label class="field"><span>Title or author</span><input bind:value={wanted} autofocus /></label>
