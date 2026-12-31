@@ -111,7 +111,7 @@
       </button>
       {#if !recording}
         <button class="sounds" aria-label={app.settings.sound ? `Soundscape: ${app.settings.sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds#book')}>
-          <WavesIcon moving={!!alone.id || (!!app.settings.sound && player.playing)} />
+          <WavesIcon moving={!!alone.id || player.playing} />
         </button>
       {/if}
     </div>
