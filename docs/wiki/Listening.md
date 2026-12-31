@@ -43,7 +43,7 @@ To separate them, hold the book in the library (or right-click it) and choose **
 
 ## Soundscapes
 
-Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. Open them from the waves in the menu, or from the waves in a book's bar. Pick one and set its volume. The waves move while a sound plays.
+Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. Open them from the waves in the menu, or from the waves in a book's bar. Pick one and set its volume. The waves move while anything plays.
 
 ## Sleep timer
 

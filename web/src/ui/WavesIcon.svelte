@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The waves of the soundscape button. They roll while one is heard, and rest
+  // The waves of the soundscape button. They roll while anything is heard, and rest
   // where they are when it stops.
   let { moving, size = 22 }: { moving: boolean; size?: number } = $props()
 </script>
@@ -24,9 +24,17 @@
       transform: translateX(10px);
     }
   }
+  /* Where the system asks for less movement, they glow slowly instead. */
+  @keyframes glow {
+    50% {
+      opacity: 0.35;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     path {
-      animation: none;
+      animation-name: glow;
+      animation-timing-function: ease-in-out;
+      animation-iteration-count: infinite !important;
     }
   }
 </style>
