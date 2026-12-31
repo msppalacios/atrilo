@@ -2,7 +2,7 @@
   import { looks, spacing, spacings } from '../lib/looks'
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, Highlighter, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim, X } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, Highlighter, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
@@ -38,7 +38,6 @@
   let brief = $state<Short[] | null>(null) // this chapter in short
   let marks = $state<Mark[]>([])
   let view = $state({ first: 0, last: 0 }) // blocks on the screen
-  let panel = $state<'chapters' | 'marks'>('chapters')
   let split = $state(matchMedia('(min-width: 1100px)').matches)
   let wide = $state(matchMedia('(min-width: 1100px)').matches)
   let article = $state<HTMLElement>()
@@ -76,6 +75,13 @@
     }
   }
   untrack(load)
+  // Sent to a place in this book from what was kept in it.
+  let sentTo = route.hash
+  $effect(() => {
+    const to = route.hash
+    if (to && to !== sentTo) untrack(load)
+    sentTo = to
+  })
   untrack(reloadKept)
   untrack(() => get<{ cast?: string }>(`/books/${id}/reading`).then((r) => (cast = r.cast === 'on')).catch(() => {}))
 
@@ -260,13 +266,15 @@
   async function bookmark() {
     try {
       if (here.length) await Promise.all(here.map((m) => del(`/bookmarks/${m.id}`)))
-      else await post(`/books/${id}/bookmarks`, { block: view.first })
-      await loadMarks()
+      else {
+        await post(`/books/${id}/bookmarks`, { block: view.first })
+        say('Bookmarked. Find it in Kept.', 5000, { label: 'Open Kept', run: () => show('kept') })
+      }
+      await Promise.all([loadMarks(), reloadKept()])
     } catch (e) {
       oops(e)
     }
   }
-  const unmark = (m: Mark) => del(`/bookmarks/${m.id}`).then(loadMarks, oops)
 
   function selected() {
     const s = getSelection()
@@ -504,7 +512,7 @@
         {/if}
         <div class="right">
           {#if (wide && tab !== 'kept') || tab === 'read'}
-            <button class="rnd gl" aria-label="Chapters and bookmarks" title="Chapters" onclick={() => ((panel = 'chapters'), (sheet = 'chapters'))}><List size={20} /></button>
+            <button class="rnd gl" aria-label="Chapters" title="Chapters" onclick={() => (sheet = 'chapters')}><List size={20} /></button>
             <button class="rnd gl" aria-label="How the page looks" onclick={() => (sheet = 'look')}><ALargeSmall size={20} /></button>
             <button class="rnd gl" aria-label={here.length ? 'Remove the bookmark' : 'Bookmark this page'} title="Bookmark" aria-pressed={!!here.length} onclick={bookmark}><Bookmark size={20} fill={here.length ? 'currentColor' : 'none'} /></button>
             {#if wide}<button class="rnd gl" aria-label="Kept in this book" title="Kept" onclick={() => show('kept')}><Quote size={20} /></button>{/if}
@@ -571,7 +579,7 @@
       {:else if tab === 'chat'}
         <div class="pad in"><Chat {book} {kept} {draft} changed={reloadKept} /></div>
       {:else}
-        <div class="pad in"><h1 class="disp title">Kept</h1><KeptList kept={kept.filter((k) => k.book === id)} books={[book]} changed={reloadKept} /></div>
+        <div class="pad in"><h1 class="disp title">Kept</h1><KeptList kept={kept.filter((k) => k.book === id)} books={[book]} changed={() => (reloadKept(), loadMarks())} /></div>
       {/if}
     </div>
 
@@ -633,28 +641,13 @@
       </label>
     </Sheet>
   {:else if sheet === 'chapters'}
-    <Sheet close={() => (sheet = '')} kind="side" label="Chapters and bookmarks">
-      <div class="lists" role="tablist">
-        <button role="tab" class="disp" class:on={panel === 'chapters'} aria-selected={panel === 'chapters'} onclick={() => (panel = 'chapters')}>Chapters</button>
-        <button role="tab" class="disp" class:on={panel === 'marks'} aria-selected={panel === 'marks'} onclick={() => (panel = 'marks')}>Bookmarks</button>
-      </div>
-      {#if panel === 'chapters'}
-        {#each book.chapters as c (c.n)}
-          <button class="row" onclick={() => ((sheet = ''), show('read'), visit(c.first), player.playing && play(book!, c.first))}>
-            <span class="grow">{c.title || `Chapter ${c.n + 1}`}</span>
-            {#if c.n === n}<span class="tag">Here</span>{/if}
-          </button>
-        {/each}
-      {:else}
-        {#each marks as m (m.id)}
-          <div class="row">
-            <button class="grow place" onclick={() => ((sheet = ''), show('read'), visit(m.block))}><span class="lit">{m.text}</span><small class="mut">{m.chapter}</small></button>
-            <button class="mut off" aria-label="Remove this bookmark" onclick={() => unmark(m)}><X size={18} /></button>
-          </div>
-        {:else}
-          <p class="mut none">Press the bookmark at the top of a page to find it here.</p>
-        {/each}
-      {/if}
+    <Sheet close={() => (sheet = '')} kind="side" title="Chapters">
+      {#each book.chapters as c (c.n)}
+        <button class="row" onclick={() => ((sheet = ''), show('read'), visit(c.first), player.playing && play(book!, c.first))}>
+          <span class="grow">{c.title || `Chapter ${c.n + 1}`}</span>
+          {#if c.n === n}<span class="tag">Here</span>{/if}
+        </button>
+      {/each}
     </Sheet>
   {:else if sheet === 'more'}
     <Sheet close={() => (sheet = '')}>
@@ -844,42 +837,6 @@
     50% {
       opacity: 0.5;
     }
-  }
-  .lists {
-    display: flex;
-    gap: 20px;
-    margin-bottom: 8px;
-  }
-  .lists button {
-    font-size: 23px;
-    color: var(--mut);
-    padding: 6px 0;
-    transition: color 0.2s;
-  }
-  .lists button.on {
-    color: var(--fg);
-  }
-  .place {
-    text-align: left;
-  }
-  .place span {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .place small {
-    font-size: 13.5px;
-  }
-  .off {
-    width: 40px;
-    height: 40px;
-    display: grid;
-    place-items: center;
-  }
-  .none {
-    padding: 14px 0;
   }
   .turn {
     display: flex;

@@ -100,6 +100,26 @@ function context(canvas: HTMLCanvasElement): Ctx | null {
   return made
 }
 
+/** What was drawn inside a box, from the canvas's top left, evened out over four
+ * pixels each way. Never through a second canvas: see readCover. */
+export function seen(canvas: HTMLCanvasElement, left: number, top: number, width: number, height: number): Uint8ClampedArray {
+  const g = contexts.get(canvas)?.g
+  const x = Math.max(0, Math.floor(left / 4) * 4)
+  const y = Math.max(0, Math.floor(top / 4) * 4)
+  const across = Math.floor((Math.min(canvas.width, Math.ceil((left + width) / 4) * 4) - x) / 4)
+  const down = Math.floor((Math.min(canvas.height, Math.ceil((top + height) / 4) * 4) - y) / 4)
+  if (!g || across < 1 || down < 1) return new Uint8ClampedArray()
+  const all = new Uint8Array(across * down * 64)
+  // The first row read is the lowest one.
+  g.readPixels(x, canvas.height - y - down * 4, across * 4, down * 4, g.RGBA, g.UNSIGNED_BYTE, all)
+  const sum = new Uint32Array(across * down * 4)
+  for (let i = 0; i < all.length; i++) {
+    const at = i >> 2
+    sum[(Math.floor(at / (across * 4)) >> 2) * across * 4 + ((at % (across * 4)) >> 2) * 4 + (i & 3)] += all[i]
+  }
+  return Uint8ClampedArray.from(sum, (v) => v / 16)
+}
+
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number]
 
 export const mix = (a: string, b: string, m: number) =>

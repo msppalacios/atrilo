@@ -110,7 +110,7 @@
         <Moon size={20} />{#if minutes}<small>{minutes}</small>{:else if player.until}<small>End</small>{/if}
       </button>
       {#if !recording}
-        <button class="sounds" aria-label={app.settings.sound ? `Soundscape: ${app.settings.sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds')}>
+        <button class="sounds" aria-label={app.settings.sound ? `Soundscape: ${app.settings.sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds#book')}>
           <WavesIcon moving={!!alone.id || (!!app.settings.sound && player.playing)} />
         </button>
       {/if}

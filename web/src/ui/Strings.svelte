@@ -25,7 +25,7 @@
         speed: near(from.speed, to.speed, k),
       }
       phase += dt * drawn.speed * (playing ? 1.6 : 0.6)
-      strings(canvas, ['', ...drawn.pal.map(hex)], phase, { swell: drawn.swell, freq: drawn.freq })
+      strings(canvas, ['', ...drawn.pal.map(hex)], phase, { swell: drawn.swell, freq: drawn.freq, reach: 0.76 })
     }
     draw(0)
     const resize = new ResizeObserver(() => draw(0))

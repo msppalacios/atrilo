@@ -3,7 +3,7 @@
   // A cover's colors as light. It drifts on a 16 s loop; `setup` also warms toward rose.
   import { compose, lead, readCover } from '../lib/compose'
   import { measure, words } from '../lib/legible'
-  import { light, mix, type Light } from '../lib/light'
+  import { light, mix, seen, type Light } from '../lib/light'
   import type { Book } from '../lib/types'
 
   let { pal, seed = 1, book, setup = false, shp, dim, fall, onpale, legible = false }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number
@@ -90,27 +90,15 @@
     failed = !draw(0)
     if (legible && !failed) {
       const host = box.parentElement!
-      // Small copies are enough, and even out the grain.
-      const small = document.createElement('canvas')
-      small.width = Math.ceil(w / 4)
-      small.height = Math.ceil(h / 4)
-      const eye = small.getContext('2d', { willReadFrequently: true })!
       const rects = words(host, box)
       const from = box.getBoundingClientRect()
-      const seen = measure()
+      const ink = measure()
       // Four moments around the drift.
       for (const at of still ? [0] : [12, 8, 4, 0]) {
         draw(at)
-        eye.drawImage(canvas, 0, 0, small.width, small.height)
-        for (const r of rects) {
-          const x = Math.max(0, Math.floor((r.left - from.left) / 4))
-          const y = Math.max(0, Math.floor((r.top - from.top) / 4))
-          const wide = Math.min(small.width - x, Math.ceil(r.width / 4) + 1)
-          const high = Math.min(small.height - y, Math.ceil(r.height / 4) + 1)
-          if (wide > 0 && high > 0) seen.add(eye.getImageData(x, y, wide, high).data)
-        }
+        for (const r of rects) ink.add(seen(canvas, r.left - from.left, r.top - from.top, r.width, r.height))
       }
-      const out = seen.result()
+      const out = ink.result()
       shade = out.dark ? -out.veil : out.veil
       pale = out.dark
       draw(0)

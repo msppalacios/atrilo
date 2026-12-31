@@ -56,10 +56,14 @@ function streaming(): Way[] {
   return list.length ? list : ['system']
 }
 
+// Whether what is about to play was paused.
+let held = false
+
 /** Loads a stream one way, and settles once it is heard or cannot be. */
 function begin(way: Way, url: string): Promise<void> {
   hls?.destroy()
   hls = null
+  held = false
   if (way === 'system') {
     audio.src = url
     audio.playbackRate = Number(app.settings.speed ?? 1)
@@ -179,7 +183,9 @@ export async function play(book: FullBook, block: number) {
         break
       } catch (e) {
         if (mine !== turn) return
-        const paused = e instanceof DOMException && e.name === 'AbortError'
+        // Paused before it had begun. An abort nobody asked for is the system's
+        // player going down, and there is another way to play.
+        const paused = held && e instanceof DOMException && e.name === 'AbortError'
         // The library may know better: the voice itself failed, whichever way it is played.
         if (paused || i === ways.length - 1 || (await trouble())) throw e
         if (mine !== turn) return
@@ -193,7 +199,7 @@ export async function play(book: FullBook, block: number) {
   } catch (e) {
     if (mine !== turn) return
     // Something paused it before it had begun: a cancel, not a failure.
-    if (e instanceof DOMException && e.name === 'AbortError') return stop()
+    if (held && e instanceof DOMException && e.name === 'AbortError') return stop()
     if (here && e instanceof ApiError && e.status === 0) return await playSaved(here.key, block, mine).catch(fail)
     const why = await trouble()
     if (mine !== turn) return
@@ -327,6 +333,7 @@ audio.addEventListener('playing', () => {
   animate()
 })
 audio.addEventListener('pause', () => {
+  held = true
   if (player.playing && player.book && saved >= 0) save(saved, false)
   player.playing = false
   cancelAnimationFrame(frame)

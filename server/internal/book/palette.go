@@ -61,6 +61,22 @@ func Square(raw []byte) []byte {
 	return out.Bytes()
 }
 
+// Tiny is a cover as 60 by 90 pixels, three bytes each, for the screens to read
+// its colors from.
+func Tiny(cover []byte) []byte {
+	img, _, err := image.Decode(bytes.NewReader(cover))
+	if err != nil {
+		return nil
+	}
+	tiny := image.NewRGBA(image.Rect(0, 0, 60, 90))
+	draw.BiLinear.Scale(tiny, tiny.Bounds(), img, img.Bounds(), draw.Src, nil)
+	out := make([]byte, 0, 60*90*3)
+	for i := 0; i < len(tiny.Pix); i += 4 {
+		out = append(out, tiny.Pix[i:i+3]...)
+	}
+	return out
+}
+
 type lab [3]float64 // OKLab
 
 func dist(a, b lab, lw float64) float64 {
