@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Ellipsis, Trash2 } from '@lucide/svelte'
   import { base } from '../lib/base'
   import { copy } from '../lib/copy'
   import { del, get, patch, post } from '../lib/api'
@@ -58,7 +59,7 @@
     {#if p.owner}
       <div class="row">{@render who(p, 'Owner')}</div>
     {:else}
-      <button class="row" onclick={() => ((open = { ...p }), (sure = false))}>{@render who(p, p.mayShare ? 'Uses your models' : 'Uses own key')}</button>
+      <button class="row" onclick={() => ((open = { ...p }), (sure = false))}>{@render who(p, p.mayShare ? 'Uses your models' : 'Uses own key')}<Ellipsis size={19} /></button>
     {/if}
   {/each}
   <button class="btn" style="width:100%;margin-top:30px" onclick={invite}>Invite someone</button>
@@ -67,7 +68,7 @@
 {#if open}
   <Sheet close={() => (open = null)} title={open.name}>
     <div class="row"><span class="grow">May use your shared models</span><Toggle on={open.mayShare} label="May use your shared models" change={share} /></div>
-    <button class="btn g" style="width:100%;margin-top:18px" onclick={remove}>{sure ? 'Delete their library and account' : 'Remove'}</button>
+    <button class="row bad" onclick={remove}><Trash2 size={20} /><span class="grow">{sure ? 'Delete their library and account' : 'Remove'}</span></button>
   </Sheet>
 {/if}
 {#if link}

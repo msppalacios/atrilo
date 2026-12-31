@@ -8,6 +8,7 @@
   import type { Named, Provider, Service, Storage, Voices } from '../lib/types'
   import Fit from './Fit.svelte'
   import Sheet from './Sheet.svelte'
+  import Pick from './Pick.svelte'
   import Toggle from './Toggle.svelte'
 
   type Kind = 'chat' | 'voice'
@@ -114,7 +115,14 @@
     busy = false
   }
   const plans = [['free', 'Free'], [undefined, 'Price not known'], ['paid', 'Paid']] as const
-  const label = (m: Named) => m.name + (m.plan ? `, ${m.plan}` : '')
+  // Free ones first, then those whose price is not known. A model saved earlier and
+  // no longer offered stays, under its own name.
+  function listed(k: Kind) {
+    const all = models[k]
+    const priced = all.some((m) => m.plan)
+    const list = priced ? plans.flatMap(([plan, group]) => all.filter((m) => m.plan === plan).map((m) => ({ value: m.id, label: m.name, group }))) : all.map((m) => ({ value: m.id, label: m.name }))
+    return model[k] && !all.some((m) => m.id === model[k]) ? [{ value: model[k], label: model[k] }, ...list] : list
+  }
 
   async function save() {
     busy = true
@@ -163,13 +171,10 @@
 </script>
 
 <Sheet {close} kind="form" title={both && jobs.length === 2 ? 'Chat and voices' : kind === 'chat' ? 'Chat model' : 'Voice service'}>
-  <label class="field">
+  <div class="field">
     <span>Service</span>
-    <select value={form.provider} onchange={(e) => choose(e.currentTarget.value)}>
-      <option value="" disabled>Choose one</option>
-      {#each providers.filter((p) => (kind === 'chat' ? p.chat : p.voice)) as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-    </select>
-  </label>
+    <Pick block value={form.provider} label="Service" options={providers.filter((p) => (kind === 'chat' ? p.chat : p.voice)).map((p) => ({ value: p.id, label: p.name }))} change={choose} />
+  </div>
   {#if preset}
     {#if preset.note}<p class="mut hint">{preset.note}</p>{/if}
     {#if host && (preset.id === 'ollama' || preset.id === 'lmstudio')}<Fit on={host} what="chat" />{/if}
@@ -194,21 +199,10 @@
     {/if}
     {#each jobs as k (k)}
       {#if models[k].length}
-        <label class="field">
+        <div class="field">
           <span>{LABEL[k]} model</span>
-          <select bind:value={() => model[k], (v) => ((model[k] = v), check())} disabled={busy}>
-            <option value="" disabled>Choose one</option>
-            {#if model[k] && !models[k].some((m) => m.id === model[k])}<option value={model[k]}>{model[k]}</option>{/if}
-            {#if models[k].some((m) => m.plan)}
-              {#each plans as [plan, title] (title)}
-                {@const some = models[k].filter((m) => m.plan === plan)}
-                {#if some.length}<optgroup label={title}>{#each some as m (m.id)}<option value={m.id}>{label(m)}</option>{/each}</optgroup>{/if}
-              {/each}
-            {:else}
-              {#each models[k] as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
-            {/if}
-          </select>
-        </label>
+          <Pick block value={model[k]} label="{LABEL[k]} model" options={listed(k)} disabled={busy} change={(v) => ((model[k] = v), check())} />
+        </div>
       {:else if checked}
         <label class="field"><span>{LABEL[k]} model</span><input bind:value={model[k]} autocapitalize="off" spellcheck="false" /></label>
       {/if}

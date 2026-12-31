@@ -6,6 +6,7 @@
   import { oops } from '../lib/toast.svelte'
   import Head from '../ui/Head.svelte'
   import Setting from '../ui/Setting.svelte'
+  import Pick from '../ui/Pick.svelte'
   import Toggle from '../ui/Toggle.svelte'
 
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
@@ -28,9 +29,7 @@
     <button class="mut reset" aria-label="Reset text size" title="Reset" disabled={size === 20} onclick={() => save({ size: '20' })}><RotateCcw size={16} /></button>
   </Setting>
   <Setting title="Line spacing" about="The room between lines.">
-    <select value={spacing(app.settings.spacing).id} aria-label="Line spacing" onchange={(e) => save({ spacing: e.currentTarget.value })}>
-      {#each spacings as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
-    </select>
+    <span class="now"><Pick value={spacing(app.settings.spacing).id} label="Line spacing" options={spacings.map((o) => ({ value: o.id, label: o.name }))} change={(spacing) => save({ spacing })} /></span>
   </Setting>
   <Setting title="Color" about="The page’s background and text.">
     {#each looks as l (l.id)}
@@ -40,18 +39,14 @@
 
   <h2>While you read</h2>
   <Setting title="Talking" about="Read books aloud, answer questions about them, both or neither.">
-    <select value={app.settings.talking ?? 'both'} aria-label="Talking" onchange={(e) => save({ talking: e.currentTarget.value })}>
-      {#each talking as [id, name] (id)}<option value={id}>{name}</option>{/each}
-    </select>
+    <span class="now"><Pick value={app.settings.talking ?? 'both'} label="Talking" options={talking.map(([value, label]) => ({ value, label }))} change={(talking) => save({ talking })} /></span>
   </Setting>
   <Setting title="Shorter chapters" about="Offer “In short” on books that explain something.">
     <Toggle on={app.settings.short !== 'no'} label="Shorter chapters" change={(on) => save({ short: on ? 'yes' : 'no' })} />
   </Setting>
   <Setting title="Reading days" about="Count the days you reach your daily goal and show them in your library.">
     {#if app.settings.streaks !== 'no'}
-      <select value={app.settings.goal ?? '10'} aria-label="Daily goal" onchange={(e) => save({ goal: e.currentTarget.value })}>
-        {#each GOALS as g (g)}<option value={String(g)}>{g} min</option>{/each}
-      </select>
+      <span class="now"><Pick value={app.settings.goal ?? '10'} label="Daily goal" options={GOALS.map((g) => ({ value: String(g), label: `${g} min` }))} change={(goal) => save({ goal })} /></span>
     {/if}
     <Toggle on={app.settings.streaks !== 'no'} label="Reading days" change={(on) => save({ streaks: on ? 'yes' : 'no' })} />
   </Setting>
@@ -85,14 +80,13 @@
   .swatch.on {
     box-shadow: 0 0 0 2px var(--acc);
   }
-  select {
+  .now {
+    display: flex;
+    align-items: center;
     height: 36px;
-    padding: 0 14px;
+    padding: 0 12px 0 14px;
     border-radius: 9px;
     background: rgba(255, 255, 255, 0.07);
     font-size: 14.5px;
-  }
-  option {
-    background: #111112;
   }
 </style>

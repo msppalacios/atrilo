@@ -2,9 +2,10 @@
   import { looks, spacing, spacings } from '../lib/looks'
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, Highlighter, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim, X } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, Highlighter, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim, Trash2, X } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { fade } from 'svelte/transition'
+  import { grow } from '../lib/motion'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
   import { goTo, play, player, prepare, restart, toggle, type Spot } from '../lib/player.svelte'
@@ -17,6 +18,7 @@
   import KeptList from '../ui/KeptList.svelte'
   import Passage from '../ui/Passage.svelte'
   import Player from '../ui/Player.svelte'
+  import Pick from '../ui/Pick.svelte'
   import ShareCard from '../ui/ShareCard.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
@@ -31,7 +33,9 @@
   let sheet = $state<'' | 'look' | 'chapters' | 'more' | 'note' | 'who'>('')
   let cast = $state(false) // character voices are on for this book
   let speakers = $state<{ block: number; lines: Line[]; people: Person[] } | null>(null)
-  let selection = $state<{ block: number; line: number; text: string; x: number; y: number; u?: number; tapped?: boolean } | null>(null)
+  // box is the end of the words chosen, where their menu opens; top is their start.
+  type Selected = { block: number; line: number; text: string; box: { left: number; top: number; width: number; height: number }; top: number; u?: number; tapped?: boolean }
+  let selection = $state<Selected | null>(null)
   let note = $state('')
   let noteFor = $state(0)
   let draft = $state({ text: '' }) // a new object each time, so the same words can be asked twice
@@ -331,12 +335,34 @@
     }
   }
 
-  // The menu stands under its words, inside the page's column. A phone has only its middle.
-  const popAt = (x: number) => {
-    const page = innerWidth - (beside ? 420 : 0)
-    return page < 440 ? page / 2 : Math.max(215, Math.min(x, page - 215))
+  // The menu hangs from the last line of its words, or stands on the first where
+  // there is no room below.
+  let settling: ReturnType<typeof setTimeout>
+  let holding = false // a mouse still draws over the words
+  const POP = 232
+  const rowOf = (rows: DOMRect[]) => {
+    const last = rows.at(-1)!
+    const line = rows.filter((r) => Math.abs(r.bottom - last.bottom) < r.height / 2)
+    const left = Math.min(...line.map((r) => r.left))
+    return { left, top: last.top, width: Math.max(...line.map((r) => r.right)) - left, height: last.height }
+  }
+  function popAt(s: Selected) {
+    const tall = 12 + 46 * (3 + (wants.chat ? 1 : 0) + (cast ? 1 : 0)) + (s.u ? 11 : 0)
+    const down = s.box.top + s.box.height + tall < innerHeight - 12 || s.top < tall + 12
+    const left = Math.max(12, Math.min(s.box.left - 4, innerWidth - (beside ? 420 : 0) - POP - 12))
+    const top = down ? Math.min(s.box.top + s.box.height + 2, innerHeight - tall - 12) : s.top - tall - 2
+    return { left, top, down }
+  }
+  function unfold(node: HTMLElement, s: Selected, options?: { direction?: string }) {
+    const r = node.parentElement!.getBoundingClientRect()
+    return grow(node, { from: { left: s.box.left - r.left, top: (popAt(s).down ? s.box.top : s.top) - r.top, width: s.box.width, height: s.box.height } }, options)
   }
 
+  // Where a highlight's words end and begin.
+  function linesOf(u: number) {
+    const rows = [...article!.querySelectorAll(`.w[data-u="${u}"]`)].flatMap((e) => [...e.getClientRects()])
+    return { box: rowOf(rows), top: rows[0].top }
+  }
   const hintAt = (x: number) => Math.max(140, Math.min(x, innerWidth - (beside ? 420 : 0) - 140))
 
   function selected() {
@@ -345,14 +371,21 @@
     const text = s?.toString().replace(/\s+/g, ' ').trim()
     // A tap also moves the caret, sometimes only after it: that says nothing about
     // a menu opened by tapping a highlight.
+    clearTimeout(settling)
     if (!s || !text || s.rangeCount === 0) return void (selection?.tapped || (selection = null))
     const of = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-line]')
     const a = of(s.anchorNode)
     if (!a || a !== of(s.focusNode) || !article?.contains(a)) return void (selection = null)
-    const rect = s.getRangeAt(0).getBoundingClientRect()
+    const rows = [...s.getRangeAt(0).getClientRects()].filter((r) => r.width > 0)
+    if (!rows.length) return
+    const box = rowOf(rows)
+    // While the words are still being chosen, the menu would cover the next ones.
+    selection = null
     const words = wholeWords(a.textContent ?? '', text)
     const line = Number(a.dataset.line)
-    selection = { block: Number(a.dataset.n), line, text: words, x: rect.left + rect.width / 2, y: rect.bottom, u: underlines.find((u) => u.block === line && u.text.includes(words))?.id }
+    const next = { block: Number(a.dataset.n), line, text: words, box, top: rows[0].top, u: underlines.find((u) => u.block === line && u.text.includes(words))?.id }
+    const settle = () => (holding ? (settling = setTimeout(settle, 80)) : (selection = next))
+    settling = setTimeout(settle, 220)
   }
 
   // Pages: the chapter laid out in columns as tall as the screen, one screenful
@@ -500,7 +533,7 @@
     if (again && paragraph) return hop(e, paragraph)
     const word = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')
     const k = word && underlines.find((u) => u.id === Number(word.dataset.u))
-    if (word && k) selection = { block: Number(word.closest<HTMLElement>('[data-n]')?.dataset.n), line: k.block, text: k.text, x: e.clientX, y: word.getBoundingClientRect().bottom, u: k.id, tapped: true }
+    if (word && k) selection = { block: Number(word.closest<HTMLElement>('[data-n]')?.dataset.n), line: k.block, text: k.text, ...linesOf(k.id), u: k.id, tapped: true }
     else if (selection || marked) selection = null
     else if (side) turn(side as 1 | -1)
     else if (!paragraph) plain = !plain
@@ -629,7 +662,7 @@
 </script>
 
 <svelte:window onscroll={scrolled} onkeydown={pressed} onwheel={(e) => (byHand(), rolling(e))} ontouchmove={byHand} onresize={measure} />
-<svelte:document onselectionchange={selected} onpointerdown={(e) => (byHand(), selection?.tapped && !(e.target as Element).closest('.pop, article') && (selection = null), marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
+<svelte:document onselectionchange={selected} onpointerup={() => (holding = false)} onpointercancel={() => (holding = false)} onpointerdown={(e) => ((holding = e.pointerType === 'mouse'), byHand(), selection?.tapped && !(e.target as Element).closest('.pop, article') && (selection = null), marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
 
 {#snippet keepsakes()}<KeptList kept={kept.filter((k) => k.book === id)} books={[book!]} {went} narrow changed={() => (reloadKept(), loadMarks())} />{/snippet}
 
@@ -732,17 +765,20 @@
   </div>
 
   {#if selection}
-    <div class="gl pop" style="top:{Math.min(selection.y + 14, innerHeight - 190)}px;left:{popAt(selection.x)}px" role="toolbar" aria-label="Selected words">
-      {#if selection.u}
-        <button onpointerdown={(e) => e.preventDefault()} onclick={erase}><Eraser size={20} />Remove</button>
-      {:else}
-        <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><Highlighter size={20} />Highlight</button>
-      {/if}
-      <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('note')}><StickyNote size={20} />Note</button>
-      {#if wants.chat}<button onpointerdown={(e) => e.preventDefault()} onclick={askAbout}><MessageCircle size={20} />Ask</button>{/if}
-      {#if cast}<button onpointerdown={(e) => e.preventDefault()} onclick={who}><AudioLines size={20} />Voice</button>{/if}
-      <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('share')}><Share2 size={20} />Share</button>
-    </div>
+    {#key selection}
+      {@const at = popAt(selection)}
+      <div class="hang" style="left:{at.left}px;top:{at.top}px;width:{POP}px">
+        <div class="pop" role="toolbar" aria-label="Selected words" transition:unfold={selection}>
+          <!-- Pressed without taking the words' selection away. -->
+          {#if !selection.u}<button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><Highlighter size={20} />Highlight</button>{/if}
+          <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('note')}><StickyNote size={20} />Note</button>
+          {#if wants.chat}<button onpointerdown={(e) => e.preventDefault()} onclick={askAbout}><MessageCircle size={20} />Ask</button>{/if}
+          {#if cast}<button onpointerdown={(e) => e.preventDefault()} onclick={who}><AudioLines size={20} />Voice</button>{/if}
+          <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('share')}><Share2 size={20} />Share</button>
+          {#if selection.u}<button class="bad" onpointerdown={(e) => e.preventDefault()} onclick={erase}><Eraser size={20} />Remove</button>{/if}
+        </div>
+      </div>
+    {/key}
   {/if}
 
   {#if hint}
@@ -761,7 +797,8 @@
   {#if tab === 'read' && brightness < 100}<div class="dim" style="opacity:{1 - brightness / 100}"></div>{/if}
 
   {#if sheet === 'look'}
-    <Sheet close={() => (sheet = '')}>
+    <Sheet close={() => (sheet = '')} title="Page">
+      <div class="looks">
       <div class="sizes">
         <span style="font-size:14px">A</span>
         <input type="range" min="15" max="32" step="1" value={size} aria-label="Text size" style="--at:{((size - 15) / 17) * 100}%"
@@ -788,13 +825,11 @@
           <button class="look-{key}" class:on={look === key} onclick={() => set({ theme: key }).catch(oops)}><span class="lit">Aa</span>{label}</button>
         {/each}
       </div>
-      <label class="row turns">
+      <div class="row turns">
         <span class="grow">Turn pages by</span>
-        <select value={paged ? 'swipe' : 'scroll'} onchange={(e) => set({ turn: e.currentTarget.value }).catch(oops)}>
-          <option value="scroll">Scrolling</option>
-          <option value="swipe">Swiping</option>
-        </select>
-      </label>
+        <Pick value={paged ? 'swipe' : 'scroll'} label="Turn pages by" options={[{ value: 'scroll', label: 'Scrolling' }, { value: 'swipe', label: 'Swiping' }]} change={(turn) => set({ turn }).catch(oops)} />
+      </div>
+      </div>
     </Sheet>
   {:else if sheet === 'chapters'}
     <Sheet close={() => (sheet = '')} kind="side" title="Chapters">
@@ -807,18 +842,15 @@
     </Sheet>
   {:else if sheet === 'more'}
     <Sheet close={() => (sheet = '')}>
-      <button class="row" onclick={clearChat}><span class="grow">Clear this chat</span></button>
+      <button class="row bad" onclick={clearChat}><Trash2 size={20} /><span class="grow">Clear this chat</span></button>
     </Sheet>
   {:else if sheet === 'who' && speakers}
     <Sheet close={() => (sheet = '')} title="Who is speaking?" kind="form">
       {#each speakers.lines as line (line.q)}
-        <label class="field">
+        <div class="field">
           <span>{line.text}</span>
-          <select value={line.who} onchange={(e) => assign(line, Number(e.currentTarget.value))}>
-            <option value={0}>Narrator</option>
-            {#each speakers.people as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-          </select>
-        </label>
+          <Pick block value={String(line.who)} label="Speaker" options={[{ value: '0', label: 'Narrator' }, ...speakers.people.map((p) => ({ value: String(p.id), label: p.name }))]} change={(v) => assign(line, Number(v))} />
+        </div>
       {/each}
     </Sheet>
   {:else if sheet === 'note'}
@@ -1068,30 +1100,61 @@
     white-space: nowrap;
     background: rgba(30, 30, 32, 0.94);
   }
-  .pop {
-    animation: appear 0.16s var(--ease-out) backwards;
+  .hang {
     position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    padding: 6px;
-    border-radius: 26px;
     z-index: 20;
-    background: rgba(30, 30, 32, 0.94);
+    filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.6));
+  }
+  .pop {
+    padding: 6px;
+    border-radius: 20px;
+    background: #262629;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    color: #f1efeb;
   }
   .pop button {
-    width: 78px;
-    height: 58px;
-    border-radius: 21px;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 5px;
-    font-size: 12.5px;
+    gap: 13px;
+    width: 100%;
+    height: 46px;
+    padding: 0 14px;
+    border-radius: 14px;
+    font-size: 16px;
+    text-align: left;
+    transition: background-color 0.15s;
   }
-  .pop button:active {
-    background: var(--sel);
+  .pop button :global(svg) {
+    color: #c9c6c0;
+  }
+  .pop button:active,
+  .pop button:focus-visible {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  @media (hover: hover) {
+    .pop button:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+  }
+  .pop .bad {
+    position: relative;
+    margin-top: 11px;
+  }
+  .pop .bad,
+  .pop .bad :global(svg) {
+    color: #ff7d6b;
+  }
+  .pop .bad::before {
+    content: '';
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: -6px;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .looks {
+    padding: 2px 8px 6px;
   }
   /* Two rings where a finger came down: twice, as it is asked to. */
   .spot {
@@ -1413,7 +1476,9 @@
   .plain .left {
     opacity: 1;
   }
-  .turns {
+  .looks .turns {
     margin-top: 10px;
+    padding: 6px 2px 6px 6px;
+    white-space: nowrap;
   }
 </style>
