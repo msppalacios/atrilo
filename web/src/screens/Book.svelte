@@ -33,8 +33,9 @@
   let sheet = $state<'' | 'look' | 'chapters' | 'more' | 'note' | 'who'>('')
   let cast = $state(false) // character voices are on for this book
   let speakers = $state<{ block: number; lines: Line[]; people: Person[] } | null>(null)
-  // box is the end of the words chosen, where their menu opens; top is their start.
-  type Selected = { block: number; line: number; text: string; box: { left: number; top: number; width: number; height: number }; top: number; u?: number; tapped?: boolean }
+  // box is where on their line the choosing of the words ended, and their menu
+  // opens; up, if they were drawn towards their start.
+  type Selected = { block: number; line: number; text: string; box: { left: number; top: number; width: number; height: number }; up?: boolean; u?: number; tapped?: boolean }
   let selection = $state<Selected | null>(null)
   let note = $state('')
   let noteFor = $state(0)
@@ -335,33 +336,33 @@
     }
   }
 
-  // The menu hangs from the last line of its words, or stands on the first where
-  // there is no room below.
+  // The menu opens where the choosing ended, so where the pointer or finger is:
+  // under that line, or over it where the words are drawn upwards or no room is below.
   let settling: ReturnType<typeof setTimeout>
   let holding = false // a mouse still draws over the words
+  let finger = false
+  let range: { start: number; end: number; line: number } | null = null // the last one seen
   const POP = 232
-  const rowOf = (rows: DOMRect[]) => {
-    const last = rows.at(-1)!
-    const line = rows.filter((r) => Math.abs(r.bottom - last.bottom) < r.height / 2)
-    const left = Math.min(...line.map((r) => r.left))
-    return { left, top: last.top, width: Math.max(...line.map((r) => r.right)) - left, height: last.height }
-  }
+  const spotOn = (row: DOMRect, x: number) => ({ left: x - 14, top: row.top, width: 28, height: row.height })
   function popAt(s: Selected) {
     const tall = 12 + 46 * (3 + (wants.chat ? 1 : 0) + (cast ? 1 : 0)) + (s.u ? 11 : 0)
-    const down = s.box.top + s.box.height + tall < innerHeight - 12 || s.top < tall + 12
-    const left = Math.max(12, Math.min(s.box.left - 4, innerWidth - (beside ? 420 : 0) - POP - 12))
-    const top = down ? Math.min(s.box.top + s.box.height + 2, innerHeight - tall - 12) : s.top - tall - 2
-    return { left, top, down }
+    // A phone hangs a handle from the end of the words, which must stay in reach.
+    const gap = finger && !s.tapped ? 16 : 2
+    const under = s.box.top + s.box.height + gap
+    const over = s.box.top - tall - gap
+    const down = over < 12 || (!s.up && under + tall < innerHeight - 12)
+    const left = Math.max(12, Math.min(s.box.left - 6, innerWidth - (beside ? 420 : 0) - POP - 12))
+    return { left, top: down ? Math.min(under, innerHeight - tall - 12) : over, down }
   }
   function unfold(node: HTMLElement, s: Selected, options?: { direction?: string }) {
     const r = node.parentElement!.getBoundingClientRect()
-    return grow(node, { from: { left: s.box.left - r.left, top: (popAt(s).down ? s.box.top : s.top) - r.top, width: s.box.width, height: s.box.height } }, options)
+    return grow(node, { from: { ...s.box, left: s.box.left - r.left, top: s.box.top - r.top } }, options)
   }
-
-  // Where a highlight's words end and begin.
-  function linesOf(u: number) {
-    const rows = [...article!.querySelectorAll(`.w[data-u="${u}"]`)].flatMap((e) => [...e.getClientRects()])
-    return { box: rowOf(rows), top: rows[0].top }
+  // The spot pressed on a word, or the word's middle where a key pressed it.
+  function touchedAt(word: Element, e: MouseEvent) {
+    const rows = [...word.getClientRects()]
+    const row = rows.find((r) => e.clientY >= r.top && e.clientY <= r.bottom) ?? rows[0]
+    return spotOn(row, e.detail ? Math.max(row.left, Math.min(e.clientX, row.right)) : row.left + row.width / 2)
   }
   const hintAt = (x: number) => Math.max(140, Math.min(x, innerWidth - (beside ? 420 : 0) - 140))
 
@@ -372,18 +373,33 @@
     // A tap also moves the caret, sometimes only after it: that says nothing about
     // a menu opened by tapping a highlight.
     clearTimeout(settling)
-    if (!s || !text || s.rangeCount === 0) return void (selection?.tapped || (selection = null))
+    if (!s || !text || s.rangeCount === 0) {
+      range = null
+      if (!selection?.tapped) selection = null
+      return
+    }
     const of = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-line]')
-    const a = of(s.anchorNode)
-    if (!a || a !== of(s.focusNode) || !article?.contains(a)) return void (selection = null)
-    const rows = [...s.getRangeAt(0).getClientRects()].filter((r) => r.width > 0)
+    const words = s.getRangeAt(0).cloneRange()
+    const a = of(words.startContainer)
+    // Three clicks take a whole paragraph, up to the very start of the next.
+    if (a && words.endOffset === 0 && a !== of(words.endContainer)) words.setEnd(a, a.childNodes.length)
+    if (!a || a !== of(words.endContainer) || !article?.contains(a)) return void (selection = null)
+    const rows = [...words.getClientRects()].filter((r) => r.width > 0)
     if (!rows.length) return
-    const box = rowOf(rows)
+    const line = Number(a.dataset.line)
+    // Which end moved last. A mouse says so; a finger may pull either handle.
+    const before = words.cloneRange()
+    before.setStart(a, 0)
+    const end = before.toString().length
+    const start = end - words.toString().length
+    const up = finger ? range?.line === line && range.end === end && range.start !== start : s.focusNode === words.startContainer && s.focusOffset === words.startOffset
+    range = { start, end, line }
+    const row = up ? rows[0] : rows.at(-1)!
+    const box = spotOn(row, up ? row.left : row.right)
     // While the words are still being chosen, the menu would cover the next ones.
     selection = null
-    const words = wholeWords(a.textContent ?? '', text)
-    const line = Number(a.dataset.line)
-    const next = { block: Number(a.dataset.n), line, text: words, box, top: rows[0].top, u: underlines.find((u) => u.block === line && u.text.includes(words))?.id }
+    const whole = wholeWords(a.textContent ?? '', text)
+    const next = { block: Number(a.dataset.n), line, text: whole, box, up, u: underlines.find((u) => u.block === line && u.text.includes(whole))?.id }
     const settle = () => (holding ? (settling = setTimeout(settle, 80)) : (selection = next))
     settling = setTimeout(settle, 220)
   }
@@ -533,7 +549,7 @@
     if (again && paragraph) return hop(e, paragraph)
     const word = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')
     const k = word && underlines.find((u) => u.id === Number(word.dataset.u))
-    if (word && k) selection = { block: Number(word.closest<HTMLElement>('[data-n]')?.dataset.n), line: k.block, text: k.text, ...linesOf(k.id), u: k.id, tapped: true }
+    if (word && k) selection = { block: Number(word.closest<HTMLElement>('[data-n]')?.dataset.n), line: k.block, text: k.text, box: touchedAt(word, e), u: k.id, tapped: true }
     else if (selection || marked) selection = null
     else if (side) turn(side as 1 | -1)
     else if (!paragraph) plain = !plain
@@ -662,7 +678,7 @@
 </script>
 
 <svelte:window onscroll={scrolled} onkeydown={pressed} onwheel={(e) => (byHand(), rolling(e))} ontouchmove={byHand} onresize={measure} />
-<svelte:document onselectionchange={selected} onpointerup={() => (holding = false)} onpointercancel={() => (holding = false)} onpointerdown={(e) => ((holding = e.pointerType === 'mouse'), byHand(), selection?.tapped && !(e.target as Element).closest('.pop, article') && (selection = null), marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
+<svelte:document onselectionchange={selected} onpointerup={() => (holding = false)} onpointercancel={() => (holding = false)} onpointerdown={(e) => ((holding = e.pointerType === 'mouse'), (finger = !holding), byHand(), selection?.tapped && !(e.target as Element).closest('.pop, article') && (selection = null), marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
 
 {#snippet keepsakes()}<KeptList kept={kept.filter((k) => k.book === id)} books={[book!]} {went} narrow changed={() => (reloadKept(), loadMarks())} />{/snippet}
 
