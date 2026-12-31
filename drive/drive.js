@@ -3,6 +3,7 @@
   const t0 = performance.now()
   const say = (...a) => webkit.messageHandlers.drive.postMessage((performance.now() / 1000).toFixed(1) + ' ' + a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '))
   const audios = []
+  let beat = performance.now(); setInterval(() => { const n = performance.now(); if (n - beat > 1200) say('FROZEN', Math.round(n - beat) + 'ms'); beat = n }, 300)
   const A = window.Audio
   window.Audio = function (...a) {
     const x = new A(...a); audios.push(x)
@@ -46,7 +47,7 @@
       const inputs = [...document.querySelectorAll('form input:not([type=file])')]
       if (inputs.length && inputs.some((x) => !x.value)) { for (const x of inputs) type(x, x.type === 'password' ? 'password-123' : 'Ana'); await sleep(0.3); press(document.querySelector('form .go'), 'account'); await sleep(1); continue }
       let b
-      if ((b = button(/^Read to me/))) { await f('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sound: 'shore' }) }).then((r) => say('shore', r.status)); say('settings', await (await f('/api/me')).text()); location.reload; press(b); break }
+      if ((b = button(/^Read to me/))) { await f('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sound: 'shore' }) }).then((r) => say('shore', r.status)); say('settings', await (await f('/api/me')).text()); location.reload; press(b); say('ASKED'); break }
       if ((b = button(/^Listen and ask/))) { press(b); continue }
       if ((b = button(/^Download$/)) && !got) { got = true; press(b); continue }
       if (/Downloading/.test(document.body.innerText)) { if (window.__early || EARLY) { if ((b = button(/^Continue while/))) press(b) } continue }

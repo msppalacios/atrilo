@@ -229,7 +229,14 @@ func run() error {
 	}
 	go s.CheckFiction(ctx)
 	go s.CheckColors(ctx)
-	handler := s.Handler()
+	inner := s.Handler()
+	var handler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t := time.Now()
+		inner.ServeHTTP(w, r)
+		if d := time.Since(t); d > time.Second {
+			log.Printf("SLOW %s %s asked %s took %s", r.Method, r.URL.Path, t.Format("05.000"), d.Round(time.Millisecond))
+		}
+	})
 	srv := func() *http.Server {
 		return &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
 	}
