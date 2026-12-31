@@ -13,7 +13,7 @@
   const pl = HTMLMediaElement.prototype.play
   HTMLMediaElement.prototype.play = function () { say('play()', this.getAttribute('src') || 'no src'); return pl.call(this).catch((e) => { say('PLAY FAILED', e.name, e.message); throw e }) }
   const f = window.fetch
-  window.fetch = async (u, o) => { const s = performance.now(); const p = typeof u === 'string' ? u : u.url
+  window.fetch = async (u, o) => { if (String(u) === '/api/play' && o?.body) { o = { ...o, body: JSON.stringify({ ...JSON.parse(o.body), Sound: undefined, sound: 'shore' }) }; say('asked with shore') } const s = performance.now(); const p = typeof u === 'string' ? u : u.url
     try { const r = await f(u, o); if (!/\/phone|marks|storage\/|position/.test(p)) say('fetch', p, r.status, Math.round(performance.now() - s) + 'ms'); return r } catch (e) { say('fetch', p, 'FAILED', String(e)); throw e } }
   addEventListener('error', (e) => say('page error', e.message)); addEventListener('unhandledrejection', (e) => say('page rejection', String(e.reason)))
   const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000))
@@ -46,7 +46,7 @@
       const inputs = [...document.querySelectorAll('form input:not([type=file])')]
       if (inputs.length && inputs.some((x) => !x.value)) { for (const x of inputs) type(x, x.type === 'password' ? 'password-123' : 'Ana'); await sleep(0.3); press(document.querySelector('form .go'), 'account'); await sleep(1); continue }
       let b
-      if ((b = button(/^Read to me/))) { press(b); break }
+      if ((b = button(/^Read to me/))) { await f('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sound: 'shore' }) }).then((r) => say('shore', r.status)); say('settings', await (await f('/api/me')).text()); location.reload; press(b); break }
       if ((b = button(/^Listen and ask/))) { press(b); continue }
       if ((b = button(/^Download$/)) && !got) { got = true; press(b); continue }
       if (/Downloading/.test(document.body.innerText)) { if (window.__early || EARLY) { if ((b = button(/^Continue while/))) press(b) } continue }
