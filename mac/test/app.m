@@ -15,18 +15,18 @@ static WKWebView *look(NSView *v) {
   for (NSView *s in v.subviews) { WKWebView *w = look(s); if (w) return w; }
   return nil;
 }
-// The page stands still: what it and the process that draws for it are doing.
-static void watch(WKWebView *v) {
-  __block int looks = 0;
-  [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
-    if (!beat || beat.timeIntervalSinceNow > -3 || looks >= 3) return;
-    beat = [NSDate dateWithTimeIntervalSinceNow:20];
-    looks++;
-    NSString *look = @"for p in $(pgrep -f 'com.apple.WebKit.(WebContent|GPU)'); do sample $p 1 -mayDie -file /tmp/still.$p >/dev/null 2>&1; awk '/^Process:/||/^Call graph/,/^Total number/' /tmp/still.$p | cut -c1-220 | head -${LINES_EACH:-70} | sed 's/^/STILL /'; done 1>&2";
-    NSTask *task = [NSTask new];
-    task.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
-    task.arguments = @[@"-c", look];
-    [task launchAndReturnError:nil];
+// The page stands still: what it, the process that draws for it and the app are doing.
+// On a thread of its own, since the app may be waiting too.
+static void watch(void) {
+  [NSThread detachNewThreadWithBlock:^{
+    for (int looks = 0; looks < 3;) {
+      usleep(500000);
+      if (!beat || beat.timeIntervalSinceNow > -3) continue;
+      looks++;
+      system("for p in $(pgrep -f 'com.apple.WebKit.(WebContent|GPU)') $(pgrep -x Atrilo); do sample $p 1 -mayDie -file /tmp/still.$p >/dev/null 2>&1; "
+             "awk '/^Process:/||/^Call graph/,/^Total number/' /tmp/still.$p | cut -c1-220 | head -${LINES_EACH:-70} | sed 's/^/STILL /'; done 1>&2");
+      beat = [NSDate dateWithTimeIntervalSinceNow:15];
+    }
   }];
 }
 __attribute__((constructor)) static void begin(void) {
@@ -45,7 +45,7 @@ __attribute__((constructor)) static void begin(void) {
       [v.configuration.userContentController addScriptMessageHandler:[Ear new] name:@"app"];
       [v.configuration.userContentController addUserScript:[[WKUserScript alloc] initWithSource:js injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
       fprintf(stderr, "APP hooked\n");
-      watch(v);
+      watch();
       return;
     }
   }];

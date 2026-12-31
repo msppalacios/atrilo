@@ -34,6 +34,7 @@
     path {
       animation-name: glow;
       animation-timing-function: ease-in-out;
+      animation-iteration-count: infinite !important;
     }
   }
 </style>
