@@ -9,7 +9,7 @@ export const LOOKS: Record<string, { pal: string[]; freq: number; swell: number;
   lamp: { pal: ['', '#7a3a0c', '#e89838', '#fff4d6'], freq: 1.45, swell: 0.85, speed: 0.7 },
 }
 
-export function strings(canvas: HTMLCanvasElement, pal: string[], seconds: number, { rows = 74, swell = 1, freq = 1, ground = '#000', deep = false } = {}) {
+export function strings(canvas: HTMLCanvasElement, pal: string[], seconds: number, { rows = 74, swell = 1, freq = 1, ground = '#000', deep = false, reach = 0.62 } = {}) {
   const x = canvas.getContext('2d')!
   const TAU = Math.PI * 2
   const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
@@ -22,7 +22,7 @@ export function strings(canvas: HTMLCanvasElement, pal: string[], seconds: numbe
   x.lineJoin = 'round'
   for (let r = 0; r < rows; r++) {
     const q = r / (rows - 1)
-    const y0 = H * (0.17 + 0.62 * Math.pow(q, 1.35))
+    const y0 = H * (0.17 + reach * Math.pow(q, 1.35))
     const am = (14 + 106 * q) * (H / 2556) * swell
     const line = new Path2D()
     for (let i = 0; i <= 120; i++) {

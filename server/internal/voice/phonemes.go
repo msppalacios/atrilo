@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"atrilo/internal/child"
 )
 
 // espeak finds espeak-ng, which works out pronunciation: the one next to the
@@ -74,7 +76,7 @@ func askEspeak(ctx context.Context, lines []string, lang string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, bin, "-q", "--ipa", "-v", lang)
+	cmd := child.CommandContext(ctx, bin, "-q", "--ipa", "-v", lang)
 	cmd.Stdin = strings.NewReader(strings.Join(lines, "\n") + "\n")
 	if bin == shipped() {
 		cmd.Env = append(os.Environ(), "ESPEAK_DATA_PATH="+filepath.Dir(bin))
@@ -83,7 +85,7 @@ func askEspeak(ctx context.Context, lines []string, lang string) ([]string, erro
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	if err != nil {
-		var exit *exec.ExitError
+		var exit *child.ExitError
 		if errors.As(err, &exit) && len(exit.Stderr) > 0 {
 			return nil, fmt.Errorf("espeak-ng: %w: %s", err, strings.TrimSpace(string(exit.Stderr)))
 		}

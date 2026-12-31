@@ -1,11 +1,13 @@
 // One audio element for the whole app, fed by a stream the server makes.
 import Hls from 'hls.js/light'
-import { quiet } from './ambient'
+import { quiet } from './ambient.svelte'
 import { ApiError, get, patience, post, put } from './api'
 import { holding, load, signature } from './offline.svelte'
 import { app, coverURL } from './app.svelte'
+import { fetched } from './download'
 import { finish } from './finish'
 import { at } from './base'
+import { heard, take, untake } from './spent'
 import { oops } from './toast.svelte'
 import type { Chapter, FullBook, Mark } from './types'
 
@@ -41,8 +43,49 @@ let short = false
 let file = ''
 let timer: ReturnType<typeof setInterval> | undefined
 
-// Apple devices keep native streams playing with the screen locked.
-const native = () => !!audio.canPlayType('application/vnd.apple.mpegurl') && (/Apple/.test(navigator.vendor) || !Hls.isSupported())
+// Two ways to play a stream: the page fetches it, or the system's own player
+// does. The system's keeps going on a phone with its screen locked, but gives up
+// if the first sentence takes 20 seconds. So phones start with the system's and
+// computers with the page's, and each has the other to turn to.
+type Way = 'page' | 'system'
+const handheld = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+function streaming(): Way[] {
+  const list: Way[] = []
+  if (Hls.isSupported()) list.push('page')
+  if (audio.canPlayType('application/vnd.apple.mpegurl')) handheld ? list.unshift('system') : list.push('system')
+  return list.length ? list : ['system']
+}
+
+// Whether what is about to play was paused.
+let held = false
+
+/** Loads a stream one way, and settles once it is heard or cannot be. */
+function begin(way: Way, url: string): Promise<void> {
+  hls?.destroy()
+  hls = null
+  held = false
+  if (way === 'system') {
+    audio.src = url
+    audio.playbackRate = Number(app.settings.speed ?? 1)
+    return audio.play()
+  }
+  // The first sentence can take a while: the server is still making it.
+  const patient = { maxTimeToFirstByteMs: 100_000, maxLoadTimeMs: 120_000, timeoutRetry: null, errorRetry: null }
+  const mine = (hls = new Hls({ startPosition: 0, manifestLoadPolicy: { default: patient }, playlistLoadPolicy: { default: patient } }))
+  return new Promise<void>((heard, not) => {
+    let going = false
+    mine.on(Hls.Events.ERROR, (_, e) => {
+      if (!e.fatal || hls !== mine) return
+      const why = new Error(`${e.details}${e.response?.code ? ' ' + e.response.code : ''}`)
+      if (going) fail(new Error('Playing stopped. Try again.'), why.message)
+      else not(why)
+    })
+    mine.loadSource(url)
+    mine.attachMedia(audio)
+    audio.playbackRate = Number(app.settings.speed ?? 1)
+    audio.play().then(() => ((going = true), heard()), not)
+  })
+}
 
 function teardown() {
   if (file === 'saved') URL.revokeObjectURL(audio.src)
@@ -63,7 +106,6 @@ const chapterAt = (b: FullBook, second: number) => Math.max(0, b.chapters.findLa
 
 // A recording's place is a second; a chapter is a stretch of one file.
 function playRecording(book: FullBook, second: number) {
-  quiet()
   second = Math.max(0, Math.min(second, book.blocks - 1))
   const n = chapterAt(book, second)
   const track = book.tracks![n]
@@ -102,7 +144,6 @@ function followRecording(book: FullBook) {
 
 export async function play(book: FullBook, block: number) {
   if (recorded(book)) return playRecording(book, block)
-  quiet()
   const mine = ++turn
   teardown()
   player.book = book
@@ -112,7 +153,6 @@ export async function play(book: FullBook, block: number) {
   start = block
   idle = 0
   clearTimeout(primer)
-  watchStart()
   // Unlock audio while still inside the tap.
   audio.play().catch(() => {})
   // What is saved on this device is the full text: in short it is only for
@@ -128,32 +168,42 @@ export async function play(book: FullBook, block: number) {
     if (mine !== turn) return
     // A saved chapter is used when it sounds as chosen, or nothing else can.
     if (here && (!navigator.onLine || here.sig === signature({ ...app.settings, ...own }))) return await playSaved(here.key, block, mine)
+    // Pressed while the voice is still on its way: play once it is here.
+    await fetched()
+    if (mine !== turn) return
+    watchStart()
     const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: app.settings.sound ?? '', short }, patience.long)
     if (mine !== turn) return
     session = id
     const url = at(`/api/play/${id}/index.m3u8`)
-    if (native()) audio.src = url
-    else {
-      // The first sentence can take a while: the server is still making it.
-      const patient = { maxTimeToFirstByteMs: 100_000, maxLoadTimeMs: 120_000, timeoutRetry: null, errorRetry: null }
-      hls = new Hls({ startPosition: 0, manifestLoadPolicy: { default: patient }, playlistLoadPolicy: { default: patient } })
-      hls.on(Hls.Events.ERROR, (_, e) => e.fatal && fail(new Error('Playing stopped. Try again.')))
-      hls.loadSource(url)
-      hls.attachMedia(audio)
+    const ways = streaming()
+    for (const [i, way] of ways.entries()) {
+      try {
+        await begin(way, url)
+        break
+      } catch (e) {
+        if (mine !== turn) return
+        // Paused before it had begun. An abort nobody asked for is the system's
+        // player going down, and there is another way to play.
+        const paused = held && e instanceof DOMException && e.name === 'AbortError'
+        // The library may know better: the voice itself failed, whichever way it is played.
+        if (paused || i === ways.length - 1 || (await trouble())) throw e
+        if (mine !== turn) return
+        note(`playing by ${way}: ${told(e)}; trying ${ways[i + 1]}`)
+      }
     }
-    audio.playbackRate = Number(app.settings.speed ?? 1)
-    await audio.play()
+    if (mine !== turn) return
     timer = setInterval(poll, 1500)
     poll()
     metadata()
   } catch (e) {
     if (mine !== turn) return
     // Something paused it before it had begun: a cancel, not a failure.
-    if (e instanceof DOMException && e.name === 'AbortError') return stop()
+    if (held && e instanceof DOMException && e.name === 'AbortError') return stop()
     if (here && e instanceof ApiError && e.status === 0) return await playSaved(here.key, block, mine).catch(fail)
-    const why = session ? await get<{ error?: string }>(`/play/${session}/marks`).then((r) => r.error, () => '') : ''
+    const why = await trouble()
     if (mine !== turn) return
-    fail(why ? new Error(why) : e instanceof ApiError ? e : new Error(`Playing did not start. ${e instanceof Error ? e.message : ''}`))
+    fail(why ? new Error(why) : e instanceof ApiError ? e : new Error('Playing did not start. Try again.'), told(e))
   }
 }
 
@@ -173,16 +223,22 @@ async function playSaved(key: string, block: number, mine: number) {
   metadata()
 }
 
-function fail(e: unknown) {
-  // Written to the library's log, so a failure can be looked up afterwards.
+const told = (e: unknown) => (e instanceof Error ? `${e.name} ${e.message}` : String(e))
+/** What the library says went wrong with the stream, or ''. */
+const trouble = () => (session ? get<{ error?: string }>(`/play/${session}/marks`).then((r) => r.error ?? '', () => '') : Promise.resolve(''))
+// Written to the library's log, so a failure can be looked up afterwards.
+function note(text: string) {
   const why = audio.error ? `media error ${audio.error.code} ${audio.error.message}` : `ready ${audio.readyState}, network ${audio.networkState}`
-  post('/problem', { text: `playing: ${e instanceof Error ? e.message : e} (${why})` }).catch(() => {})
+  post('/problem', { text: `${text} (${why})` }).catch(() => {})
+}
+
+function fail(e: unknown, detail = '') {
+  note(`playing: ${e instanceof Error ? e.message : e}${detail && ` ${detail}`}`)
   stop()
   oops(e)
 }
 
 export function stop() {
-  quiet()
   turn++
   teardown()
   audio.pause()
@@ -212,6 +268,11 @@ async function poll() {
 const place = (m: Mark) => (short ? (m.a ?? 0) : m.b)
 
 function follow() {
+  if (!audio.paused && audio.readyState > 2) {
+    heard()
+    // A long paragraph is still time listened.
+    if (saved >= 0 && player.book && Date.now() - sentAt > 60_000) save(saved, true)
+  }
   if (player.sleep && Date.now() > player.sleep) {
     player.sleep = 0
     audio.pause()
@@ -245,12 +306,15 @@ function follow() {
   }
 }
 
+let sentAt = 0
 // Saves the place. A library on this computer may answer that its menu asked
 // for a pause.
 function save(block: number, playing: boolean) {
-  put<{ pause?: boolean }>(`/books/${player.book!.id}/position`, { block, playing }, patience.short).then(
+  sentAt = Date.now()
+  const spent = take()
+  put<{ pause?: boolean }>(`/books/${player.book!.id}/position`, { block, playing, spent }, patience.short).then(
     (r) => r?.pause && audio.pause(),
-    () => {},
+    () => untake(spent),
   )
 }
 
@@ -260,13 +324,16 @@ const animate = () => {
   frame = requestAnimationFrame(animate)
 }
 
+// A soundscape heard on its own goes on until the voice, with its own copy of it, is heard.
 audio.addEventListener('playing', () => {
+  quiet(1)
   player.playing = true
   player.loading = false
   cancelAnimationFrame(frame)
   animate()
 })
 audio.addEventListener('pause', () => {
+  held = true
   if (player.playing && player.book && saved >= 0) save(saved, false)
   player.playing = false
   cancelAnimationFrame(frame)
@@ -339,11 +406,13 @@ export function sleepFor(choice: number | 'chapter', c?: Chapter) {
   player.until = c ? c.first + c.count : 0
 }
 
+/** Pauses what is playing, or stops waiting for it. */
+export const pause = () => (player.loading && !player.playing ? stop() : audio.pause())
+
 export function toggle() {
   // Pressed while the voice is still starting: stop waiting for it.
   if (player.loading && !player.playing) return stop()
   if (audio.paused) {
-    quiet()
     // A stream left for long is gone from the server; start again from the same place.
     if (!session && !file && player.book) play(player.book, player.block)
     else audio.play().catch(() => player.book && play(player.book, player.block))
@@ -392,4 +461,4 @@ function metadata() {
 }
 
 // The desktop app's window was put away but the library stays reachable.
-addEventListener('atrilo-hidden', () => stop())
+addEventListener('atrilo-hidden', () => (quiet(), stop()))

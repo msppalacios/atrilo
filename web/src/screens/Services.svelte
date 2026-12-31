@@ -1,17 +1,18 @@
 <script lang="ts">
   // Bring your own model: one already on this computer, or one from a provider.
-  import { ChevronRight } from '@lucide/svelte'
   import { del, get } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
-  import { go } from '../lib/router.svelte'
+  import { restart } from '../lib/player.svelte'
   import { hosting } from '../lib/shell'
   import { oops } from '../lib/toast.svelte'
-  import type { Provider, Service, Usage } from '../lib/types'
+  import type { Provider, Service, Usage, Voices } from '../lib/types'
+  import { chosenVoice } from '../lib/voices.svelte'
   import Head from '../ui/Head.svelte'
   import LocalModels from '../ui/LocalModels.svelte'
   import ProviderIcon from '../ui/ProviderIcon.svelte'
   import ServiceSheet from '../ui/ServiceSheet.svelte'
   import Toggle from '../ui/Toggle.svelte'
+  import VoicePicker from '../ui/VoicePicker.svelte'
 
   type Kind = 'chat' | 'voice'
   // Settings shows one part at a time in a wide window, and all of them on a phone.
@@ -34,7 +35,15 @@
     await del('/voices/download').then(() => (voiceBytes = 0), oops)
     sure = false
   }
-  let sound = $derived(app.settings.sound ? app.settings.sound[0].toUpperCase() + app.settings.sound.slice(1).replace('amp', 'amplight') : 'Off')
+
+  // The voice for every book that has none of its own.
+  let data = $state<Voices | null>(null)
+  const loadVoices = () => get<Voices>('/voices').then((v) => (data = v)).catch(oops)
+  let now = $derived(chosenVoice(app.settings, data))
+  async function use(id: string, built: boolean) {
+    await set(built ? { useService: 'no', voice: id } : { useService: 'yes', serviceVoice: id }).catch(oops)
+    restart()
+  }
   let providers = $state<Provider[]>([])
   let services = $state<{ chat?: Service; voice?: Service }>({})
   let usage = $state<Usage>({ sent: [], plans: [] })
@@ -45,6 +54,7 @@
       providers = s.providers
       services = s.services
     }, oops)
+    if (only === 'voice') loadVoices()
     get<Usage>('/usage').then((u) => (usage = u), oops)
   }
   load()
@@ -65,18 +75,6 @@
 <main class="page plain">
   <Head {title} fallback="/settings" />
   <p class="mut lead">{about}</p>
-  {#if only === 'voice'}
-    {#if wants.voice}
-      <button class="row" onclick={() => go('/voices')}><span class="grow">Reading voice</span><span class="val">Choose<ChevronRight size={17} /></span></button>
-      <button class="row" onclick={() => go('/sounds')}><span class="grow">Soundscape</span><span class="val">{sound}<ChevronRight size={17} /></span></button>
-    {/if}
-    {#if voiceBytes}
-      <div class="row">
-        <span class="grow">Built-in voice<br /><small class="mut">{Math.round(voiceBytes / 1e6)} MB on {hosting ? 'this computer' : 'this server'}</small></span>
-        <button class="btn g s" onclick={removeVoice}>{sure ? 'Remove it' : 'Remove'}</button>
-      </div>
-    {/if}
-  {/if}
   {#each kinds as [k, label] (k)}
     <button class="row" onclick={() => (kind = k)}>
       {#if services[k]}<ProviderIcon id={services[k]!.provider} />{:else}<ProviderIcon id={k === 'chat' ? 'chat' : 'voice'} />{/if}
@@ -84,6 +82,18 @@
       <span class="mut">{services[k] ? (services[k]!.mine ? 'Change' : 'Shared with you') : 'Add'}</span>
     </button>
   {/each}
+  {#if only === 'voice'}
+    {#if wants.voice && data}
+      <h2 class="reads">Reads your books: <b>{now.name}</b></h2>
+      <VoicePicker {data} current={now.id} service={now.service} {use} reload={loadVoices} />
+    {/if}
+    {#if voiceBytes}
+      <div class="row files">
+        <span class="grow">Built-in voices<br /><small class="mut">{Math.round(voiceBytes / 1e6)} MB on {hosting ? 'this computer' : 'this server'}</small></span>
+        <button class="btn g s" onclick={removeVoice}>{sure ? 'Remove it' : 'Remove'}</button>
+      </div>
+    {/if}
+  {/if}
 
   {#if providers.length && !services.chat && (!only || only === 'chat')}<LocalModels used={load} />{/if}
 
@@ -118,6 +128,19 @@
     font-size: 13.5px;
     font-weight: 500;
     margin: 30px 0 2px;
+  }
+  .files {
+    margin-top: 22px;
+    border-top: 1px solid var(--line);
+  }
+  .reads {
+    font-size: 16px;
+    color: var(--mut);
+    margin: 30px 0 14px;
+  }
+  .reads b {
+    font-weight: 600;
+    color: var(--fg);
   }
   .plan {
     padding: 16px 0;

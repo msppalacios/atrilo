@@ -11,16 +11,18 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"atrilo/internal/child"
 )
 
 // DefaultCacheBytes holds roughly 180 hours of speech.
@@ -55,6 +57,7 @@ func (p *Player) speak(ctx context.Context, owner int64, v Voice, text string) (
 		if err == nil || ctx.Err() != nil {
 			return pcm, words, err
 		}
+		log.Printf("voice: the service did not read a sentence, so the built-in voice does: %v", err)
 		// Kept under the backup's own name, so the chosen voice returns when it can.
 		if pcm, words, berr := p.speak(ctx, owner, f.Backup, text); berr == nil {
 			return pcm, words, nil
@@ -96,6 +99,27 @@ func (p *Player) speak(ctx context.Context, owner int64, v Voice, text string) (
 	return pcm, words, nil
 }
 
+// Sentence speaks one sentence, or gives it as it was kept.
+func (p *Player) Sentence(ctx context.Context, owner int64, v Voice, text string) ([]int16, error) {
+	if err := p.Ready(); err != nil {
+		return nil, err
+	}
+	pcm, _, err := p.speak(ctx, owner, v, text)
+	return pcm, err
+}
+
+// WriteWAV writes speech as a file every browser plays.
+func WriteWAV(w io.Writer, pcm []int16) error {
+	size := uint32(len(pcm) * 2)
+	head := []any{[]byte("RIFF"), 36 + size, []byte("WAVEfmt "), uint32(16), uint16(1), uint16(1), uint32(rate), uint32(rate * 2), uint16(2), uint16(16), []byte("data"), size}
+	for _, part := range append(head, pcm) {
+		if err := binary.Write(w, binary.LittleEndian, part); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (p *Player) speechDir(owner int64) string {
 	return filepath.Join(p.dir, "speech", strconv.FormatInt(owner, 10))
 }
@@ -113,7 +137,7 @@ func (p *Player) keep(ctx context.Context, base string, pcm []int16, words [][2]
 			return err
 		}
 		args := append([]string{"-v", "error", "-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "-i", "pipe:0"}, c.args...)
-		cmd := exec.CommandContext(ctx, p.ffmpeg, append(args, "pipe:1")...)
+		cmd := child.CommandContext(ctx, p.ffmpeg, append(args, "pipe:1")...)
 		cmd.Stdin = bytes.NewReader(raw.Bytes())
 		cmd.Stdout = tmp
 		err = cmd.Run()
@@ -136,7 +160,7 @@ func (p *Player) keep(ctx context.Context, base string, pcm []int16, words [][2]
 }
 
 func (p *Player) unpack(ctx context.Context, path string) ([]int16, error) {
-	out, err := exec.CommandContext(ctx, p.ffmpeg, "-v", "error", "-i", path,
+	out, err := child.CommandContext(ctx, p.ffmpeg, "-v", "error", "-i", path,
 		"-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "pipe:1").Output()
 	if err != nil || len(out) == 0 {
 		return nil, errors.New("saved speech cannot be read")

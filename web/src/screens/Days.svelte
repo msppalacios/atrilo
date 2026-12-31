@@ -1,14 +1,13 @@
 <script lang="ts">
   // Each line is a day; longer means more time read. A day counts once the
   // person has read for as long as they set out to.
-  import { Minus, Plus } from '@lucide/svelte'
+  import { X } from '@lucide/svelte'
   import { get } from '../lib/api'
-  import { app, set } from '../lib/app.svelte'
+  import { app } from '../lib/app.svelte'
   import { duration, PLAIN, WPM } from '../lib/format'
-  import { go } from '../lib/router.svelte'
+  import { back } from '../lib/router.svelte'
   import { run, dayKey } from '../lib/days'
   import { oops } from '../lib/toast.svelte'
-  import Head from '../ui/Head.svelte'
 
   type Day = { day: string; seconds: number; reached: boolean; palette?: string[] }
   type Data = { days: Day[]; finished: number; goal: number }
@@ -26,33 +25,17 @@
   let counted = $derived(new Set((data?.days ?? []).filter((d) => (d.day === dayKey(0) ? d.seconds >= goal * 60 : d.reached)).map((d) => d.day)))
   let days = $derived(run(counted))
   const spent = (s: number) => (s < 60 ? '0m' : duration((s / 60) * WPM))
-
-  const GOALS = [5, 10, 15, 20, 30, 45, 60, 90, 120]
-  function step(by: 1 | -1) {
-    const to = by > 0 ? GOALS.find((g) => g > goal) : GOALS.findLast((g) => g < goal)
-    if (to) set({ goal: String(to) }).catch(oops)
-  }
-
-  async function hide() {
-    await set({ streaks: 'no' }).catch(oops)
-    go('/', true)
-  }
 </script>
 
 <main class="page plain">
-  <Head fallback="/"><button class="mut" onclick={hide}>Hide this</button></Head>
+  <button class="rnd gl close" aria-label="Close" onclick={() => back('/')}><X size={22} /></button>
   {#if data}
     <div class="sheet in">
       <div class="said">
         <h1 class="disp">{days} {days === 1 ? 'day' : 'days'}</h1>
         <p class="mut">A day counts once you have read for your goal. A day off each week never breaks the run.</p>
         <div class="goal">
-          <div class="set">
-            <span>Daily goal</span>
-            <button class="rnd" aria-label="Shorter goal" disabled={goal <= GOALS[0]} onclick={() => step(-1)}><Minus size={18} /></button>
-            <output>{goal} min</output>
-            <button class="rnd" aria-label="Longer goal" disabled={goal >= GOALS.at(-1)!} onclick={() => step(1)}><Plus size={18} /></button>
-          </div>
+          <div class="set"><span>Daily goal</span><output>{goal} min</output></div>
           <div class="bar" role="img" aria-label="{Math.floor(today / 60)} of {goal} minutes today"><i style="width:{Math.min(100, (100 * today) / (goal * 60))}%"></i></div>
           <p class="mut">{today >= goal * 60 ? 'Done for today' : `${Math.floor(today / 60)} of ${goal} minutes today`}</p>
         </div>
@@ -71,6 +54,12 @@
 </main>
 
 <style>
+  .close {
+    position: fixed;
+    top: var(--top);
+    right: 16px;
+    z-index: 2;
+  }
   .art {
     display: grid;
     gap: 7px;
@@ -109,14 +98,7 @@
     flex: 1;
     font-weight: 500;
   }
-  .set .rnd {
-    width: 40px;
-    height: 40px;
-    background: rgba(255, 255, 255, 0.07);
-  }
   output {
-    min-width: 66px;
-    text-align: center;
     font-variant-numeric: tabular-nums;
   }
   .bar {

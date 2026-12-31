@@ -94,6 +94,6 @@ async function keep(book: FullBook, chapters: Chapter[]) {
   const cache = await caches.open('atrilo')
   const loaded = performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin && u.pathname.includes('/assets/'))
   const paths = ['/state', '/settings', '/books', '/kept', '/days', `/books/${book.id}`, `/books/${book.id}/reading`, ...chapters.map((c) => `/books/${book.id}/chapters/${c.n}`)]
-  if (book.cover) paths.push(`/books/${book.id}/cover`)
+  if (book.cover) paths.push(`/books/${book.id}/cover`, `/books/${book.id}/cover/tiny`)
   await cache.addAll([at('/'), ...new Set(loaded.map((u) => u.pathname)), ...paths.map((p) => at('/api' + p))])
 }

@@ -39,7 +39,7 @@
     <button class="btn g" onclick={() => go('/', true)}>Back to library</button>
   </main>
   {#if sharing}
-    <ShareCard kept={{ id: 0, kind: 'echo', book: book.id, title: book.title, author: book.author, block: 0, text: 'Finished.', note: '', created: 0 }} {book} close={() => (sharing = false)} />
+    <ShareCard kept={{ id: 0, kind: 'echo', book: book.id, title: book.title, author: book.author, block: 0, chapter: '', place: 0, text: 'Finished.', note: '', created: 0 }} {book} close={() => (sharing = false)} />
   {/if}
 {/if}
 

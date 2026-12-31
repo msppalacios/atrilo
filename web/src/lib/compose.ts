@@ -98,15 +98,15 @@ export function readCover(url: string, accent: string): Promise<Read> {
   let have = found.get(url)
   if (!have) {
     have = (async () => {
-      const image = new Image()
-      image.src = url
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = 60
-      canvas.height = 90
-      const g = canvas.getContext('2d')!
-      g.drawImage(image, 0, 0, 60, 90)
-      const d = g.getImageData(0, 0, 60, 90).data
+      // The library reads the pixels. Asking a canvas for them can freeze Safari's
+      // engine for 15 seconds and end what is playing (WebKit waits for its
+      // graphics process, and gives up on it).
+      const [path, version] = url.split('?')
+      const res = await fetch(`${path}/tiny${version ? `?${version}` : ''}`)
+      if (!res.ok) throw new Error('no cover')
+      const three = new Uint8Array(await res.arrayBuffer())
+      const d = new Uint8ClampedArray((three.length / 3) * 4).fill(255)
+      for (let i = 0; i < three.length / 3; i++) d.set(three.subarray(i * 3, i * 3 + 3), i * 4)
       return { at: spot(d, accent), hues: hues(d), colors: colorsOf(d) }
     })().catch(() => ({ at: [0.5, 0.5] as [number, number], hues: [], colors: [] }))
     found.set(url, have)

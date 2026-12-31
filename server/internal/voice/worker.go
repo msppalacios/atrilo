@@ -9,10 +9,11 @@ import (
 	"io"
 	"log"
 	"os"
-	"os/exec"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"atrilo/internal/child"
 )
 
 // The model lives in a child process, so a crash or memory spike there cannot
@@ -107,7 +108,7 @@ type Worker struct {
 
 	once sync.Once
 	turn chan struct{} // held while the child is in use
-	cmd  *exec.Cmd
+	cmd  *child.Cmd
 	in   io.WriteCloser
 	out  *bufio.Reader
 	// Stops the child once it has not been used for a while.
@@ -115,7 +116,7 @@ type Worker struct {
 	// The running child, for Close to end one that is stuck.
 	child atomic.Pointer[os.Process]
 	// spawn makes the child's command. Nil is this program's own voice-worker.
-	spawn func() (*exec.Cmd, error)
+	spawn func() (*child.Cmd, error)
 }
 
 const (
@@ -238,7 +239,7 @@ func (w *Worker) exchange(text, voice string, speed float64) result {
 	return result{pcm: pcm, words: r.Words}
 }
 
-func (w *Worker) command() (*exec.Cmd, error) {
+func (w *Worker) command() (*child.Cmd, error) {
 	if w.spawn != nil {
 		return w.spawn()
 	}
@@ -246,7 +247,7 @@ func (w *Worker) command() (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	return exec.Command(exe, "voice-worker", "-dir", w.Dir), nil
+	return child.Command(exe, "voice-worker", "-dir", w.Dir), nil
 }
 
 func (w *Worker) start() error {

@@ -1,16 +1,19 @@
 <script lang="ts">
   // The bar under the page. It looks the same whether or not anything plays, and
-  // opens upward to hold what it offers: the voice, or the sleep timer.
-  import { Moon, Pause, Play, RotateCcw, RotateCw } from '@lucide/svelte'
+  // opens upward to hold what it offers: the voice, the speed, or the sleep timer.
+  import { Moon, Pause, Play, RotateCcw, RotateCw, Speech } from '@lucide/svelte'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { slide } from 'svelte/transition'
   import { get } from '../lib/api'
-  import { app } from '../lib/app.svelte'
+  import { alone } from '../lib/ambient.svelte'
+  import { app, set } from '../lib/app.svelte'
   import { clock, WPM } from '../lib/format'
-  import { play, player, skip, sleepFor, sleepLeft, toggle } from '../lib/player.svelte'
+  import { play, player, setSpeed, skip, sleepFor, sleepLeft, toggle } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
+  import { oops } from '../lib/toast.svelte'
   import type { Chapter, FullBook, Voices } from '../lib/types'
+  import { chosenVoice } from '../lib/voices.svelte'
   import Listening from './Listening.svelte'
   import WavesIcon from './WavesIcon.svelte'
 
@@ -31,16 +34,17 @@
   let data = $state<Voices | null>(null)
   const load = async () => void ([own, data] = await Promise.all([get<Record<string, string>>(`/books/${book.id}/reading`), get<Voices>('/voices')]))
   untrack(() => load().catch(() => {}))
-  let voice = $derived.by(() => {
-    const chosen = { ...app.settings, ...own }
-    if (chosen.useService === 'yes' && chosen.serviceVoice) return data?.serviceVoices?.find((v) => v.id === chosen.serviceVoice)?.name ?? chosen.serviceVoice
-    const id = chosen.voice ?? 'af_heart'
-    return id.slice(3, 4).toUpperCase() + id.slice(4)
-  })
+  let voice = $derived(chosenVoice({ ...app.settings, ...own }, data).name)
   let speed = $derived(app.settings.speed ?? '1')
 
-  let open = $state<'' | 'voice' | 'sleep'>('')
-  const show = (what: 'voice' | 'sleep') => (open = open === what ? '' : what)
+  const SPEEDS = ['0.8', '1', '1.2', '1.5', '1.8', '2']
+  function faster(v: string) {
+    set({ speed: v }).catch(oops)
+    setSpeed(Number(v))
+  }
+
+  let open = $state<'' | 'voice' | 'speed' | 'sleep'>('')
+  const show = (what: 'voice' | 'speed' | 'sleep') => (open = open === what ? '' : what)
   const SLEEP = [[0, 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], ['chapter', 'Chapter end']] as const
   let asleep = $derived(player.until ? 'chapter' : player.sleep ? 60 : 0)
   let picked = $state<number | 'chapter'>(0)
@@ -66,6 +70,12 @@
     <div class="drawer" role="group" aria-label="Voice" transition:slide={{ duration: 260, easing: cubicOut }}>
       <Listening {book} {own} {data} changed={load} />
     </div>
+  {:else if open === 'speed'}
+    <div class="drawer" role="group" aria-label="Speed" transition:slide={{ duration: 220, easing: cubicOut }}>
+      <div class="sleeps">
+        {#each SPEEDS as v (v)}<button class:on={speed === v} aria-pressed={speed === v} onclick={() => faster(v)}>{v}×</button>{/each}
+      </div>
+    </div>
   {:else if open === 'sleep'}
     <div class="drawer" role="group" aria-label="Sleep timer" transition:slide={{ duration: 220, easing: cubicOut }}>
       <div class="sleeps">
@@ -82,9 +92,12 @@
     <span>{clock(total)}</span>
   </div>
   <div class="keys">
-    <button class="voice" aria-label={recording ? `Speed, ${speed}` : `Voice, ${voice}`} aria-expanded={open === 'voice'} onclick={() => show('voice')}>
-      {#if recording}{speed}×{:else}<span>{voice}</span>{#if speed !== '1'}<small>{speed}×</small>{/if}{/if}
-    </button>
+    <div class="side left">
+      {#if !recording}
+        <button class="voice" aria-label="Voice, {voice}" title="Voice" aria-expanded={open === 'voice'} onclick={() => show('voice')}><Speech size={20} /><span>{voice}</span></button>
+      {/if}
+      <button class="speed" aria-label="Speed, {speed}" title="Speed" aria-expanded={open === 'speed'} onclick={() => show('speed')}>{speed}×</button>
+    </div>
     <div class="mid">
       <button aria-label="Back 15 seconds" onclick={() => step(-1)}><RotateCcw size={24} /></button>
       <button class="rnd main" aria-label={player.playing && mine ? 'Pause' : player.loading && mine ? 'Cancel' : 'Listen'} onclick={press} class:loading={mine && player.loading}>
@@ -97,8 +110,8 @@
         <Moon size={20} />{#if minutes}<small>{minutes}</small>{:else if player.until}<small>End</small>{/if}
       </button>
       {#if !recording}
-        <button class="sounds" aria-label={app.settings.sound ? `Soundscape: ${app.settings.sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds')}>
-          <WavesIcon moving={!!app.settings.sound && player.playing} />
+        <button class="sounds" aria-label={app.settings.sound ? `Soundscape: ${app.settings.sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds#book')}>
+          <WavesIcon moving={!!alone.id || player.playing} />
         </button>
       {/if}
     </div>
@@ -194,34 +207,51 @@
     gap: 8px;
     margin-top: 4px;
   }
-  .voice {
-    justify-self: start;
+  .voice,
+  .speed {
     display: flex;
-    gap: 5px;
-    max-width: 100%;
+    gap: 8px;
+    min-width: 0;
     min-height: 44px;
+    padding: 0 8px;
     align-items: center;
     font-size: 15.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .voice :global(svg) {
+    flex: none;
   }
   .voice span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .voice small {
-    font-size: 13px;
-    color: var(--mut);
-    font-variant-numeric: tabular-nums;
+  /* A phone has no room for the name beside everything else. */
+  @media (max-width: 559px) {
+    .voice span {
+      display: none;
+    }
   }
   .mid {
     display: flex;
     align-items: center;
     gap: 24px;
   }
+  @media (max-width: 559px) {
+    .mid {
+      gap: 14px;
+    }
+  }
   .side {
     justify-self: end;
     display: flex;
     align-items: center;
+    margin-right: -8px;
+  }
+  .left {
+    justify-self: start;
+    margin: 0 0 0 -8px;
+    max-width: 100%;
   }
   .sounds,
   .sleep {

@@ -79,9 +79,7 @@ export function story(root: HTMLElement, m: boolean) {
 
 
   // The light: words smeared the way a voice moves through them.
-  const big = $<HTMLCanvasElement>('.s-big'), mask = document.createElement('canvas'), sharp = document.createElement('canvas')
-  sharp.style.cssText = 'left:0;mix-blend-mode:screen'
-  big.after(sharp)
+  const big = $<HTMLCanvasElement>('.s-big'), sharp = $<HTMLCanvasElement>('.s-sharp'), mask = document.createElement('canvas')
   const BH = m ? 260 : 420, size = m ? 43 : 128
   const fadeEdges = 'linear-gradient(90deg,transparent,#000 24px,#000 66%,transparent),linear-gradient(transparent,#000 18%,#000 90%,transparent)'
   for (const c of [big, sharp]) { c.style.maskImage = fadeEdges; c.style.maskComposite = 'intersect' }
@@ -90,7 +88,7 @@ export function story(root: HTMLElement, m: boolean) {
   const Y0 = m ? 150 : 80
   big.style.top = sharp.style.top = Y0 + 'px'
   const fades = (x: number) => `linear-gradient(90deg,transparent,#000 24px,#000 ${lerp(66, 90, x)}%,transparent),linear-gradient(transparent,#000 ${lerp(18, 0, x)}%,#000 90%,transparent)`
-  const mc = mask.getContext('2d')!, s2 = sharp.getContext('2d')!
+  const mc = mask.getContext('2d', { willReadFrequently: true })!, s2 = sharp.getContext('2d')!
   function words_(t: number) {
     const s = s2
     mc.setTransform(d, 0, 0, d, 0, 0); s.setTransform(d, 0, 0, d, 0, 0)
@@ -138,7 +136,7 @@ export function story(root: HTMLElement, m: boolean) {
   const weave = $<HTMLCanvasElement>('.s-weave'), top_ = $<HTMLCanvasElement>('.s-words'), wm = document.createElement('canvas')
   const WW = m ? 390 : 1280, WH = m ? 620 : 700
   for (const c of [weave, wm, top_]) { c.width = WW; c.height = WH; c.style.width = WW + 'px'; c.style.height = WH + 'px' }
-  const lc = wm.getContext('2d')!, ls = top_.getContext('2d')!
+  const lc = wm.getContext('2d', { willReadFrequently: true })!, ls = top_.getContext('2d')!
   weave.style.left = weave.style.top = '0'
   // The light runs out softly on the right too.
   weave.style.maskImage = 'linear-gradient(90deg,#000 78%,transparent)'

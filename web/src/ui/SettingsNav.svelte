@@ -21,10 +21,10 @@
       [
         ['You', [
           ['/settings/profile', 'Profile', User, true, 'account password devices sign out'],
-          ['/settings/reading', 'Reading', BookOpen, true, 'text size color theme talking short chapters days'],
+          ['/settings/reading', 'Reading', BookOpen, true, 'text size color theme talking short chapters days daily goal'],
         ]],
         ['Models', [
-          ['/settings/voice', 'Voice', AudioLines, true, 'soundscape download storage elevenlabs openai key'],
+          ['/settings/voice', 'Voice', AudioLines, true, 'narrator download storage elevenlabs openai key'],
           ['/settings/chat', 'Chat', MessageCircle, true, 'model key cloudflare ollama'],
           ['/settings/spending', 'Spending', Gauge, true, 'usage cost'],
         ]],

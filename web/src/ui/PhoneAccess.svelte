@@ -16,14 +16,22 @@
 
   $effect(() => {
     read().catch(oops)
-    const timer = setInterval(() => read().catch(() => {}), 1500)
-    return () => clearInterval(timer)
+    // Coming back from the browser asks at once: a window behind another is slowed down.
+    const look = () => document.hidden || read().catch(() => {})
+    const timer = setInterval(look, 1500)
+    addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      clearInterval(timer)
+      removeEventListener('focus', look)
+      document.removeEventListener('visibilitychange', look)
+    }
   })
 </script>
 
-<div class="phone" class:big={phone?.step === 'ready'}>
-  <div class="words">
-    <h1 class="disp">Take it<br />with you</h1>
+<div class="phone" class:big={phone?.step === 'ready'} class:within={!done}>
+  <div class="words stack">
+    <h1 class="disp">Take it with you</h1>
     {#if !phone}
       <p class="sub">One moment.</p>
     {:else if phone.step === 'off'}
@@ -74,8 +82,6 @@
 
 <style>
   .words {
-    display: grid;
-    gap: 12px;
     align-content: center;
   }
   .side {
@@ -109,8 +115,8 @@
   }
   @media (min-width: 900px) {
     .phone {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: clamp(48px, 7vw, 110px);
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: clamp(48px, 6vw, 84px);
       align-items: center;
     }
     .big .side {
@@ -123,8 +129,20 @@
       border-radius: 32px;
     }
     .phone h1 {
-      font-size: 54px;
-      line-height: 1.02;
+      font-size: clamp(40px, 3.8vw, 52px);
+      line-height: 1.04;
+    }
+    /* In Settings there is less room beside the menu. */
+    .within {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 56px;
+    }
+    .within h1 {
+      font-size: 40px;
+    }
+    .within .code {
+      width: 270px;
+      height: 270px;
     }
     .phone .sub {
       font-size: 17px;
