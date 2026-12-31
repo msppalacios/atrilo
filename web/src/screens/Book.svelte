@@ -30,7 +30,7 @@
   let sheet = $state<'' | 'look' | 'chapters' | 'more' | 'note' | 'who'>('')
   let cast = $state(false) // character voices are on for this book
   let speakers = $state<{ block: number; lines: Line[]; people: Person[] } | null>(null)
-  let selection = $state<{ block: number; line: number; text: string; y: number; u?: number } | null>(null)
+  let selection = $state<{ block: number; line: number; text: string; x: number; y: number; u?: number; tapped?: boolean } | null>(null)
   let note = $state('')
   let noteFor = $state(0)
   let draft = $state({ text: '' }) // a new object each time, so the same words can be asked twice
@@ -326,17 +326,25 @@
     }
   }
 
+  // The menu stands under its words, inside the page's column. A phone has only its middle.
+  const popAt = (x: number) => {
+    const page = innerWidth - (beside ? 420 : 0)
+    return page < 440 ? page / 2 : Math.max(215, Math.min(x, page - 215))
+  }
+
   function selected() {
     const s = getSelection()
     const text = s?.toString().replace(/\s+/g, ' ').trim()
-    if (!s || !text || s.rangeCount === 0) return void (selection = null)
+    // A tap also moves the caret, sometimes only after it: that says nothing about
+    // a menu opened by tapping a highlight.
+    if (!s || !text || s.rangeCount === 0) return void (selection?.tapped || (selection = null))
     const of = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-line]')
     const a = of(s.anchorNode)
     if (!a || a !== of(s.focusNode) || !article?.contains(a)) return void (selection = null)
     const rect = s.getRangeAt(0).getBoundingClientRect()
     const words = wholeWords(a.textContent ?? '', text)
     const line = Number(a.dataset.line)
-    selection = { block: Number(a.dataset.n), line, text: words, y: rect.bottom, u: underlines.find((u) => u.block === line && u.text.includes(words))?.id }
+    selection = { block: Number(a.dataset.n), line, text: words, x: rect.left + rect.width / 2, y: rect.bottom, u: underlines.find((u) => u.block === line && u.text.includes(words))?.id }
   }
 
   // Pages: the chapter laid out in columns as tall as the screen, one screenful
@@ -445,7 +453,7 @@
     if ((e.target as HTMLElement).closest('button, a')) return
     const word = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')
     const k = word && underlines.find((u) => u.id === Number(word.dataset.u))
-    if (word && k) selection = { block: Number(word.closest<HTMLElement>('[data-n]')?.dataset.n), line: k.block, text: k.text, y: word.getBoundingClientRect().bottom, u: k.id }
+    if (word && k) selection = { block: Number(word.closest<HTMLElement>('[data-n]')?.dataset.n), line: k.block, text: k.text, x: e.clientX, y: word.getBoundingClientRect().bottom, u: k.id, tapped: true }
     else if (selection || marked) selection = null
     else if (paged && e.clientX < article!.getBoundingClientRect().left + article!.clientWidth * 0.25) turn(-1)
     else if (paged && e.clientX > article!.getBoundingClientRect().right - article!.clientWidth * 0.25) turn(1)
@@ -569,7 +577,7 @@
 </script>
 
 <svelte:window onscroll={scrolled} onkeydown={pressed} onwheel={(e) => (byHand(), rolling(e))} ontouchmove={byHand} onresize={measure} />
-<svelte:document onselectionchange={selected} onpointerdown={() => (byHand(), marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
+<svelte:document onselectionchange={selected} onpointerdown={(e) => (byHand(), selection?.tapped && !(e.target as Element).closest('.pop, article') && (selection = null), marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
 
 {#snippet keepsakes()}<KeptList kept={kept.filter((k) => k.book === id)} books={[book!]} {went} narrow changed={() => (reloadKept(), loadMarks())} />{/snippet}
 
@@ -672,7 +680,7 @@
   </div>
 
   {#if selection}
-    <div class="gl pop" style="top:{Math.min(selection.y + 14, innerHeight - 190)}px" role="toolbar" aria-label="Selected words">
+    <div class="gl pop" style="top:{Math.min(selection.y + 14, innerHeight - 190)}px;left:{popAt(selection.x)}px" role="toolbar" aria-label="Selected words">
       {#if selection.u}
         <button onpointerdown={(e) => e.preventDefault()} onclick={erase}><Eraser size={20} />Remove</button>
       {:else}

@@ -290,7 +290,7 @@
               {#snippet children(pick)}
                 <button class="another" onclick={pick}>
                   <span class="plus"><Plus size={24} /></span>
-                  <span><strong>Add more books</strong><small class="mut">EPUB, PDF or audiobook.</small></span>
+                  <span><strong>Add books</strong><small class="mut">EPUB, PDF or audiobook.</small></span>
                 </button>
               {/snippet}
             </AddBook>
@@ -1003,7 +1003,7 @@
       width: 100%;
     }
     .desk.alone .hero .art :global(:is(img, span)) {
-      width: clamp(96px, (100dvh - 480px) / 1.65, 230px) !important;
+      width: clamp(96px, (100dvh - 560px) / 1.65, 230px) !important;
     }
     .desk.alone .hero h2 {
       font-size: clamp(40px, 12vw, 54px);
