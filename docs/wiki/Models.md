@@ -2,7 +2,9 @@
 
 The built-in voice is free and runs on your machine. Chat and "In short" summaries need a model.
 
-In Atrilo, open **Settings**, then **Services and usage** (on a computer, **Settings > Chat** or **Voice**). Pick a service, follow its button to the key page, paste the key and choose **Check**. The list that appears marks which models are free and which are paid. **Save** works once a check has passed. Cloudflare asks for your **Account ID** and an **API token**.
+In Atrilo, open **Settings > Models**. It lists every model in use and what each one does. A service that answers and reads is listed once.
+
+To add one, choose **Add** beside Chat or **Use a service** beside Built-in voices. Pick a service, follow its button to the key page, paste the key and choose **Check**. The list that appears marks which models are free and which are paid. **Save** works once a check has passed. Cloudflare asks for your **Account ID** and an **API token**.
 
 | Service | For | Cost | Get a key |
 | --- | --- | --- | --- |
@@ -22,10 +24,10 @@ Free tiers and limits can change. Ollama needs a computer with at least 16 GB of
 
 ## What you have used
 
-**Settings**, then **Services and usage** (on a computer, **Settings > Spending**), shows the characters sent this month. For an ElevenLabs key, or an OpenRouter key with a limit, it also shows how much is left.
+**Settings > Models** shows what was sent this month, day by day, for chat and for voice. Point at a day, or tap it, to see that day. The owner also sees each person's share. For an ElevenLabs key, or an OpenRouter key with a limit, it also shows how much is left.
 
 - **Tell me at 80%** warns you before the limit.
-- **Stop paid services at the limit** stops requests once the limit is used up.
+- **Stop at the limit** stops requests once the limit is used up.
 
 ## What free services do with your words
 

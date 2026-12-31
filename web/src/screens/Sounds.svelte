@@ -7,6 +7,7 @@
   import { player, restart } from '../lib/player.svelte'
   import { back, route } from '../lib/router.svelte'
   import { keep, last } from '../lib/seen'
+  import { calm, enter, leave } from '../lib/motion'
   import { oops } from '../lib/toast.svelte'
   import type { Sound, Voices } from '../lib/types'
   import Me from '../ui/Me.svelte'
@@ -43,6 +44,14 @@
   // Stopped by itself, the choice stays; under a voice, it leaves the voice alone.
   const hush = () => (underVoice ? pick('') : quiet(0.6))
 
+  // One name dissolves into the next, in the same place.
+  const name = (_node: Element, _p: unknown, { direction }: { direction?: string } = {}) => ({
+    duration: calm() ? 160 : direction === 'out' ? 260 : 620,
+    delay: direction === 'out' ? 0 : 90,
+    easing: (t: number) => 1 - (1 - t) ** 3,
+    css: (t: number, u: number) => `opacity:${t};` + (calm() ? '' : `filter:blur(${u * 12}px);transform:translateY(${(direction === 'out' ? -14 : 18) * u}px)`),
+  })
+
   function pick(id: string) {
     // Before anything is awaited: phones only allow sound that began with a tap.
     if (underVoice || !id) quiet(id ? 0 : 0.6)
@@ -51,12 +60,15 @@
   }
 </script>
 
-<main class:over>
+<main class:over in:enter|global out:leave|global>
   <div class="art in"><Strings {pal} sound={chosen} playing={heard} /></div>
   <div class="corner">{#if over}<button class="rnd gl" aria-label={act.name} onclick={act.run}><act.Icon size={20} /></button><button class="rnd gl" aria-label="Back to the book" onclick={() => back('/')}><X size={22} /></button>{:else}<Me />{/if}</div>
   <div class="foot" class:gone={!sounds.length}>
-    <h1 class="disp">{sound?.name ?? 'Off'}</h1>
-    <p>{sound?.line ?? 'Only the voice.'}</p>
+    <div class="named">
+      {#key chosen}
+        <div in:name out:name><h1 class="disp">{sound?.name ?? 'Off'}</h1><p>{sound?.line ?? 'Only the voice.'}</p></div>
+      {/key}
+    </div>
     <div class="fit">
       <div class="picks">
         <button class:on={!chosen} aria-pressed={!chosen} onclick={() => pick('')}>Off</button>
@@ -123,6 +135,12 @@
       padding-bottom: clamp(16px, 4vh, 40px);
     }
   }
+  .named {
+    display: grid;
+  }
+  .named > div {
+    grid-area: 1 / 1;
+  }
   /* As wide as the row of names, so the volume below it is too. */
   .fit {
     display: grid;
@@ -131,7 +149,7 @@
     margin: 0 auto;
   }
   h1 {
-    font-size: clamp(38px, 8vh, 64px);
+    font-size: var(--t-hero);
     line-height: 1.1;
   }
   p {
@@ -143,13 +161,17 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 2px clamp(11px, 3.4vw, 21px);
-    font-size: clamp(15px, 4.1vw, 17px);
+    font-size: var(--t-text);
     color: var(--mut);
     padding: 6px 0 18px;
     white-space: nowrap;
   }
   .picks button {
     padding: 6px 0;
+    transition: color 0.35s, transform 0.16s var(--ease-out);
+  }
+  .picks button:active {
+    transform: scale(0.94);
   }
   .picks button.on {
     color: #fff;

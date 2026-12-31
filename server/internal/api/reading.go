@@ -158,7 +158,10 @@ func (s *Server) voiceNames(ctx context.Context, u *User, set map[string]string)
 
 // assign gives each person a voice: the reader's choice, else one of the others
 // in turn. Built-in voices say in their id whether they are a woman's or a man's.
-func assign(people []character, all []ai.Option, narrator string) {
+// Voices the reader hid are left out, unless chosen by name.
+func assign(people []character, all []ai.Option, narrator, hidden string) {
+	var away []string
+	json.Unmarshal([]byte(hidden), &away) // empty or unreadable hides nothing
 	used := map[string]int{}
 	for i := range people {
 		p := &people[i]
@@ -169,7 +172,7 @@ func assign(people []character, all []ai.Option, narrator string) {
 		var pool []string
 		for _, o := range all {
 			_, local := voice.Find(o.ID)
-			if o.ID == narrator || local && len(p.Gender) > 0 && o.ID[1] != p.Gender[0] {
+			if o.ID == narrator || slices.Contains(away, o.ID) || local && len(p.Gender) > 0 && o.ID[1] != p.Gender[0] {
 				continue
 			}
 			pool = append(pool, o.ID)
@@ -214,7 +217,7 @@ func (s *Server) cast(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return bad("%v", err)
 	}
-	assign(people, all, narrator)
+	assign(people, all, narrator, set["hiddenVoices"])
 	// Only those met so far, so the list gives nothing away.
 	met, err := s.characters(b.ID, chapter)
 	if err != nil {
@@ -366,7 +369,7 @@ func (s *Server) characterVoice(ctx context.Context, u *User, bookID int64, set 
 	if err != nil {
 		return nil
 	}
-	assign(people, all, narrator)
+	assign(people, all, narrator, set["hiddenVoices"])
 	i := slices.IndexFunc(people, func(p character) bool { return p.ID == who })
 	if i < 0 || people[i].Voice == "" {
 		return nil

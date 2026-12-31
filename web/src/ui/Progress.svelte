@@ -21,7 +21,7 @@
     display: flex;
     justify-content: space-between;
     margin: 0;
-    font-size: 15px;
+    font-size: var(--t-label);
   }
   span {
     color: rgba(255, 255, 255, 0.66);

@@ -149,7 +149,7 @@
     color: rgba(255, 255, 255, 0.68);
     text-decoration: none;
     padding: 8px;
-    font-size: 14.5px;
+    font-size: var(--t-small);
   }
   .restore {
     display: block;
@@ -187,7 +187,7 @@
     color: rgba(255, 255, 255, 0.68);
   }
   .hint {
-    font-size: 14.5px;
+    font-size: var(--t-small);
     margin-top: 10px;
   }
   .warn {

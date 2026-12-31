@@ -7,6 +7,7 @@
   import { app, boot, signedOut } from './lib/app.svelte'
   import { route } from './lib/router.svelte'
   import { stop } from './lib/player.svelte'
+  import { enter, leave } from './lib/motion'
   import Adding from './ui/Adding.svelte'
   import Toast from './ui/Toast.svelte'
   import Gate from './screens/Gate.svelte'
@@ -21,7 +22,8 @@
   import { screen } from './lib/wide.svelte'
   import Profile from './screens/Profile.svelte'
   import People from './screens/People.svelte'
-  import Services from './screens/Services.svelte'
+  import Models from './screens/Models.svelte'
+  import Voices from './screens/Voices.svelte'
   import Credits from './screens/Credits.svelte'
   import Updates from './screens/Updates.svelte'
   import PhoneSetup from './screens/PhoneSetup.svelte'
@@ -35,9 +37,15 @@
   // The page in place before this script has gone; a failure is shown, never a black screen.
   boot().catch(() => (offline = true))
 
-  let finished = $derived(/^\/book\/(\d+)\/finished$/.exec(route.path))
-  let kept = $derived(/^\/kept\/(\d+)$/.exec(route.path))
-  let book = $derived(/^\/book\/(\d+)(?:\/(chat|kept|voice|cast))?$/.exec(route.path))
+  // A screen on its way out still asks which book it was: the last answer stands.
+  function match(re: RegExp) {
+    const now = $derived(re.exec(route.path))
+    let last: RegExpExecArray | null = null
+    return { get on() { return !!now }, get id() { return (last = now ?? last)?.[1] ?? '' }, get tab() { return (last = now ?? last)?.[2] } }
+  }
+  const finished = match(/^\/book\/(\d+)\/finished$/)
+  const kept = match(/^\/kept\/(\d+)$/)
+  const book = match(/^\/book\/(\d+)(?:\/(chat|kept|voice|cast))?$/)
 </script>
 
 {#if offline}
@@ -48,22 +56,22 @@
   <Gate />
 {:else if !app.settings.onboarded}
   <Onboarding />
-{:else if finished}
-  {#key finished[1]}<Finished id={Number(finished[1])} />{/key}
+{:else if finished.on}
+  {#key finished.id}<Finished id={Number(finished.id)} />{/key}
 {:else if route.path === '/days'}
   <Days />
-{:else if book}
-  {#key book[1]}<Opened id={Number(book[1])} tab={book[2] === 'chat' || book[2] === 'kept' ? book[2] : 'read'} />{/key}
+{:else if book.on}
+  {#key book.id}<Opened id={Number(book.id)} tab={book.tab === 'chat' || book.tab === 'kept' ? book.tab : 'read'} />{/key}
 {:else if route.path === '/chats'}
   <Chats />
 {:else if route.path === '/kept'}
   <Kept />
-{:else if kept}
-  {#key kept[1]}<Kept id={Number(kept[1])} />{/key}
+{:else if kept.on}
+  {#key kept.id}<Kept id={Number(kept.id)} />{/key}
 {:else if route.path === '/sounds'}
   <Sounds />
 {:else if route.path.startsWith('/settings')}
-  <div class="settings">
+  <div class="settings" in:enter|global out:leave|global>
     <SettingsNav />
     {#if route.path === '/settings/reading'}
       <Reading />
@@ -73,14 +81,10 @@
       <PhoneSetup />
     {:else if route.path === '/settings/people'}
       <People />
-    {:else if route.path === '/settings/services'}
-      <Services />
     {:else if route.path === '/settings/voice'}
-      <Services only="voice" />
-    {:else if route.path === '/settings/chat'}
-      <Services only="chat" />
-    {:else if route.path === '/settings/spending'}
-      <Services only="spending" />
+      <Voices />
+    {:else if ['/settings/models', '/settings/services', '/settings/chat', '/settings/spending'].includes(route.path)}
+      <Models />
     {:else if route.path === '/settings/backup'}
       <Backup />
     {:else if route.path === '/settings/updates'}

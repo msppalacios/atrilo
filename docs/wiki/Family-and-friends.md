@@ -4,7 +4,7 @@ Everyone gets a private library, chats and notes. People can [send each other li
 
 ## Invite someone
 
-The owner opens **Settings**, then **People**, then **Invite someone**, and sends the link. It works once, for three days. Send it from your `https://` address.
+The owner opens **Settings**, then **People**, then **Invite**, and copies or shares the link. It works once, for three days. Send it from your `https://` address.
 
 ## Model services
 

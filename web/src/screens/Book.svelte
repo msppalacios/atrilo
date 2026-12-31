@@ -6,12 +6,12 @@
   import { tick, untrack } from 'svelte'
   import { fade } from 'svelte/transition'
   import { inks, lastMark } from '../lib/marks'
-  import { bothWays, grow } from '../lib/motion'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
   import { goTo, play, player, prepare, restart, toggle, type Spot } from '../lib/player.svelte'
   import { back, go, route } from '../lib/router.svelte'
   import { read, take, untake } from '../lib/spent'
+  import { aside, bothWays, calm, enter, glide, grow, ink, keepInto, leave, wordsAt } from '../lib/motion'
   import { oops, say } from '../lib/toast.svelte'
   import { sentence, wordAt, words } from '../lib/words'
   import type { Block, Bookmark as Mark, FullBook, Kept, Line, Person, Short } from '../lib/types'
@@ -46,11 +46,12 @@
   let brief = $state<Short[] | null>(null) // this chapter in short
   let marks = $state<Mark[]>([])
   let view = $state({ first: 0, last: 0 }) // blocks on the screen
-  let split = $state(matchMedia('(min-width: 1100px)').matches)
+  let split = $state(untrack(() => tab === 'chat'))
   // What was kept opens beside the page, or over it on a phone, never in its place.
   let keeping = $state(false)
   let wide = $state(matchMedia('(min-width: 1100px)').matches)
   let article = $state<HTMLElement>()
+  let dock = $state(0) // how high what plays the book stands
 
   const media = matchMedia('(min-width: 1100px)')
   $effect(() => {
@@ -176,8 +177,12 @@
         page = el ? pageOf(el) : 0
         remember(block ?? first ?? 0)
       }
-    } else if (block !== undefined && block > first) article?.querySelector(`[data-n="${block}"]`)?.scrollIntoView({ block: 'start' })
-    else scrollTo(0, 0)
+    } else {
+      scrollTo(0, 0)
+      // A place already in view at the top of the chapter keeps the chapter's title in view too.
+      const el = block !== undefined && block > first && article?.querySelector(`[data-n="${block}"]`)
+      if (el && el.getBoundingClientRect().top > innerHeight / 3) el.scrollIntoView({ block: 'start' })
+    }
     if (block === undefined) remember(first ?? 0)
     survey()
   }
@@ -206,7 +211,7 @@
   const inView = () => {
     const r = spokenAt()
     if (!r) return false
-    return paged ? pageAt(r) === page : r.bottom > 90 && r.top < innerHeight - 170
+    return paged ? pageAt(r) === page : r.bottom > 90 && r.top < innerHeight - dock - 40
   }
   const looked = () => (away = speaking >= 0 && player.playing && !inView())
   $effect(() => {
@@ -239,7 +244,7 @@
       if (!r) return
       if (paged) return void (page = pageAt(r))
       // The words come to rest a third of the way down, with what follows below them.
-      if ((r.top < 100 || r.bottom > innerHeight - 190) && Date.now() - moved > 700) {
+      if ((r.top < 100 || r.bottom > innerHeight - dock - 60) && Date.now() - moved > 700) {
         moved = Date.now()
         handled = 0
         scrollBy({ top: r.top - innerHeight * 0.33, behavior: 'smooth' })
@@ -275,7 +280,7 @@
     if (!article) return
     const on = [...article.querySelectorAll<HTMLElement>('[data-n]')].filter((e) => {
       const r = e.getBoundingClientRect()
-      return paged ? pageOf(e) === page : r.bottom > 110 && r.top < innerHeight - 150
+      return paged ? pageOf(e) === page : r.bottom > 110 && r.top < innerHeight - dock - 30
     })
     const first = Number(on[0]?.dataset.n ?? at)
     const last = Number(on.at(-1)?.dataset.n ?? first)
@@ -605,6 +610,8 @@
     return text.slice(a, b)
   }
 
+  const marksOf = (u: number) => [...(article?.querySelectorAll<HTMLElement>(`[data-u="${u}"]`) ?? [])]
+
   // The color picked is the one the next highlight gets, whatever makes it.
   async function paint(color: string) {
     const u = selection?.u
@@ -621,10 +628,16 @@
     if (!s || !book) return
     try {
       // Words already underlined keep their underline and its note.
+      // They are on their way to Kept as soon as they are chosen.
+      const chosen = getSelection()
+      if (!s.u && !then && chosen?.rangeCount) keepInto(wordsAt(chosen.getRangeAt(0)), document.querySelector<HTMLElement>('header [data-kept]'))
       const made = s.u ? { id: s.u } : await post<{ id: number }>('/underlines', { book: id, block: s.line, text: s.text, short, color })
       getSelection()?.removeAllRanges()
       selection = null
       await reloadKept()
+      await tick()
+      const words = marksOf(made.id)
+      if (!s.u && then !== 'share') ink(words)
       if (then === 'note') {
         noteFor = made.id
         note = kept.find((k) => k.kind === 'underline' && k.id === made.id)?.note ?? ''
@@ -677,7 +690,28 @@
     keeping = true
     untrack(() => show('read'))
   })
+  // So does one that ends in /chat: only from Chats, or when asked, is the chat open.
+  $effect(() => {
+    if (tab !== 'chat' || !wide) return
+    split = true
+    keeping = false
+    untrack(() => show('read'))
+  })
   let beside = $derived(!wide ? '' : keeping ? 'kept' : split && wants.chat ? 'chat' : '')
+  // The page moves over when something comes to stand beside it.
+  let were = ''
+  let alone = () => true
+  $effect.pre(() => {
+    const now = beside
+    const swap = !!were && !!now
+    const changed = were !== now
+    were = now
+    if (!changed || !article?.isConnected) return
+    alone = () => !swap
+    if (swap) return
+    const after = glide([article, ...document.querySelectorAll<HTMLElement>('.book .docked, .book header .right')])
+    tick().then(after)
+  })
   // Gone to something kept: a phone shows the page again, a window keeps the list.
   function went(k: Kept) {
     if (wide && k.kind !== 'echo') return
@@ -701,7 +735,7 @@
 {#if missing}
   <div class="page plain"><h1 class="disp title">That book is not here</h1><button class="btn" style="margin-top:20px" onclick={() => go('/')}>Library</button></div>
 {:else if book}
-  <div class="book look-{look}" class:beside={!!beside} class:plain={plain && tab === 'read'} class:paged={paged && tab === 'read'}>
+  <div data-book={id} in:enter|global out:leave|global class="book look-{look}" class:beside={!!beside} class:plain={plain && tab === 'read'} class:paged={paged && tab === 'read'}>
     <div class="column">
       <div class="topfade"></div>
       <span class="quiet" aria-hidden="true">{book.title}</span>
@@ -710,14 +744,14 @@
         {#if wide}
           <span class="name">{book.title}</span>
         {:else}
-          <nav class="seg gl">{#each tabs as [t, label] (t)}<button class:on={tab === t} onclick={() => show(t)}>{label}</button>{/each}</nav>
+          <nav class="seg gl">{#each tabs as [t, label] (t)}<button class:on={tab === t} data-kept={t === 'kept' || undefined} onclick={() => show(t)}>{label}</button>{/each}</nav>
         {/if}
         <div class="right">
           {#if wide || tab !== 'chat'}
             <button class="rnd gl" aria-label="Chapters" title="Chapters" onclick={() => (sheet = 'chapters')}><List size={20} /></button>
             <button class="rnd gl" aria-label="How the page looks" onclick={() => (sheet = 'look')}><ALargeSmall size={20} /></button>
             <button class="rnd gl" aria-label={here.length ? 'Remove the bookmark' : 'Bookmark this page'} title="Bookmark" aria-pressed={!!here.length} onclick={bookmark}><Bookmark size={20} fill={here.length ? 'currentColor' : 'none'} /></button>
-            {#if wide}<button class="rnd gl" aria-label="Kept in this book" title="Kept" aria-pressed={keeping} onclick={() => (keeping = !keeping)}><Quote size={20} /></button>{/if}
+            {#if wide}<button class="rnd gl" data-kept aria-label="Kept in this book" title="Kept" aria-pressed={keeping} onclick={() => (keeping = !keeping)}><Quote size={20} /></button>{/if}
             {#if wide && wants.chat}<button class="rnd gl" aria-label={beside === 'chat' ? 'Hide chat' : 'Show chat'} onclick={() => ((split = beside !== 'chat'), (keeping = false))}><PanelRight size={20} /></button>{/if}
           {:else}
             <button class="rnd gl" aria-label="More" onclick={() => (sheet = 'more')}><Ellipsis size={20} /></button>
@@ -770,9 +804,9 @@
         {#if paged}
           <span class="left" aria-live="polite">{pages - page - 1 === 0 ? 'Last page of this chapter' : `${pages - page - 1} ${pages - page - 1 === 1 ? 'page' : 'pages'} left in this chapter`}</span>
         {/if}
-        <div class="bottomfade"></div>
+        <div class="veil" style="--tall:{dock}px"></div>
         {#if chapter && wants.voice}
-          <div class="docked">
+          <div class="docked" bind:clientHeight={dock}>
             {#if away}
               <div class="astray" transition:fade={{ duration: 180 }}>
                 <button class="gl" onclick={readHere}>Read from here</button>
@@ -787,9 +821,9 @@
     </div>
 
     {#if beside === 'chat'}
-      <aside in:fade={{ duration: 180 }}><Chat {book} {kept} {draft} inset changed={reloadKept} /></aside>
+      <aside transition:aside={{ alone }}><Chat {book} {kept} {draft} inset changed={reloadKept} /></aside>
     {:else if beside === 'kept'}
-      <aside class="keep" in:fade={{ duration: 180 }}>
+      <aside class="keep" transition:aside={{ alone }}>
         <div class="over"><h2 class="disp">Kept</h2><button class="rnd gl" aria-label="Close" onclick={() => (keeping = false)}><X size={20} /></button></div>
         {@render keepsakes()}
       </aside>
@@ -896,10 +930,14 @@
       <button class="btn" style="width:100%;margin-top:16px" onclick={saveNote}>Save</button>
     </Sheet>
   {/if}
-  {#if sharing}<ShareCard kept={sharing} {book} close={() => (sharing = null)} />{/if}
+  {#if sharing}<ShareCard kept={sharing} {book} from={marksOf(sharing.id).filter((w) => w.classList.contains('w'))} close={() => (sharing = null)} />{/if}
 {/if}
 
 <style>
+  /* The voice's light falls on the words. */
+  article {
+    position: relative;
+  }
   .book {
     --page: #000;
     --ink: #f1efeb;
@@ -908,12 +946,22 @@
   .beside {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 420px;
+    /* A panel on its way in is outside the window, not a reason to scroll. */
+    overflow-x: clip;
+  }
+  /* On its way out it holds its place at the edge, and the page has the room at once. */
+  .book > aside:global([inert]) {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 420px;
+    z-index: 2;
   }
   aside {
     position: sticky;
     top: 0;
     height: 100dvh;
-    overflow: auto;
+    overflow: clip auto;
     border-left: 1px solid var(--line);
     padding: 80px 24px 0;
     display: flex;
@@ -935,9 +983,10 @@
     background: linear-gradient(#000 82%, transparent);
   }
   .over h2 {
-    font-size: 27px;
+    font-size: var(--t-sub);
   }
   .column {
+    transition: background-color 0.6s, color 0.6s;
     position: relative;
     background: var(--page);
     color: var(--ink);
@@ -963,7 +1012,7 @@
     pointer-events: none;
   }
   .beside .topfade,
-  .beside .bottomfade,
+  .beside .veil,
   .beside .docked {
     right: 420px;
   }
@@ -986,7 +1035,7 @@
   header .name {
     flex: 1;
     font-weight: 600;
-    font-size: 15px;
+    font-size: var(--t-label);
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -1006,7 +1055,7 @@
       height: 40px;
     }
     header .seg {
-      font-size: clamp(13px, 3.75vw, 14.5px);
+      font-size: var(--t-small);
       padding: 3px;
     }
     header .seg > button {
@@ -1021,7 +1070,7 @@
   .pad {
     max-width: 660px;
     margin: 0 auto;
-    padding: calc(var(--top) + 76px) 24px calc(var(--bot) + 190px);
+    padding: calc(var(--top) + 76px) 24px calc(var(--bot) + 250px);
     overflow-wrap: break-word;
   }
   .pad {
@@ -1029,7 +1078,7 @@
     padding-bottom: 40px;
   }
   article h1 {
-    font-size: 36px;
+    font-size: var(--t-title);
     line-height: 1.05;
     margin-bottom: 18px;
   }
@@ -1062,7 +1111,7 @@
     display: flex;
     gap: 20px;
     font-family: 'Inter Variable';
-    font-size: 15px;
+    font-size: var(--t-label);
     margin-bottom: 18px;
   }
   .length button {
@@ -1074,7 +1123,7 @@
   }
   .lossy {
     font-family: 'Inter Variable';
-    font-size: 14.5px;
+    font-size: var(--t-small);
   }
   .waiting {
     animation: wait 1.8s ease-in-out infinite;
@@ -1095,16 +1144,6 @@
     color: inherit;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent);
   }
-  .bottomfade {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 150px;
-    background: linear-gradient(transparent, var(--page) 70%);
-    pointer-events: none;
-    z-index: 2;
-  }
   .docked {
     position: fixed;
     left: 0;
@@ -1114,8 +1153,6 @@
     max-width: 560px;
     margin: 0 auto;
     z-index: 6;
-    color: #f1efeb;
-    --fg: #f1efeb;
   }
   .astray {
     position: absolute;
@@ -1132,9 +1169,10 @@
     height: 40px;
     padding: 0 16px;
     border-radius: 20px;
-    font-size: 14.5px;
+    font-size: var(--t-small);
     font-weight: 600;
     white-space: nowrap;
+    color: #f1efeb;
     background: rgba(30, 30, 32, 0.94);
   }
   .hang {
@@ -1157,7 +1195,7 @@
     height: 46px;
     padding: 0 14px;
     border-radius: 14px;
-    font-size: 16px;
+    font-size: var(--t-text);
     text-align: left;
     transition: background-color 0.15s;
   }
@@ -1272,7 +1310,7 @@
     height: 46px;
     padding: 0 18px 0 14px;
     border-radius: 23px;
-    font-size: 14.5px;
+    font-size: var(--t-small);
     font-weight: 600;
     white-space: nowrap;
     color: #f1efeb;
@@ -1339,7 +1377,7 @@
   }
   .sizes output {
     min-width: 42px;
-    font-size: 14px;
+    font-size: var(--t-small);
     font-variant-numeric: tabular-nums;
   }
   .sizes button {
@@ -1361,7 +1399,7 @@
     border-radius: 20px;
     background: var(--page);
     color: var(--ink);
-    font-size: 13px;
+    font-size: var(--t-note);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1373,7 +1411,7 @@
     box-shadow: 0 0 0 2px #f1efeb;
   }
   .swatches span {
-    font-size: 26px;
+    font-size: var(--t-sub);
   }
   .look-night {
     --page: #000;
@@ -1420,9 +1458,6 @@
     --sel: rgba(0, 0, 0, 0.09);
     --mut: rgba(0, 0, 0, 0.58);
   }
-  .book:is(.look-paper, .look-sand, .look-clear, .look-strong) .docked {
-    --line: rgba(255, 255, 255, 0.16);
-  }
   .quiet {
     position: fixed;
     z-index: 1;
@@ -1430,7 +1465,7 @@
     left: 0;
     right: 0;
     text-align: center;
-    font-size: 13.5px;
+    font-size: var(--t-small);
     color: var(--mut);
     opacity: 0;
     pointer-events: none;
@@ -1502,7 +1537,7 @@
     box-sizing: border-box;
     height: 100dvh;
     overflow: hidden;
-    padding-bottom: calc(var(--bot) + 150px);
+    padding-bottom: calc(var(--bot) + 204px);
   }
   .paged .flow {
     position: relative;
@@ -1529,6 +1564,11 @@
       column-count: 2;
     }
   }
+  @media (max-height: 560px) and (min-width: 640px) {
+    .paged article {
+      padding-bottom: calc(var(--bot) + 150px);
+    }
+  }
   .left {
     position: fixed;
     z-index: 3;
@@ -1536,7 +1576,7 @@
     left: 0;
     right: 0;
     text-align: center;
-    font-size: 13.5px;
+    font-size: var(--t-small);
     color: var(--mut);
     pointer-events: none;
     opacity: 0;
@@ -1544,6 +1584,9 @@
   }
   .beside .left {
     right: 420px;
+  }
+  .plain .veil {
+    transform: translateY(calc(100% - 96px));
   }
   .plain .left {
     opacity: 1;

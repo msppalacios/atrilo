@@ -81,7 +81,7 @@
     background: var(--s2);
   }
   h1 {
-    font-size: 56px;
+    font-size: var(--t-number);
     line-height: 1.1;
   }
   .goal {
@@ -117,7 +117,7 @@
     transition: width 0.4s var(--ease-out);
   }
   .goal p {
-    font-size: 14.5px;
+    font-size: var(--t-small);
   }
   .totals {
     display: grid;
@@ -129,7 +129,7 @@
     display: grid;
   }
   .totals strong {
-    font-size: 20px;
+    font-size: var(--t-head);
     font-weight: 600;
   }
   /* In a window: the same one column, in the middle. Everything in it is as wide. */
@@ -139,9 +139,6 @@
       padding-block: var(--top) 40px;
       display: grid;
       align-content: safe center;
-    }
-    h1 {
-      font-size: 88px;
     }
     .art {
       gap: 10px;

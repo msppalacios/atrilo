@@ -227,7 +227,7 @@
 
 <style>
   .hint {
-    font-size: 14.5px;
+    font-size: var(--t-small);
     margin: 10px 0;
   }
   .get {

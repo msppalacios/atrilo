@@ -121,7 +121,7 @@
     <div class="s-page abs">
      <div class="s-head abs"></div><div class="s-tools abs"></div>
      <div class="s-col lit"></div>
-     <div class="s-dock abs gl"><span class="bar"><i></i></span><span>1:01 left</span><svg viewBox="0 0 24 24"><path d="M2 6c3-3 4 3 7 0s4 3 7 0 3 0 6 0M2 12c3-3 4 3 7 0s4 3 7 0 3 0 6 0M2 18c3-3 4 3 7 0s4 3 7 0 3 0 6 0" /></svg><span class="main"></span></div>
+     <div class="s-dock abs"><span class="bar"><i></i></span><p><span>0:00</span><span>Loomings</span><span>1:01</span></p><div><svg viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></svg><svg class="hop" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.750 9.750 0 0 0-6.740 2.740L3 8M3 3v5h5" /></svg><span class="main"></span><svg class="hop" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.520 0 4.930 1 6.740 2.740L21 8M21 3v5h-5" /></svg><b>1×</b></div></div>
     </div>
     <div class="s-chat abs">
      <div class="who"><img src={moby} alt=""><div><strong>Moby-Dick</strong><span>Answering from chapter 1</span></div></div>
@@ -130,9 +130,9 @@
      <div class="s-acts abs"><svg class="s-quote" viewBox="0 0 24 24"><path d="M17 6H3M21 12H8M21 18H8M3 12v6" style="display:none" /><path d="M5 7h4v5c0 3-1.500 4.500-4 5M5 7v5h4M15 7h4v5c0 3-1.500 4.500-4 5M15 7v5h4" /></svg><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg></div>
      <div class="s-composer abs gl"><span class="rnd" style="background:rgba(255,255,255,.085)"><svg viewBox="0 0 24 24"><path d="m21 11-9 9a6 6 0 0 1-8.500-8.500l9-9a4 4 0 0 1 5.700 5.700l-9 9a2 2 0 0 1-2.800-2.800l8.300-8.300" /></svg></span><span class="s-typed"></span><span class="s-send rnd" style="background:#f1efeb;color:#000"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" /></svg></span></div>
     </div>
-    <div class="s-kept abs"><div class="s-in"><h1 class="disp">Kept</h1><div class="kinds"><b>All</b><span>Highlights</span><span>Echoes</span></div>
-      <div class="s-k1 item"><div class="t lit"></div><div class="from"><img src={moby} alt="">Moby-Dick<span class="k">Echo</span></div></div>
-      <div class="s-k2 item"><div class="t lit"><span class="u">driving off the spleen</span></div><div class="from"><img src={moby} alt="">Moby-Dick<span class="k">Highlight</span></div></div></div></div>
+    <div class="s-kept abs"><div class="s-in"><div class="s-whose"><img src={moby} alt=""><div><h1 class="disp">Moby-Dick</h1><p>1 highlight, 1 echo</p></div></div>
+      <div class="s-k1 item"><svg viewBox="0 0 24 24"><path d="M5 7h4v5c0 3-1.500 4.500-4 5M5 7v5h4M15 7h4v5c0 3-1.500 4.500-4 5M15 7v5h4" /></svg><div class="t lit"></div></div>
+      <div class="s-k2 item"><svg class="hi" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3M22 12l-4.600 4.600a2 2 0 0 1-2.800 0l-5.200-5.200a2 2 0 0 1 0-2.800L14 4" /></svg><div class="t lit">driving off the spleen</div></div></div></div>
     <div class="s-short abs"><div class="s-shead abs"></div><canvas class="s-weave"></canvas><canvas class="s-words"></canvas><div class="s-long lit"></div><div class="s-brief lit"></div></div>
     <div class="s-toast abs gl">Kept as an Echo<b>Add a note</b></div>
     <div class="s-pop abs"></div>
@@ -323,6 +323,7 @@
     overflow: hidden;
   }
   :global(.story .s-col) {
+    isolation: isolate;
     position: absolute;
     top: 92px;
     width: 612px;
@@ -338,12 +339,8 @@
     margin-bottom: 14px;
   }
   :global(.story .w) {
+    transition: none;
     border-radius: 6px;
-  }
-  :global(.story .now) {
-    background: #ff8a63;
-    color: #1c0500;
-    box-shadow: 0 0 0 2px #ff8a63;
   }
   :global(.story .later) {
     opacity: .45;
@@ -373,39 +370,67 @@
     gap: 8px;
   }
   :global(.story .s-dock) {
-    height: 60px;
-    border-radius: 34px;
     width: 440px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 6px 6px 6px 22px;
-    top: 624px;
-    font-size: 13px;
-    color: #99968f;
+    top: 580px;
+    color: #f1efeb;
+  }
+  /* The page fades out under it. */
+  :global(.story .s-dock:before) {
+    content: '';
+    position: absolute;
+    inset: -56px -24px -240px;
+    background: linear-gradient(transparent, #000 50px);
+  }
+  :global(.story .s-dock > *) {
+    position: relative;
   }
   :global(.story .s-dock .bar) {
-    flex: 1;
-    height: 3px;
-    background: rgba(255,255,255,.12);
+    display: block;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255,255,255,.16);
     position: relative;
   }
   :global(.story .s-dock .bar i) {
     position: absolute;
     left: 0;
     top: 0;
-    height: 3px;
+    height: 4px;
+    border-radius: 2px;
     background: #f1efeb;
   }
+  :global(.story .s-dock p) {
+    display: flex;
+    justify-content: space-between;
+    margin: 9px 0 0;
+    font-size: 13px;
+    color: #99968f;
+  }
+  :global(.story .s-dock div) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 360px;
+    margin: 6px auto 0;
+  }
+  :global(.story .s-dock .hop) {
+    width: 30px;
+    height: 30px;
+    stroke-width: 1.6;
+  }
+  :global(.story .s-dock b) {
+    font-weight: 600;
+  }
   :global(.story .s-dock .main) {
-    width: 48px;
-    height: 48px;
-    border-radius: 24px;
-    background: #f1efeb;
-    color: #0b0b0b;
+    width: 56px;
+    height: 56px;
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+  :global(.story .s-dock .main svg) {
+    width: 38px;
+    height: 38px;
   }
   :global(.story .s-chat) {
     top: 0;
@@ -523,44 +548,41 @@
     position: absolute;
     top: 100px;
   }
-  :global(.story .s-kept h1) {
-    font-size: 36px;
-  }
-  :global(.story .kinds) {
+  :global(.story .s-whose) {
     display: flex;
-    gap: 32px;
-    font-size: 19px;
-    margin: 8px 0 18px;
-    color: #99968f;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 22px;
   }
-  :global(.story .kinds b) {
-    font-weight: 400;
-    color: #f1efeb;
+  :global(.story .s-whose img) {
+    width: 64px;
+    border-radius: 4px;
+  }
+  :global(.story .s-whose h1) {
+    font-size: 32px;
+  }
+  :global(.story .s-whose p) {
+    margin-top: 6px;
+    font-size: 14px;
+    color: #99968f;
   }
   :global(.story .item) {
-    padding: 18px 0;
-    border-bottom: 1px solid rgba(255,255,255,.1);
-  }
-  :global(.story .item .t) {
-    font-size: 22px;
-    line-height: 34px;
-  }
-  :global(.story .item .from) {
     display: flex;
-    gap: 10px;
-    align-items: center;
-    margin-top: 12px;
-    font-size: 14px;
+    gap: 16px;
+    padding: 14px 0;
   }
-  :global(.story .item img) {
+  :global(.story .item svg) {
+    flex: none;
     width: 18px;
-  }
-  :global(.story .item .k) {
-    margin-left: auto;
+    height: 34px;
     color: #99968f;
   }
-  :global(.story .s-kept .u) {
-    text-decoration-color: #ff8a63;
+  :global(.story .item .hi) {
+    color: #ffcf6b;
+  }
+  :global(.story .item .t) {
+    font-size: 20px;
+    line-height: 34px;
   }
   :global(.story .s-short) {
     inset: 0;
@@ -649,8 +671,8 @@
     font-size: 32px;
   }
   :global(.story.m .s-dock) {
-    width: 358px;
-    top: 492px;
+    width: 342px;
+    top: 452px;
   }
   :global(.story.m .s-chat) {
     width: 390px;

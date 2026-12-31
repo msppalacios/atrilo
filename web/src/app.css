@@ -23,8 +23,13 @@ html{background:#000;color-scheme:dark;overflow-x:clip}
 .desktop-app,.desktop-app body{overscroll-behavior:none}
 .desktop-app *{overscroll-behavior:contain}
 /* On a wide window the title, the tabs and the buttons share one row. */
+/* The sizes of type. Everything takes one of these, so that things of a kind are as large
+   as each other: a note, a small line, a label, text, a large line, a heading, a big heading,
+   a page's title, what a screen opens with, a line that is quoted, a number that is counted. */
+:root{--t-note:13px;--t-small:14px;--t-label:15px;--t-text:16px;--t-large:18px;--t-head:20px;--t-sub:26px;--t-title:32px;
+  --t-hero:clamp(32px,4.2vw,60px);--t-long:clamp(26px,3vw,44px);--t-quote:clamp(26px,3vw,44px);--t-number:72px}
 :root{--row:calc(var(--top) + 6px);--ease-out:cubic-bezier(.23,1,.32,1);--ease-in-out:cubic-bezier(.77,0,.175,1);--ease-drawer:cubic-bezier(.32,.72,0,1)}
-body{font-family:'Inter Variable',system-ui,sans-serif;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;letter-spacing:-.012em;font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent}
+body{font-family:'Inter Variable',system-ui,sans-serif;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;letter-spacing:-.012em;font-size:var(--t-text);line-height:1.4;-webkit-tap-highlight-color:transparent}
 button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit;background:none;border:0;outline:none}
 button{cursor:pointer;-webkit-user-select:none;user-select:none}
 button:disabled{opacity:.45;cursor:default}
@@ -39,26 +44,28 @@ p{text-wrap:pretty}
 .disp{font-family:'Bricolage Grotesque Variable',sans-serif;line-height:1.08;letter-spacing:-.035em;font-weight:700;text-wrap:balance}
 .lit{font-family:'Literata Variable',Georgia,serif;letter-spacing:-.014em}
 .mut{color:var(--mut)}
-h1.title{font-size:36px;line-height:1.05}
+h1.title{font-size:var(--t-title);line-height:1.05}
 .gl{background:var(--glo);backdrop-filter:blur(22px) saturate(1.7);box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 rgba(255,255,255,.16),0 18px 40px -14px rgba(0,0,0,.7)}
 .rnd{width:44px;height:44px;border-radius:22px;display:inline-flex;align-items:center;justify-content:center;flex:none;transition:transform .2s,background .2s}
-.rnd:active{transform:scale(.94)}
-.btn{min-height:54px;border-radius:27px;display:flex;align-items:center;justify-content:center;gap:9px;font-weight:600;font-size:17px;background:var(--btn);color:var(--btnfg);padding:0 26px;text-decoration:none;transition:transform .2s,opacity .2s}
-.btn:active{transform:scale(.98)}
-.btn.g{background:none;color:var(--fg);box-shadow:inset 0 0 0 1px rgba(255,255,255,.26)}
-.btn.s{min-height:44px;font-size:15px;padding:0 18px}
-.row{display:flex;align-items:center;gap:14px;min-height:64px;border-bottom:1px solid var(--line);width:100%;text-align:left;text-decoration:none;padding:8px 0}
+.rnd:active{transform:scale(.9)}
+.btn{min-height:48px;border-radius:24px;display:flex;align-items:center;justify-content:center;gap:9px;font-weight:600;font-size:var(--t-text);background:var(--btn);color:var(--btnfg);padding:0 22px;text-decoration:none;transition:transform .2s,opacity .2s}
+.btn:active{transform:scale(.97)}
+.btn.g{background:none;color:var(--fg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 26%,transparent)}
+.btn.s{min-height:38px;font-size:var(--t-label);padding:0 16px}
+/* A finger needs more room than a pointer. */
+@media (pointer:coarse){.btn.s{min-height:44px}}
+.row{display:flex;align-items:center;gap:14px;min-height:58px;border-bottom:1px solid var(--line);width:100%;text-align:left;text-decoration:none;padding:8px 0}
 .row .grow{flex:1;min-width:0}
 .val{display:flex;align-items:center;gap:5px;color:#bdbab4;text-align:right}
 .field{display:block;border-bottom:1px solid var(--line);padding:10px 0 9px;transition:border-color .2s}
 .field:focus-within{border-color:var(--fg)}
-.field>span{display:block;font-size:13.5px;color:var(--mut)}
-.field>input,.field>textarea{width:100%;font-size:17px;padding-top:6px;resize:none}
-.field>.pick{font-size:17px}
-.seg{display:inline-flex;padding:4px;border-radius:24px;font-size:15px;font-weight:600}
+.field>span{display:block;font-size:var(--t-small);color:var(--mut)}
+.field>input,.field>textarea{width:100%;font-size:var(--t-text);padding-top:6px;resize:none}
+.field>.pick{font-size:var(--t-text)}
+.seg{display:inline-flex;padding:4px;border-radius:24px;font-size:var(--t-label);font-weight:600}
 .seg>*{padding:9px 17px;border-radius:20px;color:var(--mut);transition:background .25s,color .25s;text-decoration:none}
 .seg>.on{background:var(--sel);color:var(--fg)}
-.tag{display:inline-flex;height:23px;align-items:center;padding:0 9px;border-radius:12px;background:var(--gl);font-size:12.5px;font-weight:600;white-space:nowrap}
+.tag{display:inline-flex;height:23px;align-items:center;padding:0 9px;border-radius:12px;background:var(--gl);font-size:var(--t-note);font-weight:600;white-space:nowrap}
 .page{min-height:100dvh;padding:var(--top) 20px calc(var(--bot) + 100px);max-width:680px;margin:0 auto}
 .page.plain{padding-bottom:calc(var(--bot) + 30px)}
 .head{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;margin-bottom:12px}
@@ -70,9 +77,9 @@ h1.title{font-size:36px;line-height:1.05}
 @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes appear{from{opacity:0}}
 /* What arrives after its screen, such as a fetched list, fades in rather than popping. */
-:where(.page,.column,.voices,.inner,.days,main ul)>*{animation:appear .26s var(--ease-out) backwards}
+:where(.voices,.inner,.days,main ul)>*{animation:appear .26s var(--ease-out) backwards}
 canvas,img{animation:appear .3s var(--ease-out) backwards}
-@media (min-width:900px){.page{padding-top:96px;padding-bottom:60px}.page.tabs{max-width:none;padding-top:var(--row);padding-left:56px;padding-right:56px}.page.tabs>.head{min-height:48px;margin-bottom:40px}.settings>.page{max-width:none;margin:0;padding-top:calc(var(--top) + 72px);padding-left:calc(260px + max(40px,(100% - 940px) / 2));padding-right:max(40px,(100% - 940px) / 2)}.settings>.page>.head{display:none}.settings>.page>.lead{font-size:15.5px;margin-bottom:18px}}
+@media (min-width:900px){.page{padding-top:96px;padding-bottom:60px}.page.tabs{max-width:none;padding-top:var(--row);padding-left:56px;padding-right:56px}.page.tabs>.head{min-height:48px;margin-bottom:40px}.settings>.page{max-width:none;margin:0;padding-top:calc(var(--top) + 72px);padding-left:calc(260px + max(40px,(100% - 940px) / 2));padding-right:max(40px,(100% - 940px) / 2)}.settings>.page>.head{display:none}.settings>.page>.lead{font-size:var(--t-label);margin-bottom:18px}}
 @media (max-width:899px){.wide{display:none}}
 @media (prefers-reduced-motion:reduce){.in{animation-name:appear}*,*:before,*:after{animation-iteration-count:1!important;transition-property:opacity,color,background-color,border-color!important}}
 /* Over a pale cover's light, what is written is dark. */
@@ -85,10 +92,32 @@ canvas,img{animation:appear .3s var(--ease-out) backwards}
 :root [data-pale]>.inner .foot.foot :is(strong,small,.mut){color:#1c1710}
 :root [data-pale]>.inner .foot.foot .plus{box-shadow:inset 0 0 0 1.5px rgba(28,23,16,.3)}
 :root [data-pale]>.inner .foot.foot .ticks i:not(.on){background:rgba(28,23,16,.16)}
+.settings{--side:20px}
+/* A part of Settings that opens with a light of its own, from edge to edge. */
+.settings .lead-in{margin-bottom:30px}
+.settings .front{margin:calc(-1*var(--top)) -20px 26px}
+@media (min-width:900px){.settings{--side:max(40px,calc((100vw - 940px)/2))}.settings .front{margin:calc(-1*(var(--top) + 72px)) calc(-1*var(--side)) 34px}.settings .front .head{display:none}.settings .lead-in .head{display:none}.settings .front header{border-radius:0 0 0 40px}.settings .front header>.on{padding:calc(var(--top) + 60px) var(--side) 40px}}
 .settings .lead,.page>.lead{margin-bottom:18px}
+.settings :where(.page>h2:not(.mut)){font-size:var(--t-head);font-weight:600;letter-spacing:-.02em;margin:34px 0 12px}
+/* What plays the book stands on the page itself, in the page's own colors. The page
+   fades out under it, as high as it is, also while it is open. */
+.docked{--mut:color-mix(in srgb,var(--fg) 58%,transparent);--line:color-mix(in srgb,var(--fg) 16%,transparent);--sel:color-mix(in srgb,var(--fg) 15%,transparent);--gl:color-mix(in srgb,var(--fg) 8%,transparent);--btn:var(--fg);--btnfg:var(--page,#000)}
+.docked .val{color:var(--mut)}
+.veil{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tall,0px) + var(--rest) + 84px);background:linear-gradient(transparent,color-mix(in srgb,var(--page,#000) 70%,transparent) 40px,var(--page,#000) 76px);pointer-events:none;z-index:2;transition:transform .28s var(--ease-out)}
 /* A setup screen: what it is about, then what to choose. In a window, side by side. */
 .halves{display:grid;gap:26px;width:100%}
 .halves>header{display:grid;gap:10px;align-content:start}
-.halves h1{font-size:36px;margin-bottom:4px}
-.halves .sub,.halves .lead{display:block;color:rgba(255,255,255,.66);font-size:15px}
-@media (min-width:900px){.halves{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(48px,6vw,84px);align-items:center;max-width:1120px;margin-left:auto;margin-right:auto}.halves h1{font-size:clamp(40px,3.8vw,52px);line-height:1.04;margin-bottom:10px}.halves>header>.sub,.halves>header>.lead{font-size:17px;line-height:1.5;max-width:440px}}
+.halves h1{font-size:var(--t-title);margin-bottom:4px}
+.halves .sub,.halves .lead{display:block;color:rgba(255,255,255,.66);font-size:var(--t-label)}
+@media (min-width:900px){.halves{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(48px,6vw,84px);align-items:center;max-width:1120px;margin-left:auto;margin-right:auto}.halves h1{font-size:var(--t-long);line-height:1.04;margin-bottom:10px}.halves>header>.sub,.halves>header>.lead{font-size:var(--t-text);line-height:1.5;max-width:440px}}
+/* Words a voice is reading: ink that lights itself. A word catches light as it is said and
+   cools slowly behind the voice, and the next one already begins to come up. Nothing is
+   ever laid over the letters. */
+.w{--hot:#fff;--ember:rgba(255,150,96,.95);--halo:rgba(255,120,70,.5);transition:color 1.9s cubic-bezier(.2,.6,.4,1),text-shadow 1.9s cubic-bezier(.2,.6,.4,1),opacity .3s}
+.w.now{color:var(--hot);text-shadow:0 0 .08em rgba(255,214,186,.4),0 0 .5em var(--ember),0 0 1.3em var(--halo);transition:color .12s ease-out,text-shadow .16s ease-out}
+.w.now.line{text-shadow:0 0 .6em rgba(255,150,96,.5);transition:color .4s calc(var(--i)*26ms),text-shadow .5s calc(var(--i)*26ms)}
+.w.soon{color:color-mix(in srgb,currentColor 78%,transparent);transition:color .3s ease-out}
+.w.later{color:color-mix(in srgb,currentColor 50%,transparent);transition:color .5s ease-out}
+:is(.look-paper,.look-sand,.look-clear,.look-strong) .w{--hot:#a8360f}
+:is(.look-paper,.look-sand,.look-clear,.look-strong) .w.now{text-shadow:0 0 .55em rgba(226,96,44,.42)}
+@media (prefers-reduced-motion:reduce){.w,.w.now,.w.now.line{transition-duration:.01s;transition-delay:0s}}

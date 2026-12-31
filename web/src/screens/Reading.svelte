@@ -5,6 +5,7 @@
   import { looks, spacing, spacings } from '../lib/looks'
   import { oops } from '../lib/toast.svelte'
   import Head from '../ui/Head.svelte'
+  import LivePage from '../ui/LivePage.svelte'
   import Setting from '../ui/Setting.svelte'
   import Pick from '../ui/Pick.svelte'
   import Toggle from '../ui/Toggle.svelte'
@@ -12,11 +13,15 @@
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
   let size = $derived(Number(app.settings.size ?? 20))
   let look = $derived(app.settings.theme ?? 'night')
+  let from = $state<HTMLElement>()
   const save = (values: Record<string, string>) => set(values).catch(oops)
 </script>
 
-<main class="page plain">
-  <Head title="Reading" fallback="/" />
+<main class="page plain both">
+  <Head fallback="/settings" />
+  <div class="live"><LivePage {from} /></div>
+  <div class="set">
+  <h1 class="disp title" style="margin-bottom:12px">Reading</h1>
   <p class="mut lead">How pages look and what Atrilo does while you read.</p>
 
   <h2>Page</h2>
@@ -33,7 +38,7 @@
   </Setting>
   <Setting title="Color" about="The page’s background and text.">
     {#each looks as l (l.id)}
-      <button class="swatch" class:on={look === l.id} style="background:{l.page};color:{l.ink}" aria-label={l.name} aria-pressed={look === l.id} title={l.name} onclick={() => save({ theme: l.id })}>Aa</button>
+      <button class="swatch" class:on={look === l.id} style="background:{l.page};color:{l.ink}" aria-label={l.name} aria-pressed={look === l.id} title={l.name} onclick={(e) => ((from = e.currentTarget), save({ theme: l.id }))}>Aa</button>
     {/each}
   </Setting>
 
@@ -50,11 +55,52 @@
     {/if}
     <Toggle on={app.settings.streaks !== 'no'} label="Reading days" change={(on) => save({ streaks: on ? 'yes' : 'no' })} />
   </Setting>
+  </div>
 </main>
 
 <style>
+  main > :global(.head) {
+    position: relative;
+    z-index: 3;
+  }
+  .live {
+    position: sticky;
+    top: calc(var(--top) + 4px);
+    z-index: 2;
+    height: 270px;
+    margin-bottom: 18px;
+    border-radius: 26px;
+    background: #000;
+    box-shadow: 0 0 0 30px #000;
+    clip-path: inset(-30px 0 0);
+  }
+  @media (min-width: 900px) {
+    .live {
+      margin-top: -44px;
+    }
+  }
+  @media (min-width: 1180px) {
+    :global(.settings) > .both {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 56px;
+      padding: 0 28px 60px 316px;
+    }
+    .live {
+      order: 2;
+      top: 28px;
+      height: calc(100vh - 56px);
+      margin: 28px 0 0;
+      box-shadow: none;
+      clip-path: none;
+    }
+    .set {
+      padding-top: calc(var(--top) + 72px);
+      max-width: 640px;
+    }
+  }
   h2 {
-    font-size: 16px;
+    font-size: var(--t-text);
     font-weight: 600;
     padding: 26px 0 10px;
     border-bottom: 1px solid var(--line);
@@ -64,7 +110,7 @@
     accent-color: var(--fg);
   }
   output {
-    font-size: 13.5px;
+    font-size: var(--t-small);
     width: 40px;
   }
   .reset:disabled {
@@ -74,7 +120,7 @@
     width: 34px;
     height: 34px;
     border-radius: 17px;
-    font-size: 13px;
+    font-size: var(--t-note);
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
   }
   .swatch.on {
@@ -87,6 +133,6 @@
     padding: 0 12px 0 14px;
     border-radius: 9px;
     background: rgba(255, 255, 255, 0.07);
-    font-size: 14.5px;
+    font-size: var(--t-small);
   }
 </style>

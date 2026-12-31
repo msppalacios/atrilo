@@ -156,7 +156,7 @@
     background: rgba(24, 24, 26, 0.92);
   }
   h2 {
-    font-size: 27px;
+    font-size: var(--t-sub);
     margin-bottom: 10px;
   }
   .middle {
@@ -189,7 +189,7 @@
     align-items: center;
     margin: 0;
     padding: 0 calc(var(--icon) + 4px) 0 20px;
-    font-size: 14.5px;
+    font-size: var(--t-small);
     font-weight: 600;
     color: #b8b4ac;
   }
@@ -224,7 +224,7 @@
     border: 0;
     border-radius: 14px;
     gap: 13px;
-    font-size: 16px;
+    font-size: var(--t-text);
     transition: background-color 0.15s;
   }
   .body :global(button.row > svg:first-child) {

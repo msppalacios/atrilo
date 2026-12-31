@@ -2,6 +2,7 @@
   import { copy as copyText } from '../lib/copy'
   import { ArrowUp, Check, Copy, Paperclip, Quote } from '@lucide/svelte'
   import { tick } from 'svelte'
+  import { calm, keepInto, MOVE, wordsIn } from '../lib/motion'
   import { get, patch, post, stream } from '../lib/api'
   import { go } from '../lib/router.svelte'
   import { oops, say } from '../lib/toast.svelte'
@@ -18,7 +19,7 @@
   $effect(() => {
     if (!draft.text) return
     question = draft.text
-    tick().then(() => field?.focus())
+    tick().then(() => field?.focus({ preventScroll: true }))
   })
   let answer = $state('')
   let asking = $state(false)
@@ -51,11 +52,16 @@
 
   async function scroll(smooth = true) {
     await tick()
-    end?.scrollIntoView({ block: 'end', behavior: smooth ? 'smooth' : 'auto' })
+    // Down only: a panel still on its way in would be pulled sideways into view.
+    if (!end) return
+    let box = end.parentElement
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+    box ??= document.documentElement
+    box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
   }
 
-  async function ask(e: Event) {
-    e.preventDefault()
+  async function ask(e?: Event) {
+    e?.preventDefault()
     const q = question.trim()
     if (!q || asking) return
     asking = true
@@ -63,7 +69,9 @@
     answer = ''
     const extra = attached
     attached = []
-    messages.push({ id: 0, role: 'user', content: q })
+    const typed = field?.getBoundingClientRect()
+    fresh = messages.push({ id: 0, role: 'user', content: q }) - 1
+    sent(typed)
     scroll()
     let failed = ''
     let id = 0
@@ -73,10 +81,8 @@
         `/books/${book.id}/chat`,
         { question: q, underlines: extra.filter((k) => k.kind === 'underline').map((k) => k.id), echoes: extra.filter((k) => k.kind === 'echo').map((k) => k.id) },
         (event, data) => {
-          if (event === 'piece') {
-            answer += data
-            scroll(false)
-          } else if (event === 'done') id = data.id
+          if (event === 'piece') answer += data
+          else if (event === 'done') id = data.id
           else if (event === 'failed') failed = data
         },
         abort.signal,
@@ -84,7 +90,10 @@
     } catch (e) {
       failed = (e as Error).message
     }
-    if (answer) messages.push({ id, role: 'assistant', content: answer })
+    // The last words are let in before the answer takes its place.
+    while (shown < words.length) await new Promise((r) => setTimeout(r, 40))
+    if (answer) await new Promise((r) => setTimeout(r, 420))
+    if (answer) settled = messages.push({ id, role: 'assistant', content: answer }) - 1
     else {
       messages.pop()
       question = q
@@ -96,6 +105,32 @@
     scroll()
   }
 
+  // An answer is let in at the pace of a voice, however unevenly it arrives.
+  let fresh = $state(-1)
+  let settled = $state(-1)
+  let shown = $state(0)
+  let words = $derived(answer.match(/\S+\s*/g) ?? [])
+  $effect(() => {
+    if (!asking) return void (shown = 0)
+    const beat = setInterval(() => {
+      if (shown < words.length) {
+        shown += words.length - shown > 30 ? 2 : 1
+        scroll(false)
+      }
+    }, 46)
+    return () => clearInterval(beat)
+  })
+
+  // What was typed leaves the field and becomes the question above it.
+  async function sent(from?: DOMRect) {
+    await tick()
+    const bubble = document.querySelector<HTMLElement>('.me.sent')
+    if (!bubble || !from || calm()) return
+    await new Promise(requestAnimationFrame)
+    const to = bubble.getBoundingClientRect()
+    bubble.animate({ transform: [`translate(${from.left - 17 - to.left}px,${from.top + from.height / 2 - to.top - to.height / 2}px)`, 'none'], backgroundColor: ['rgba(27,27,29,0)', '#1b1b1d'] }, { duration: 560, easing: MOVE })
+  }
+
   async function echo(m: Message) {
     try {
       const made = await post<{ id: number }>('/echoes', { message: m.id })
@@ -103,6 +138,8 @@
       // The same ink that says it was kept offers to write beside it.
       say('Kept as an Echo', 6000, { label: 'Add a note', run: () => ((note = ''), (noting = made.id)) })
       changed()
+      const line = [...document.querySelectorAll<HTMLElement>('.answer')].find((a) => a.textContent === m.content)
+      if (line) keepInto(wordsIn([line]), document.querySelector<HTMLElement>('header [data-kept]'))
     } catch (e) {
       oops(e)
     }
@@ -135,23 +172,23 @@
 
   {#each messages as m, i (i)}
     {#if m.role === 'user'}
-      <p class="me in">{m.content}</p>
+      <p class="me" class:sent={i === fresh} class:in={i !== fresh}>{m.content}</p>
     {:else}
-      <div class="in">
+      <div class:in={i !== settled}>
         <p class="lit answer">{m.content}</p>
-        <div class="acts">
+        <div class="acts" class:late={i === settled}>
           <button aria-label="Keep this answer" class:kept={echoed.includes(m.id)} onclick={() => echo(m)} disabled={!m.id}><Quote size={20} /></button>
           <button aria-label="Copy" onclick={() => copy(m.content)}><Copy size={19} /></button>
         </div>
       </div>
     {/if}
   {/each}
-  {#if asking}<p class="lit answer">{answer || '…'}</p>{/if}
+  {#if asking}<p class="lit answer">{#each words.slice(0, shown) as w, i (i)}<span class="said">{w}</span>{/each}{#if !shown}<i class="thinking" role="status" aria-label="Reading"></i>{/if}</p>{/if}
 
   {#if ready === false}
     <div class="need">
       <p>Chat needs a model. Free ones work.</p>
-      <button class="btn s" onclick={() => go('/settings/services')}>Add a model</button>
+      <button class="btn s" onclick={() => go('/settings/models')}>Add a model</button>
     </div>
   {/if}
   <div bind:this={end} class="end"></div>
@@ -216,7 +253,7 @@
     font-weight: 500;
   }
   .who span {
-    font-size: 14px;
+    font-size: var(--t-small);
   }
   .me {
     align-self: flex-end;
@@ -228,10 +265,45 @@
     overflow-wrap: anywhere;
   }
   .answer {
-    font-size: 20px;
+    font-size: var(--t-head);
     line-height: 32px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .said {
+    animation: said 1.1s var(--ease-out) backwards;
+  }
+  @keyframes said {
+    from {
+      opacity: 0;
+      color: var(--acc);
+      text-shadow: 0 0 16px var(--acc);
+    }
+    35% {
+      opacity: 1;
+      color: #ffd9c7;
+    }
+  }
+  /* A line of light while the book is looked through. */
+  .thinking {
+    display: inline-block;
+    width: 132px;
+    height: 3px;
+    border-radius: 2px;
+    vertical-align: middle;
+    background: linear-gradient(90deg, transparent, var(--acc) 45%, #ffd9c7 55%, transparent) 0 0 / 200% 100%;
+    animation: look 1.5s ease-in-out infinite alternate;
+  }
+  @keyframes look {
+    from {
+      background-position: 140% 0;
+    }
+    to {
+      background-position: -40% 0;
+    }
+  }
+  .late {
+    animation: in 0.5s var(--ease-out) backwards;
   }
   .acts {
     display: flex;
