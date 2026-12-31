@@ -22,7 +22,7 @@ static void watch(WKWebView *v) {
     if (!beat || beat.timeIntervalSinceNow > -3 || looks >= 3) return;
     beat = [NSDate dateWithTimeIntervalSinceNow:20];
     looks++;
-    NSString *look = @"for p in $(pgrep -f 'com.apple.WebKit.(WebContent|GPU)'); do sample $p 1 -mayDie 2>/dev/null | awk '/^Process:/||/^Call graph/,/^Total number/' | cut -c1-220 | head -${LINES_EACH:-70} | sed 's/^/STILL /'; done 1>&2";
+    NSString *look = @"for p in $(pgrep -f 'com.apple.WebKit.(WebContent|GPU)'); do sample $p 1 -mayDie -file /tmp/still.$p >/dev/null 2>&1; awk '/^Process:/||/^Call graph/,/^Total number/' /tmp/still.$p | cut -c1-220 | head -${LINES_EACH:-70} | sed 's/^/STILL /'; done 1>&2";
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
     task.arguments = @[@"-c", look];
