@@ -110,7 +110,7 @@
 {#if found.length > room}<div use:near class="end"></div>{/if}
 
 {#if open}
-  <Sheet close={() => (open = null)} title={open.text}>
+  <Sheet close={() => (open = null)}>
     <button class="row" onclick={() => visit(open!)}>{#if open.kind === 'echo'}<MessageCircle size={20} />{:else}<BookOpen size={20} />{/if}<span class="grow">{open.kind === 'echo' ? 'Go to the chat' : 'Go to the page'}</span></button>
     {#if copies}<button class="row" onclick={() => copy(open!)}><Copy size={20} /><span class="grow">Copy</span></button>{/if}
     {#if open.kind !== 'bookmark'}
