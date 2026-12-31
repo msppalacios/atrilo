@@ -37,7 +37,7 @@ Type `yes` if asked, then the password (it does not show as you type).
 4. Put the number of the [latest release](https://github.com/msppalacios/atrilo/releases/latest) in the first line, then run the lines one at a time:
 
 ```sh
-V=0.5.0
+V=0.6.0
 ARCH=$(dpkg --print-architecture)
 sudo apt update && sudo apt upgrade -y
 wget https://github.com/msppalacios/atrilo/releases/download/v$V/atrilo-server-$V-linux-$ARCH.deb
