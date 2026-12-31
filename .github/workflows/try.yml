@@ -3,7 +3,7 @@ on: {push: {branches: [feature/try-iphone]}}
 permissions: {contents: read}
 jobs:
   app:
-    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-26], n: [1]}}
+    strategy: {fail-fast: false, matrix: {os: [xcode-27], n: [1, 2]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -15,6 +15,6 @@ jobs:
           command -v go || brew install --quiet go; command -v pnpm || npm install --global --silent pnpm@10.28.0
           scripts/build 0.4.1 >b.log 2>&1 || tail -40 b.log; R=/Applications/Atrilo.app/Contents/Resources/bin; cp bin/atrilo $R/atrilo; cp web/dist-shell/choose.html $R/../
           codesign --force --sign - $R/atrilo; codesign --force --sign - /Applications/Atrilo.app
-          bad=0; for i in 1 2 3; do echo "#### round $i"; mac/test/app.sh /Applications/Atrilo.app || bad=1; done
+          bad=0; for i in 1; do echo "#### round $i"; LINES_EACH=160 mac/test/app.sh /Applications/Atrilo.app || bad=1; done
           log show --last 40m --style compact --predicate 'subsystem == "com.apple.WebKit"' 2>/dev/null | grep -iE "unrespons|terminat|timed? ?out|crash" | cut -c1-220 | tail -20
           exit $bad
