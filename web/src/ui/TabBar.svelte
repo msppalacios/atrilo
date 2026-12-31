@@ -83,7 +83,6 @@
     z-index: 8;
   }
   nav {
-    view-transition-name: tabs;
     position: fixed;
     left: 16px;
     right: 16px;

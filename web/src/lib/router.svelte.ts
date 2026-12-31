@@ -9,14 +9,34 @@ const sync = () => {
   route.path = here()
   route.hash = location.hash
 }
-// The old screen fades into the new one, where the browser can do that.
-function change(move: () => void) {
-  if (!document.startViewTransition) return move()
-  document.startViewTransition(async () => {
-    move()
-    await tick()
-  })
+// What fades when the screen changes: all of it but the tabs, or, between two
+// parts of Settings, only the part beside the list.
+const SCREEN = '#app > :not(nav, .fade, [role=status], dialog)'
+const PART = '.settings > main'
+const inSettings = () => route.path.startsWith('/settings')
+// The reading, the chat and what is kept of one book are one screen.
+const place = (path: string) => /^\/book\/\d+(?!.*\/finished)/.exec(path)?.[0] ?? path
+
+function fade(which: string, from: number, to: number, ms: number) {
+  return [...document.querySelectorAll(which)].map((el) => el.animate({ opacity: [from, to] }, { duration: ms, easing: 'cubic-bezier(.23,1,.32,1)', fill: to ? 'none' : 'forwards' }))
 }
+
+// The old screen fades out, then the new one in. Not with the browser's view
+// transitions: they take a picture of the page, and WebKit can stand still for
+// 15 seconds taking one of a canvas drawn with WebGL.
+async function change(move: () => void) {
+  if (place(route.path) === place(here())) return move()
+  const within = inSettings() && here().startsWith('/settings') && document.querySelector(PART)
+  const which = within ? PART : SCREEN
+  const gone = fade(which, 1, 0, 90)
+  // A page out of sight does not animate, so this does not wait for the animation.
+  await new Promise((done) => setTimeout(done, 90))
+  move()
+  await tick()
+  gone.forEach((a) => a.cancel())
+  fade(which, 0, 1, 220)
+}
+
 // A swipe back that the browser has already animated is not animated again.
 addEventListener('popstate', (e) => (e.hasUAVisualTransition ? sync() : change(sync)))
 
