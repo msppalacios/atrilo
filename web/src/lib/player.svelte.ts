@@ -7,6 +7,7 @@ import { app, coverURL } from './app.svelte'
 import { fetched } from './download'
 import { finish } from './finish'
 import { at } from './base'
+import { heard, take, untake } from './spent'
 import { oops } from './toast.svelte'
 import type { Chapter, FullBook, Mark } from './types'
 
@@ -42,10 +43,9 @@ let short = false
 let file = ''
 let timer: ReturnType<typeof setInterval> | undefined
 
-// Two ways to play a stream. The page can fetch it, as it does everything else,
-// or the system's own player can: that one keeps going on a phone with its
-// screen locked, but asks for the sound from outside the page, where a firewall
-// or a proxy on a computer may stop it. So phones start with the system's and
+// Two ways to play a stream: the page fetches it, or the system's own player
+// does. The system's keeps going on a phone with its screen locked, but gives up
+// if the first sentence takes 20 seconds. So phones start with the system's and
 // computers with the page's, and each has the other to turn to.
 type Way = 'page' | 'system'
 const handheld = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
@@ -149,7 +149,6 @@ export async function play(book: FullBook, block: number) {
   start = block
   idle = 0
   clearTimeout(primer)
-  watchStart()
   // Unlock audio while still inside the tap.
   audio.play().catch(() => {})
   // What is saved on this device is the full text: in short it is only for
@@ -263,6 +262,11 @@ async function poll() {
 const place = (m: Mark) => (short ? (m.a ?? 0) : m.b)
 
 function follow() {
+  if (!audio.paused && audio.readyState > 2) {
+    heard()
+    // A long paragraph is still time listened.
+    if (saved >= 0 && player.book && Date.now() - sentAt > 60_000) save(saved, true)
+  }
   if (player.sleep && Date.now() > player.sleep) {
     player.sleep = 0
     audio.pause()
@@ -296,12 +300,15 @@ function follow() {
   }
 }
 
+let sentAt = 0
 // Saves the place. A library on this computer may answer that its menu asked
 // for a pause.
 function save(block: number, playing: boolean) {
-  put<{ pause?: boolean }>(`/books/${player.book!.id}/position`, { block, playing }, patience.short).then(
+  sentAt = Date.now()
+  const spent = take()
+  put<{ pause?: boolean }>(`/books/${player.book!.id}/position`, { block, playing, spent }, patience.short).then(
     (r) => r?.pause && audio.pause(),
-    () => {},
+    () => untake(spent),
   )
 }
 
@@ -391,6 +398,9 @@ export function sleepFor(choice: number | 'chapter', c?: Chapter) {
   if (choice !== 'chapter') c = undefined
   player.until = c ? c.first + c.count : 0
 }
+
+/** Pauses what is playing, or stops waiting for it. */
+export const pause = () => (player.loading && !player.playing ? stop() : audio.pause())
 
 export function toggle() {
   // Pressed while the voice is still starting: stop waiting for it.

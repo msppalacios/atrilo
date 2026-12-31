@@ -9,7 +9,7 @@ import (
 
 type keptRow struct {
 	ID      int64  `json:"id"`
-	Kind    string `json:"kind"` // underline or echo
+	Kind    string `json:"kind"` // underline, echo or bookmark
 	Book    int64  `json:"book"`
 	Title   string `json:"title"`
 	Author  string `json:"author"`
@@ -18,15 +18,27 @@ type keptRow struct {
 	Text    string `json:"text"`
 	Note    string `json:"note"`
 	Asked   string `json:"question"` // for an echo
+	Chapter string `json:"chapter"`  // where it is; an echo is from no page
+	Place   int    `json:"place"`    // its order in the book, -1 for an echo
 	Created int64  `json:"created"`
 }
 
 func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
+	// A highlight from the book in short is numbered by its chapter.
 	rows, err := s.Store.DB.Query(`
-		SELECT k.id, 'underline', b.id, b.title, b.author, k.block, k.short, k.text, k.note, '', k.created FROM underlines k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
-		UNION ALL
-		SELECT k.id, 'echo', b.id, b.title, b.author, 0, 0, k.text, k.note, k.question, k.created FROM echoes k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
-		ORDER BY 11 DESC`, u.ID)
+		SELECT k.id, k.kind, b.id, b.title, b.author, k.block, k.short, k.text, k.note, k.question, k.created,
+			coalesce(c.title, ''), iif(k.kind = 'echo', -1, iif(k.short, coalesce(c.first, 0), k.block))
+		FROM (
+			SELECT id, 'underline' AS kind, book_id, block, short, text, note, '' AS question, created FROM underlines WHERE user_id = ?1
+			UNION ALL
+			SELECT id, 'echo', book_id, 0, 0, text, note, question, created FROM echoes WHERE user_id = ?1
+			UNION ALL
+			SELECT m.id, 'bookmark', m.book_id, m.block, 0, substr(coalesce((SELECT text FROM blocks WHERE book_id = m.book_id AND n >= m.block AND kind != 'img' ORDER BY n LIMIT 1), ''), 1, 160), '', '', m.created
+			FROM bookmarks m WHERE m.user_id = ?1
+		) k JOIN books b ON b.id = k.book_id
+		LEFT JOIN chapters c ON c.book_id = k.book_id AND k.kind != 'echo' AND c.n = iif(k.short, k.block / 1000,
+			(SELECT n FROM chapters WHERE book_id = k.book_id AND first <= k.block ORDER BY first DESC LIMIT 1))
+		ORDER BY k.created DESC, k.id DESC`, u.ID)
 	if err != nil {
 		return err
 	}
@@ -34,7 +46,7 @@ func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
 	out := []keptRow{}
 	for rows.Next() {
 		var k keptRow
-		if err := rows.Scan(&k.ID, &k.Kind, &k.Book, &k.Title, &k.Author, &k.Block, &k.Short, &k.Text, &k.Note, &k.Asked, &k.Created); err != nil {
+		if err := rows.Scan(&k.ID, &k.Kind, &k.Book, &k.Title, &k.Author, &k.Block, &k.Short, &k.Text, &k.Note, &k.Asked, &k.Created, &k.Chapter, &k.Place); err != nil {
 			return err
 		}
 		out = append(out, k)

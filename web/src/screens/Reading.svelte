@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RotateCcw } from '@lucide/svelte'
   import { app, set } from '../lib/app.svelte'
+  import { GOALS } from '../lib/days'
   import { looks, spacing, spacings } from '../lib/looks'
   import { oops } from '../lib/toast.svelte'
   import Head from '../ui/Head.svelte'
@@ -49,7 +50,7 @@
   <Setting title="Reading days" about="Count the days you reach your daily goal and show them in your library.">
     {#if app.settings.streaks !== 'no'}
       <select value={app.settings.goal ?? '10'} aria-label="Daily goal" onchange={(e) => save({ goal: e.currentTarget.value })}>
-        {#each ['5', '10', '15', '20', '30', '45', '60', '90', '120'] as g (g)}<option value={g}>{g} min</option>{/each}
+        {#each GOALS as g (g)}<option value={String(g)}>{g} min</option>{/each}
       </select>
     {/if}
     <Toggle on={app.settings.streaks !== 'no'} label="Reading days" change={(on) => save({ streaks: on ? 'yes' : 'no' })} />

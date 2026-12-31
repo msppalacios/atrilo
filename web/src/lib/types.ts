@@ -13,7 +13,7 @@ export type Short = { n: number; kind: string; text: string; at: number }
 export type Bookmark = { id: number; block: number; text: string; chapter: string; created: number }
 export type Block = { n: number; kind: 'p' | 'h' | 'quote' | 'li' | 'img'; text: string; src?: string }
 export type Kept = {
-  id: number; kind: 'underline' | 'echo'; book: number; title: string; author: string; block: number; text: string; note: string; question?: string; created: number; short?: boolean
+  id: number; kind: 'underline' | 'echo' | 'bookmark'; book: number; title: string; author: string; block: number; chapter: string; place: number; text: string; note: string; question?: string; created: number; short?: boolean
 }
 export type Sent = { id: number; from: string; kind: 'underline' | 'echo'; title: string; author: string; text: string; created: number; short?: boolean }
 export type Message = { id: number; role: 'user' | 'assistant'; content: string }
