@@ -45,6 +45,3 @@ bytes=$(call "$url/api/play/$play/s00000.ts" | wc -c)
 call -d '{"voice":"af_bella"}' "$url/api/voices/download" >/dev/null
 call -X PUT -d '{"voice":"af_bella"}' "$url/api/settings" >/dev/null
 echo "read aloud: ok ($bytes bytes in the first piece)"
-# Then whatever else should see the running server: SMOKE_THEN=<program>, given
-# the address on this machine and the book.
-[[ -z ${SMOKE_THEN:-} ]] || "$SMOKE_THEN" "http://127.0.0.1:${url##*:}" "$book"

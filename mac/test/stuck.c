@@ -1,4 +1,4 @@
-// Loaded into Atrilo's server by scripts/smoke: every copy the server makes of
+// Loaded into Atrilo's server by mac/test/app.sh: every copy the server makes of
 // itself hangs, as Apple's libraries can make one do (go.dev/issue/56784).
 // Atrilo must not notice, because it never makes one.
 #include <pthread.h>
