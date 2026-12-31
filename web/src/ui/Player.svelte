@@ -4,28 +4,58 @@
   import { Moon, Pause, Play, RotateCcw, RotateCw, Speech } from '@lucide/svelte'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { slide } from 'svelte/transition'
+  import { fade, slide } from 'svelte/transition'
   import { get } from '../lib/api'
   import { alone } from '../lib/ambient.svelte'
   import { app, set } from '../lib/app.svelte'
   import { clock, WPM } from '../lib/format'
-  import { play, player, setSpeed, skip, sleepFor, sleepLeft, toggle } from '../lib/player.svelte'
+  import { play, player, setSpeed, skip, sleepFor, sleepLeft, toggle, type Spot } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Chapter, FullBook, Voices } from '../lib/types'
   import { chosenVoice } from '../lib/voices.svelte'
+  import { sentence, words } from '../lib/words'
   import Listening from './Listening.svelte'
   import WavesIcon from './WavesIcon.svelte'
 
-  // words is how long the chapter is as shown, where that is not its own length.
-  let { book, chapter, block, words, turn }: { book: FullBook; chapter: Chapter; block: number; words?: number; turn: (block: number) => void } = $props()
+  // texts are the paragraphs of the chapter as shown: at is their place in the
+  // book, line how the page numbers them.
+  let { book, chapter, block, texts = [], turn }: { book: FullBook; chapter: Chapter; block: number; texts?: { at: number; line: number; text: string }[]; turn: (block: number, spot?: Spot) => void } = $props()
 
   let mine = $derived(player.book?.id === book.id && (player.playing || player.loading || player.block >= 0))
-  let at = $derived(mine && player.block >= 0 ? player.block : block)
+  let aim = $derived(player.aim?.book === book.id ? player.aim : null)
+  let at = $derived(aim ? aim.block : mine && player.block >= 0 ? player.block : block)
   let inside = $derived(Math.max(0, Math.min(chapter.count - 1, at - chapter.first)))
   let recording = $derived(book.format === 'audio')
-  let total = $derived(recording ? chapter.count : ((words ?? chapter.words) / WPM) * 60)
-  let passed = $derived((inside / Math.max(1, chapter.count)) * total)
+  // The bar of a recording counts seconds, and a book's its words.
+  let parts = $derived.by(() => {
+    let start = 0
+    return texts.map((t) => {
+      const list = words(t.text)
+      const part = { ...t, list, start }
+      start += list.length
+      return part
+    })
+  })
+  let length = $derived(recording ? chapter.count : parts.reduce((n, p) => n + p.list.length, 0))
+  let place = $derived.by(() => {
+    if (recording) return inside
+    const line = aim ? aim.line : mine ? player.line : -1
+    const p = parts.find((p) => p.line === line) ?? parts.findLast((p) => p.at <= at)
+    if (!p) return 0
+    return p.start + (p.line === line ? Math.max(0, aim ? aim.from : player.from) : 0)
+  })
+  // Where a finger holds the bar, until it is let go.
+  let held = $state<number | null>(null)
+  let shown = $derived(held ?? place)
+  let seconds = (n: number) => (recording ? n : (n / WPM) * 60)
+  let total = $derived(length ? seconds(length) : (chapter.words / WPM) * 60)
+  let spot = $derived.by(() => {
+    if (held === null || recording) return null
+    const i = parts.findLastIndex((p) => p.start <= held!)
+    const p = parts[i]
+    return p ? { p, i, ...sentence(p.list, held - p.start) } : null
+  })
   // The minutes shown count down while it plays.
   let minutes = $derived((player.block, sleepLeft()))
 
@@ -58,6 +88,20 @@
     if (mine && recording) play(book, n)
     else turn(n)
   }
+  function drop() {
+    if (held === null) return
+    if (recording) seek(chapter.first + held)
+    else if (spot) turn(spot.p.at, { line: spot.p.line, from: spot.from, to: spot.to })
+    held = null
+  }
+  // The arrows go from paragraph to paragraph: a word at a time leads nowhere.
+  function arrows(e: KeyboardEvent) {
+    const by = ['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowDown'].includes(e.key) ? -1 : 0
+    if (recording || !by) return
+    e.preventDefault()
+    const p = parts[parts.findLastIndex((p) => p.start <= place) + by]
+    if (p) turn(p.at, { line: p.line, ...sentence(p.list, 0) })
+  }
   const step = (by: 1 | -1) => (mine ? skip(by * 15) : seek(Math.max(0, Math.min(book.blocks - 1, at + by))))
   const press = () => (mine ? toggle() : play(book, at))
 </script>
@@ -87,8 +131,33 @@
     </div>
   {/if}
   <div class="track">
-    <span>{clock(passed)}</span>
-    <input type="range" min="0" max={Math.max(0, chapter.count - 1)} value={inside} onchange={(e) => seek(chapter.first + Number(e.currentTarget.value))} aria-label="Place in the chapter" style="--at:{(inside / Math.max(1, chapter.count - 1)) * 100}%" />
+    <span>{clock(seconds(shown))}</span>
+    <div class="bar" style="--at:{(shown / Math.max(1, length - 1)) * 100}%">
+      {#if held !== null}
+        <div class="gl peek" style="--part:{shown / Math.max(1, length - 1)}" transition:fade={{ duration: 140 }}>
+          {#if spot}
+            <p class="lit">{spot.p.list.slice(spot.from, spot.to).join(' ')}</p>
+            <small>Paragraph {spot.i + 1} of {parts.length}</small>
+          {:else}
+            <b>{clock(seconds(held))}</b>
+          {/if}
+        </div>
+      {/if}
+      <input
+        type="range"
+        class:held={held !== null}
+        min="0"
+        max={Math.max(0, length - 1)}
+        value={shown}
+        oninput={(e) => (held = Number(e.currentTarget.value))}
+        onchange={drop}
+        onpointerup={() => setTimeout(drop)}
+        onpointercancel={() => (held = null)}
+        onkeydown={arrows}
+        aria-label="Place in the chapter"
+        aria-valuetext="{clock(seconds(shown))} of {clock(total)}"
+      />
+    </div>
     <span>{clock(total)}</span>
   </div>
   <div class="keys">
@@ -179,6 +248,48 @@
     color: var(--mut);
     white-space: nowrap;
   }
+  .bar {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+  }
+  /* What stands at the place held, above the finger and inside the bar's ends. */
+  .peek {
+    position: absolute;
+    bottom: calc(100% + 16px);
+    left: calc(var(--part) * 100%);
+    width: 290px;
+    /* As far left as the finger is right: at either end it stays on the screen. */
+    transform: translateX(calc(var(--part) * -100%));
+    padding: 13px 16px 12px;
+    border-radius: 20px;
+    background: rgba(30, 30, 32, 0.96);
+    color: var(--fg);
+    white-space: normal;
+    pointer-events: none;
+  }
+  .peek p {
+    font-size: 17px;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+  .peek small {
+    display: block;
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: var(--mut);
+  }
+  .peek b {
+    font-size: 17px;
+  }
+  .peek:has(b) {
+    width: auto;
+  }
   input {
     flex: 1;
     min-width: 0;
@@ -192,6 +303,10 @@
     height: 12px;
     border-radius: 6px;
     background: var(--fg);
+    transition: transform 0.16s var(--ease-out);
+  }
+  input.held::-webkit-slider-thumb {
+    transform: scale(1.5);
   }
   input::-moz-range-thumb {
     width: 12px;

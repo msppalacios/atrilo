@@ -4,6 +4,9 @@ Open a book and press play. Words light up as they are read, the page moves alon
 
 ## Moving around
 
+- **In the page:** tap twice on any words, or click twice, and the voice starts at that sentence. One tap reminds you how. If you turn pages by swiping, tap near the middle of the page: its sides turn it.
+- **In the bar:** drag it. The words at that spot show above your finger, and the voice goes there when you let go. With your own audiobooks it shows the time.
+
 Go to another chapter, a bookmark or a line from **Kept** while the voice reads, and the voice goes there with you.
 
 Scroll away to look at something and the voice stays where it was. Choose **Go to the voice** to return to it, or **Read from here** to bring it to you.

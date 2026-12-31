@@ -188,3 +188,24 @@ func TestAStuckStreamHoldsUpNothing(t *testing.T) {
 		t.Errorf("starting again took %v", d)
 	}
 }
+
+func TestReadingBeginsAtAWord(t *testing.T) {
+	text := "The first sentence is long enough to stand alone here. The second one is also long enough to stand. A third ends it."
+	all := pieces(Block{Text: text})
+	if len(all) < 2 {
+		t.Fatalf("want several pieces, got %+v", all)
+	}
+	// At the start of a sentence: the same pieces, so what is kept is used again.
+	got := pieces(Block{Text: text, From: all[1].From})
+	if len(got) != len(all)-1 || got[0].Sentence != all[1].Sentence {
+		t.Errorf("from a sentence: %+v", got)
+	}
+	// Inside one: only what is left of it, still counted from the paragraph's start.
+	got = pieces(Block{Text: text, From: 3})
+	if got[0].From != 3 || !strings.HasPrefix(got[0].Text, "is long") || got[0].To != all[0].To {
+		t.Errorf("from inside a sentence: %+v", got[0])
+	}
+	if got := pieces(Block{Text: text, From: 999}); len(got) != 0 {
+		t.Errorf("past the end: %+v", got)
+	}
+}

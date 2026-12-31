@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"atrilo/internal/audio"
 )
 
 func story(t *testing.T) []byte {
@@ -137,4 +139,20 @@ func TestCharacterVoices(t *testing.T) {
 	ben.do("PUT", at+"/reading", map[string]string{"cast": "off"}, 404)
 	ben.do("PATCH", at+"/cast/"+string(who), map[string]string{"voice": "onyx"}, 404)
 	ben.do("PUT", at+"/lines/1", map[string]any{"q": 1, "who": 0}, 404)
+}
+
+func TestReadingBeginsAtTheSpot(t *testing.T) {
+	// Two shortened paragraphs that stand for the same block of the book.
+	list := func() []audio.Block {
+		return []audio.Block{{N: 3001, At: 40}, {N: 3002, At: 40}, {N: 3003, At: 44}}
+	}
+	if got := (spot{Line: 3002, Word: 7}).trim(list()); len(got) != 2 || got[0].N != 3002 || got[0].From != 7 || got[1].From != 0 {
+		t.Errorf("trimmed to %+v", got)
+	}
+	if got := (spot{Line: 9, Word: 7}).trim(list()); len(got) != 3 || got[0].From != 0 {
+		t.Errorf("a paragraph that is not there: %+v", got)
+	}
+	if got := (spot{}).trim(list()); len(got) != 3 {
+		t.Errorf("no spot: %+v", got)
+	}
 }

@@ -78,6 +78,8 @@ type Block struct {
 	// At is the place in the book this stands for, where that is not N.
 	At   int
 	Text string
+	// From is the word to begin at, counted as a Mark counts them.
+	From int
 	// Speaker gives the voice for the q-th quotation, or nil for the narrator's.
 	// Nil when character voices are off.
 	Speaker func(ctx context.Context, q int) Voice
@@ -451,7 +453,21 @@ func pieces(b Block) []piece {
 			out = append(out, parts(s, quotes)...)
 		}
 	}
-	return out
+	if b.From <= 0 {
+		return out
+	}
+	var rest []piece
+	for _, s := range out {
+		if s.To <= b.From {
+			continue
+		}
+		if s.From < b.From {
+			s.Text = strings.Join(strings.Fields(s.Text)[b.From-s.From:], " ")
+			s.From = b.From
+		}
+		rest = append(rest, s)
+	}
+	return rest
 }
 
 // opening is how many seconds of speech Prepare makes: enough that a stream

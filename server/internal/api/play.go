@@ -211,6 +211,7 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 		Block int
 		Sound string
 		Short bool
+		spot
 	}
 	if err := read(w, r, &in); err != nil {
 		return err
@@ -232,6 +233,7 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 		if err != nil {
 			return err
 		}
+		list = in.trim(list)
 		return s.read(w, u, b, list, in.Sound, func(owner int64, id string, blocks []audio.Block, v audio.Voice, sound string) (*audio.Job, error) {
 			return s.Player.StartOn(owner, id, blocks, more, v, sound)
 		})
@@ -242,7 +244,26 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
-	return s.read(w, u, b, spoken(blocks), in.Sound, s.Player.Start)
+	return s.read(w, u, b, in.trim(spoken(blocks)), in.Sound, s.Player.Start)
+}
+
+// spot is the word of a paragraph that reading begins at. In short, Line is the
+// shortened paragraph: several can stand for one block of the book.
+type spot struct{ Line, Word int }
+
+// trim leaves what comes before the spot out. A paragraph that is not there
+// changes nothing.
+func (at spot) trim(list []audio.Block) []audio.Block {
+	if at.Word <= 0 && at.Line <= 0 {
+		return list
+	}
+	i := slices.IndexFunc(list, func(b audio.Block) bool { return b.N == at.Line })
+	if i < 0 {
+		return list
+	}
+	list = list[i:]
+	list[0].From = at.Word
+	return list
 }
 
 // openingWords is more than Prepare makes: about a minute of speech.
@@ -259,6 +280,7 @@ func (s *Server) getReady(w http.ResponseWriter, r *http.Request, u *User) error
 	var in struct {
 		Block int
 		Short bool
+		spot
 	}
 	if err := read(w, r, &in); err != nil {
 		return err
@@ -284,7 +306,7 @@ func (s *Server) getReady(w http.ResponseWriter, r *http.Request, u *User) error
 			return err
 		}
 		if len(rows) > 0 {
-			s.Player.Prepare(u.ID, shortFrom(rows, in.Block), v)
+			s.Player.Prepare(u.ID, in.trim(shortFrom(rows, in.Block)), v)
 		}
 		return ok(w)
 	}
@@ -292,7 +314,7 @@ func (s *Server) getReady(w http.ResponseWriter, r *http.Request, u *User) error
 	if err != nil {
 		return err
 	}
-	s.Player.Prepare(u.ID, spoken(blocks), v)
+	s.Player.Prepare(u.ID, in.trim(spoken(blocks)), v)
 	return ok(w)
 }
 

@@ -7,10 +7,11 @@
   import { fade } from 'svelte/transition'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
-  import { goTo, player, prepare, restart } from '../lib/player.svelte'
+  import { goTo, play, player, prepare, restart, toggle, type Spot } from '../lib/player.svelte'
   import { back, go, route } from '../lib/router.svelte'
   import { read, take, untake } from '../lib/spent'
   import { oops, say } from '../lib/toast.svelte'
+  import { sentence, wordAt, words } from '../lib/words'
   import type { Block, Bookmark as Mark, FullBook, Kept, Line, Person, Short } from '../lib/types'
   import Chat from '../ui/Chat.svelte'
   import KeptList from '../ui/KeptList.svelte'
@@ -179,9 +180,12 @@
   // A heading that only repeats the chapter's title is shown once, as the title.
   let titled = $derived(blocks[0]?.kind === 'h' && blocks[0].text === chapter?.title ? blocks[0] : null)
   let underlines = $derived(kept.filter((k) => k.book === id && k.kind === 'underline' && !!k.short === short))
-  let speaking = $derived(player.book?.id === id && player.block >= 0 && player.to >= 0 ? player.block : -1)
-  let line = $derived(speaking >= 0 ? player.line : -1)
-  let said = $derived(line >= 0 ? { from: player.from, to: player.to } : null)
+  // Words gone to are lit at once, before the voice is heard there.
+  let aim = $derived(player.aim?.book === id ? player.aim : null)
+  let speaking = $derived(aim ? aim.block : player.book?.id === id && player.block >= 0 && player.to >= 0 ? player.block : -1)
+  let line = $derived(aim ? aim.line : speaking >= 0 ? player.line : -1)
+  let said = $derived(aim ? { from: aim.from, to: aim.to } : line >= 0 ? { from: player.from, to: player.to } : null)
+  let texts = $derived(short ? (brief ?? []).map((p) => ({ at: p.at, line: p.n, text: p.text })) : blocks.filter((b) => b.kind !== 'img' && b.text.trim()).map((b) => ({ at: b.n, line: b.n, text: b.text })))
 
   // Follow the voice: turn to its chapter and keep the words it says in view,
   // until the reader looks somewhere else. Then the page stays with the reader.
@@ -241,6 +245,7 @@
   let timer: ReturnType<typeof setTimeout>
   function scrolled() {
     selection = null
+    if (hint && !hint.done) hint = null
     if (paged || (tab !== 'read' && !wide)) return
     survey()
     // A page still gliding after the fingers left is still moved by them.
@@ -332,7 +337,10 @@
     return page < 440 ? page / 2 : Math.max(215, Math.min(x, page - 215))
   }
 
+  const hintAt = (x: number) => Math.max(140, Math.min(x, innerWidth - (beside ? 420 : 0) - 140))
+
   function selected() {
+    if (Date.now() - hopped < 500) return
     const s = getSelection()
     const text = s?.toString().replace(/\s+/g, ' ').trim()
     // A tap also moves the caret, sometimes only after it: that says nothing about
@@ -409,14 +417,16 @@
 
   // Goes to a place in the book, whichever chapter it is in. A voice reading the
   // book goes there too.
-  const visit = (block: number, voice = true) => {
+  const visit = (block: number, voice = true, spot?: Spot) => {
     at = block
     handled = 0
     away = false
     if (book) book.position = block
     place(block)
-    if (book && voice) goTo(book, block)
-    if (book) prepare(book, block, 800)
+    if (book && voice) goTo(book, block, spot)
+    if (book) prepare(book, block, 800, spot)
+    // Words of the chapter shown: following the voice brings them into view.
+    if (spot && texts.some((t) => t.line === spot.line)) return
     return open((book!.chapters.findLast((c) => c.first <= block) ?? book!.chapters[0]).n, block).catch(oops)
   }
 
@@ -448,16 +458,58 @@
   let marked = false
 
   // A tap on underlined words brings up what can be done with them.
+  // With a voice, two taps on words take it to their sentence, and one says so.
+  let tapped = { x: 0, y: 0, when: 0 }
+  let hopped = 0
+  let hint = $state<{ x: number; y: number; done: boolean; key: number } | null>(null)
+  let single: ReturnType<typeof setTimeout>
+  let hinting: ReturnType<typeof setTimeout>
+  $effect(() => () => (clearTimeout(single), clearTimeout(hinting)))
+  const TWICE = 320
+  const verb = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'
+  function point(e: MouseEvent, done: boolean) {
+    clearTimeout(hinting)
+    hint = { x: e.clientX, y: e.clientY, done, key: Date.now() }
+    hinting = setTimeout(() => (hint = null), done ? 600 : 2200)
+  }
+  function hop(e: MouseEvent, paragraph: HTMLElement) {
+    const t = texts.find((t) => t.line === Number(paragraph.dataset.line))
+    const word = t ? wordAt(paragraph, e.clientX, e.clientY) : -1
+    if (!t || !book || word < 0) return
+    hopped = Date.now()
+    getSelection()?.removeAllRanges()
+    selection = null
+    point(e, true)
+    visit(t.at, true, { line: t.line, ...sentence(words(t.text), word) })
+    if (player.playing || player.loading) return
+    if (player.book?.id === id && player.block >= 0) toggle()
+    else play(book, t.at)
+  }
+  // The second press of a mouse would pick a word out, and open its menu.
+  const press = (e: MouseEvent) => e.detail > 1 && wants.voice && (e.target as HTMLElement).closest('[data-line]') && e.preventDefault()
+
   function touched(e: MouseEvent) {
+    clearTimeout(single)
     if (getSelection()?.toString().trim()) return
     if ((e.target as HTMLElement).closest('button, a')) return
+    const box = article!.getBoundingClientRect()
+    const side = paged ? (e.clientX < box.left + box.width * 0.25 ? -1 : e.clientX > box.right - box.width * 0.25 ? 1 : 0) : 0
+    const paragraph = wants.voice && !side ? (e.target as HTMLElement).closest<HTMLElement>('[data-line]') : null
+    const again = Date.now() - tapped.when < TWICE && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 30
+    tapped = { x: e.clientX, y: e.clientY, when: again ? 0 : Date.now() }
+    if (again && paragraph) return hop(e, paragraph)
     const word = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')
     const k = word && underlines.find((u) => u.id === Number(word.dataset.u))
     if (word && k) selection = { block: Number(word.closest<HTMLElement>('[data-n]')?.dataset.n), line: k.block, text: k.text, x: e.clientX, y: word.getBoundingClientRect().bottom, u: k.id, tapped: true }
     else if (selection || marked) selection = null
-    else if (paged && e.clientX < article!.getBoundingClientRect().left + article!.clientWidth * 0.25) turn(-1)
-    else if (paged && e.clientX > article!.getBoundingClientRect().right - article!.clientWidth * 0.25) turn(1)
-    else plain = !plain
+    else if (side) turn(side as 1 | -1)
+    else if (!paragraph) plain = !plain
+    // Not before it is known that no second tap follows.
+    else
+      single = setTimeout(() => {
+        if (!plain) point(e, false)
+        plain = !plain
+      }, TWICE)
   }
 
   // On a phone a sideways swipe moves between the page, the chat and what was kept.
@@ -609,7 +661,7 @@
       </header>
 
       {#if wide || tab !== 'chat'}
-        <article bind:this={article} class="lit in" onclick={touched} style="font-size:{size}px;line-height:{lines.height}">
+        <article bind:this={article} class="lit in" onclick={touched} onmousedown={press} style="font-size:{size}px;line-height:{lines.height}">
           <div class="flow" bind:this={flow} onloadcapture={measure} style={paged ? `transform:translateX(calc(${-page} * (100% + var(--gap))))` : ''}>
           {#if chapter}
             {#if !short && titled}
@@ -662,7 +714,7 @@
                 <button class="gl" onclick={rejoin}>Go to the voice</button>
               </div>
             {/if}
-            <Player {book} {chapter} block={at} words={short ? brief?.reduce((n, p) => n + p.text.split(' ').length, 0) : undefined} turn={visit} /></div>
+            <Player {book} {chapter} block={at} {texts} turn={(block, spot) => visit(block, true, spot)} /></div>
         {/if}
       {:else}
         <div class="pad"><Chat {book} {kept} {draft} changed={reloadKept} /></div>
@@ -691,6 +743,17 @@
       {#if cast}<button onpointerdown={(e) => e.preventDefault()} onclick={who}><AudioLines size={20} />Voice</button>{/if}
       <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('share')}><Share2 size={20} />Share</button>
     </div>
+  {/if}
+
+  {#if hint}
+    {#key hint.key}
+      <div class="spot" class:done={hint.done} style="left:{hint.x}px;top:{hint.y}px" aria-hidden="true"><i></i><i></i></div>
+      {#if !hint.done}
+        <div class="gl twice" class:under={hint.y < 170} style="left:{hintAt(hint.x)}px;top:{hint.y}px" role="status" transition:fade={{ duration: 160 }}>
+          <span aria-hidden="true"><i></i><i></i></span>{verb} twice to {player.playing && player.book?.id === id ? 'go' : 'listen from'} here
+        </div>
+      {/if}
+    {/key}
   {/if}
 
   {#if keeping && !wide}<Sheet close={() => (keeping = false)} title="Kept" kind="side" right>{@render keepsakes()}</Sheet>{/if}
@@ -881,6 +944,10 @@
       padding: 7.5px clamp(6px, 2.6vw, 11px);
     }
   }
+  /* Two taps are for the voice, not for zooming. Two fingers still zoom. */
+  article {
+    touch-action: manipulation;
+  }
   article,
   .pad {
     max-width: 660px;
@@ -1025,6 +1092,85 @@
   }
   .pop button:active {
     background: var(--sel);
+  }
+  /* Two rings where a finger came down: twice, as it is asked to. */
+  .spot {
+    position: fixed;
+    z-index: 19;
+    pointer-events: none;
+  }
+  .spot i {
+    position: absolute;
+    left: -28px;
+    top: -28px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--acc) 80%, transparent);
+    opacity: 0;
+    animation: ring 0.7s var(--ease-out) 2;
+  }
+  .spot i + i {
+    animation-delay: 0.18s;
+  }
+  .spot.done i {
+    animation-iteration-count: 1;
+    background: color-mix(in srgb, var(--acc) 22%, transparent);
+  }
+  @keyframes ring {
+    from {
+      transform: scale(0.25);
+      opacity: 1;
+    }
+    to {
+      transform: scale(1);
+      opacity: 0;
+    }
+  }
+  .twice {
+    position: fixed;
+    z-index: 20;
+    transform: translate(-50%, calc(-100% - 40px));
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    height: 46px;
+    padding: 0 18px 0 14px;
+    border-radius: 23px;
+    font-size: 14.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: #f1efeb;
+    background: rgba(30, 30, 32, 0.96);
+    pointer-events: none;
+  }
+  .twice.under {
+    transform: translate(-50%, 40px);
+  }
+  .twice span {
+    position: relative;
+    width: 20px;
+    height: 20px;
+  }
+  .twice i {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px var(--acc);
+  }
+  .twice i + i {
+    inset: 6px;
+    background: var(--acc);
+    animation: tap 1.1s ease-in-out infinite;
+  }
+  /* Two quick presses, then a rest. */
+  @keyframes tap {
+    0%, 30%, 60%, 100% {
+      transform: none;
+    }
+    15%, 45% {
+      transform: scale(0.45);
+    }
   }
   .sizes {
     display: flex;
