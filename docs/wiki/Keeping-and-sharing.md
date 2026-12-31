@@ -2,7 +2,9 @@
 
 ## Highlights
 
-Select words in a book and choose **Highlight** or **Note**. Tap a highlight to open its menu. To remove it, choose **Remove**.
+Select words in a book and tap one of the five colors. **Note** highlights them in the color you used last and lets you write.
+
+Tap a highlight to open its menu. There you can pick another color, write a note, share it, or choose **Remove**. Under **Kept**, each highlight shows its color.
 
 A highlight made while reading [in short](Chat-and-summaries#in-short) is marked **From the short version**.
 

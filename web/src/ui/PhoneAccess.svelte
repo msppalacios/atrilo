@@ -1,12 +1,13 @@
 <script lang="ts">
   // Puts a computer's library on a phone: sign in once, scan the code.
-  import { Check, Smartphone } from '@lucide/svelte'
+  import { Check, Copy, Smartphone } from '@lucide/svelte'
   import { fade, scale } from 'svelte/transition'
+  import { copy } from '../lib/copy'
   import { clock } from '../lib/format'
   import { get, post } from '../lib/api'
   import { at } from '../lib/base'
   import { shell } from '../lib/shell'
-  import { oops } from '../lib/toast.svelte'
+  import { oops, say } from '../lib/toast.svelte'
   import type { Phone } from '../lib/types'
 
   let { done }: { done?: () => void } = $props()
@@ -18,6 +19,8 @@
     ['Telling the internet your address', 'Known on the internet'],
     ['Checking that a phone gets through', 'A phone gets through'],
   ] as const
+  let shown = $derived((phone?.address ?? '').replace(/^https?:\/\//, ''))
+  const take = async () => say((await copy(`https://${shown}`)) ? 'Address copied' : 'Could not copy.')
   let now = $state(Date.now() / 1000)
   let waited = $derived(Math.max(0, Math.floor(now - (phone?.since ?? now))))
 
@@ -56,20 +59,21 @@
 
 <div class="phone" class:big={phone?.step === 'ready'} class:within={!done}>
   <div class="words stack">
+    {#if !done && phone}<p class="live" class:on={phone.step === 'ready'}>{phone.step === 'ready' ? 'On: your phone can reach your library' : phone.step === 'off' ? 'Off' : 'Setting up'}</p>{/if}
     <h1 class="disp">Take it with you</h1>
     {#if !phone}
       <p class="sub">One moment.</p>
     {:else if phone.step === 'off'}
       <p class="sub">Read and listen on your phone, at home or away.</p>
       <p class="sub">It uses a free Tailscale account, and your browser opens once to sign in. The address is public, and only your accounts can get in.</p>
-      <button class="btn" onclick={() => turn(true)}>Set up my phone</button>
+      <button class="btn" class:s={!done} onclick={() => turn(true)}>Set up my phone</button>
     {:else if phone.step === 'signin'}
       <p class="sub">Step 1 of 3: sign in to Tailscale, or make a free account. Come back here when it says you are connected.</p>
-      <a class="btn" href={phone.link} target="_blank" rel="noreferrer">Sign in to Tailscale</a>
+      <a class="btn" class:s={!done} href={phone.link} target="_blank" rel="noreferrer">Sign in to Tailscale</a>
       <p class="sub waiting" role="status">Waiting for you to sign in</p>
     {:else if phone.step === 'allow'}
       <p class="sub">Step 2 of 3: allow Tailscale to give this {computer} a web address. Turn on what the page asks for.</p>
-      <a class="btn" href={phone.link} target="_blank" rel="noreferrer">Open Tailscale</a>
+      <a class="btn" class:s={!done} href={phone.link} target="_blank" rel="noreferrer">Open Tailscale</a>
       <p class="sub waiting" role="status">Waiting for permission</p>
     {:else if phone.step === 'starting'}
       <p class="sub waiting" role="status">Getting your address</p>
@@ -82,27 +86,35 @@
         {/each}
       </ol>
     {:else if phone.step === 'ready'}
-      <ol class="sub">
-        <li>Scan the code with your phone's camera.</li>
-        <li>Sign in with your name and password.</li>
-        <li>Add Atrilo to your home screen.</li>
-      </ol>
-      <p class="sub">It works while this {computer} is awake and Atrilo is open. To keep it reachable after closing, turn on Keep running when closed in Settings, under Phone.</p>
+      {#if !done}
+        <ol class="how">
+          <li><i>1</i>Scan the code with your phone</li>
+          <li><i>2</i>Sign in with your name and password</li>
+          <li><i>3</i>Add Atrilo to your home screen</li>
+        </ol>
+      {:else}
+        <ol class="sub">
+          <li>Scan the code with your phone's camera.</li>
+          <li>Sign in with your name and password.</li>
+          <li>Add Atrilo to your home screen.</li>
+        </ol>
+        <p class="sub">It works while this {computer} is awake and Atrilo is open. To keep it reachable after closing, turn on Keep running when closed in Settings, under Phone.</p>
+      {/if}
       {#if phone.error}<p class="sub warn">{phone.error}</p>{/if}
     {:else}
       <p class="sub">The address could not be set up: {phone.error}</p>
-      <button class="btn" onclick={() => turn(true)}>Try again</button>
+      <button class="btn" class:s={!done} onclick={() => turn(true)}>Try again</button>
     {/if}
     {#if done}
       <button class="btn g" onclick={done}>{phone?.step === 'ready' ? 'Done' : 'Skip'}</button>
     {:else if phone && phone.step !== 'off'}
-      <button class="btn g" onclick={() => turn(false)}>Turn off</button>
+      <button class="btn g s" onclick={() => turn(false)}>Turn off</button>
     {/if}
   </div>
   <div class="side">
     {#if phone?.step === 'ready'}
       <img class="code" src={at('/api/phone/qr')} alt="Code for {phone.address}" />
-      <p class="sub address">{phone.address}</p>
+      {#if done}<p class="sub address">{phone.address}</p>{:else}<button class="link" onclick={take}>{shown}<Copy size={15} /></button>{/if}
     {:else}
       <!-- Where the code will be. While the address opens, its squares come on, a third for each thing done. -->
       <div class="code none" class:coming={phone?.step === 'opening'} class:waiting={phone && !['off', 'error', 'opening'].includes(phone.step)} aria-hidden="true">
@@ -119,6 +131,75 @@
 <style>
   .words {
     align-content: center;
+  }
+  .live {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--t-label);
+    color: rgba(255, 255, 255, 0.74);
+  }
+  .live:before {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.4);
+  }
+  .live.on:before {
+    background: #8ee0a4;
+    animation: near 2.4s ease-out infinite;
+  }
+  @keyframes near {
+    from {
+      box-shadow: 0 0 0 0 rgba(142, 224, 164, 0.55);
+    }
+    to {
+      box-shadow: 0 0 0 12px rgba(142, 224, 164, 0);
+    }
+  }
+  /* Three steps, one line each. */
+  .how {
+    list-style: none;
+    padding: 0;
+    margin: 6px 0;
+    line-height: 1.3;
+  }
+  .how li {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 48px;
+    font-size: var(--t-text);
+    border-bottom: 1px solid var(--line);
+  }
+  .how i {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: var(--s2);
+    font-style: normal;
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .link {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 280px;
+    min-height: 44px;
+    margin-top: 6px;
+    font-size: var(--t-label);
+    text-align: left;
+    overflow-wrap: anywhere;
+    color: var(--mut);
+    transition: color 0.2s;
+  }
+  .link:hover {
+    color: var(--fg);
   }
   .side {
     display: grid;
@@ -140,7 +221,7 @@
     list-style: none;
     padding: 6px 0 2px;
     line-height: 1.3;
-    font-size: 16px;
+    font-size: var(--t-text);
   }
   .stages li {
     display: flex;
@@ -220,7 +301,7 @@
     color: rgba(255, 255, 255, 0.4);
   }
   /* On a phone's width the code comes first once there is one. */
-  .big .side {
+  .big:not(.within) .side {
     order: -1;
   }
   .phone {
@@ -238,31 +319,18 @@
     }
     .phone .code {
       display: grid;
-      width: 320px;
-      height: 320px;
-      border-radius: 32px;
+      width: 280px;
+      height: 280px;
     }
     .phone h1 {
-      font-size: clamp(40px, 3.8vw, 52px);
+      font-size: var(--t-long);
       line-height: 1.04;
-    }
-    /* In Settings there is less room beside the menu. */
-    .within {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 56px;
-    }
-    .within h1 {
-      font-size: 40px;
-    }
-    .within .code {
-      width: 270px;
-      height: 270px;
     }
     .stages {
       max-width: 420px;
     }
     .phone .sub {
-      font-size: 17px;
+      font-size: var(--t-text);
       max-width: 520px;
     }
     .phone .btn {
@@ -271,12 +339,12 @@
     }
   }
   h1 {
-    font-size: 36px;
+    font-size: var(--t-title);
     margin-bottom: 8px;
   }
   .sub {
     color: rgba(255, 255, 255, 0.66);
-    font-size: 15px;
+    font-size: var(--t-label);
   }
   a.btn {
     display: flex;
@@ -300,6 +368,50 @@
     background: #f4f1ec;
     image-rendering: pixelated;
     margin: 8px 0;
+  }
+  /* In Settings: one small column in the middle, the code between its title and its steps. */
+  .phone.within {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 10px;
+    max-width: 380px;
+    margin: 0 auto;
+    text-align: center;
+  }
+  .within .words {
+    display: contents;
+  }
+  .within h1 {
+    font-size: var(--t-title);
+    margin: 0;
+  }
+  .within .side {
+    order: 0;
+  }
+  .within .words > :not(h1, .live) {
+    order: 1;
+  }
+  .within .code {
+    width: 184px;
+    height: 184px;
+    border-radius: 20px;
+    margin: 12px 0 0;
+  }
+  .within .code.none:not(.coming) {
+    display: none;
+  }
+  .within .btn {
+    justify-self: center;
+    min-width: 0;
+    margin-top: 10px;
+  }
+  .within :is(.how, .stages) {
+    width: 100%;
+    text-align: left;
+  }
+  .within .link {
+    margin: 0;
+    text-align: center;
   }
   .address {
     text-align: center;

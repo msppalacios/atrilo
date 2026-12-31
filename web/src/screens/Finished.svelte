@@ -4,6 +4,7 @@
   import { app, loadBooks } from '../lib/app.svelte'
   import { duration, paletteOf, WPM } from '../lib/format'
   import { go } from '../lib/router.svelte'
+  import { enter, leave } from '../lib/motion'
   import { oops } from '../lib/toast.svelte'
   import Cover from '../ui/Cover.svelte'
   import Gradient from '../ui/Gradient.svelte'
@@ -20,7 +21,7 @@
 </script>
 
 {#if book}
-  <main class="page plain">
+  <main class="page plain" in:enter|global out:leave|global>
     <button class="rnd gl" aria-label="Close" onclick={() => go('/', true)}><X size={22} /></button>
     <div class="card in">
       <div class="wash"><Gradient pal={paletteOf(book)} seed={book.id} {book} /></div>
@@ -80,7 +81,7 @@
     padding: 24px;
   }
   h1 {
-    font-size: 48px;
+    font-size: var(--t-hero);
     line-height: 1.05;
     margin-bottom: 8px;
   }
@@ -88,7 +89,7 @@
     color: rgba(255, 255, 255, 0.72);
   }
   .small {
-    font-size: 14px;
+    font-size: var(--t-small);
     margin-top: 10px;
   }
   .next {
@@ -108,7 +109,7 @@
       flex: 1;
     }
     h1 {
-      font-size: 32px;
+      font-size: var(--t-title);
     }
   }
 </style>

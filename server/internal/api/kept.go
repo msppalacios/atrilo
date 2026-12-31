@@ -17,23 +17,24 @@ type keptRow struct {
 	Short   bool   `json:"short,omitempty"` // from the book in short
 	Text    string `json:"text"`
 	Note    string `json:"note"`
-	Asked   string `json:"question"` // for an echo
-	Chapter string `json:"chapter"`  // where it is; an echo is from no page
-	Place   int    `json:"place"`    // its order in the book, -1 for an echo
+	Color   string `json:"color,omitempty"` // of a highlight
+	Asked   string `json:"question"`        // for an echo
+	Chapter string `json:"chapter"`         // where it is; an echo is from no page
+	Place   int    `json:"place"`           // its order in the book, -1 for an echo
 	Created int64  `json:"created"`
 }
 
 func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
 	// A highlight from the book in short is numbered by its chapter.
 	rows, err := s.Store.DB.Query(`
-		SELECT k.id, k.kind, b.id, b.title, b.author, k.block, k.short, k.text, k.note, k.question, k.created,
+		SELECT k.id, k.kind, b.id, b.title, b.author, k.block, k.short, k.text, k.note, k.color, k.question, k.created,
 			coalesce(c.title, ''), iif(k.kind = 'echo', -1, iif(k.short, coalesce(c.first, 0), k.block))
 		FROM (
-			SELECT id, 'underline' AS kind, book_id, block, short, text, note, '' AS question, created FROM underlines WHERE user_id = ?1
+			SELECT id, 'underline' AS kind, book_id, block, short, text, note, color, '' AS question, created FROM underlines WHERE user_id = ?1
 			UNION ALL
-			SELECT id, 'echo', book_id, 0, 0, text, note, question, created FROM echoes WHERE user_id = ?1
+			SELECT id, 'echo', book_id, 0, 0, text, note, '', question, created FROM echoes WHERE user_id = ?1
 			UNION ALL
-			SELECT m.id, 'bookmark', m.book_id, m.block, 0, substr(coalesce((SELECT text FROM blocks WHERE book_id = m.book_id AND n >= m.block AND kind != 'img' ORDER BY n LIMIT 1), ''), 1, 320), '', '', m.created
+			SELECT m.id, 'bookmark', m.book_id, m.block, 0, substr(coalesce((SELECT text FROM blocks WHERE book_id = m.book_id AND n >= m.block AND kind != 'img' ORDER BY n LIMIT 1), ''), 1, 320), '', '', '', m.created
 			FROM bookmarks m WHERE m.user_id = ?1
 		) k JOIN books b ON b.id = k.book_id
 		LEFT JOIN chapters c ON c.book_id = k.book_id AND k.kind != 'echo' AND c.n = iif(k.short, k.block / 1000,
@@ -46,7 +47,7 @@ func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
 	out := []keptRow{}
 	for rows.Next() {
 		var k keptRow
-		if err := rows.Scan(&k.ID, &k.Kind, &k.Book, &k.Title, &k.Author, &k.Block, &k.Short, &k.Text, &k.Note, &k.Asked, &k.Created, &k.Chapter, &k.Place); err != nil {
+		if err := rows.Scan(&k.ID, &k.Kind, &k.Book, &k.Title, &k.Author, &k.Block, &k.Short, &k.Text, &k.Note, &k.Color, &k.Asked, &k.Created, &k.Chapter, &k.Place); err != nil {
 			return err
 		}
 		out = append(out, k)
@@ -57,15 +58,22 @@ func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
 	return reply(w, out)
 }
 
+// The colors a highlight can have.
+var inks = []string{"yellow", "green", "blue", "pink", "purple"}
+
 func (s *Server) addUnderline(w http.ResponseWriter, r *http.Request, u *User) error {
 	var in struct {
 		Book  int64
 		Block int
 		Text  string
 		Short bool // Block is a paragraph of the book in short
+		Color string
 	}
 	if err := read(w, r, &in); err != nil {
 		return err
+	}
+	if in.Color = cmp.Or(in.Color, inks[0]); !slices.Contains(inks, in.Color) {
+		return bad("that is not a highlight color")
 	}
 	b, err := s.ownedID(u, in.Book)
 	if err != nil {
@@ -85,7 +93,7 @@ func (s *Server) addUnderline(w http.ResponseWriter, r *http.Request, u *User) e
 	if in.Text == "" || !strings.Contains(text, in.Text) {
 		return bad("select words from one paragraph")
 	}
-	n, err := s.mark(u.ID, b.ID, in.Block, in.Short, text, in.Text)
+	n, err := s.mark(u.ID, b.ID, in.Block, in.Short, text, in.Text, in.Color)
 	if err != nil {
 		return err
 	}
@@ -93,8 +101,9 @@ func (s *Server) addUnderline(w http.ResponseWriter, r *http.Request, u *User) e
 }
 
 // mark highlights words of a paragraph. Words already highlighted, or touching
-// a highlight, become one highlight with it: nothing is kept twice.
-func (s *Server) mark(uid, bookID int64, block int, short bool, paragraph, words string) (int64, error) {
+// a highlight, become one highlight with it, in the color chosen last: nothing is
+// kept twice.
+func (s *Server) mark(uid, bookID int64, block int, short bool, paragraph, words, color string) (int64, error) {
 	paragraph = strings.Join(strings.Fields(paragraph), " ")
 	from := strings.Index(paragraph, words)
 	if from < 0 {
@@ -146,7 +155,7 @@ func (s *Server) mark(uid, bookID int64, block int, short bool, paragraph, words
 	}
 	text := paragraph[from:to]
 	if len(joined) == 0 {
-		res, err := tx.Exec("INSERT INTO underlines(user_id, book_id, block, short, text) VALUES (?,?,?,?,?)", uid, bookID, block, short, text)
+		res, err := tx.Exec("INSERT INTO underlines(user_id, book_id, block, short, text, color) VALUES (?,?,?,?,?,?)", uid, bookID, block, short, text, color)
 		if err != nil {
 			return 0, err
 		}
@@ -168,14 +177,31 @@ func (s *Server) mark(uid, bookID int64, block int, short bool, paragraph, words
 			}
 		}
 	}
-	if _, err := tx.Exec("UPDATE underlines SET text = ?, note = ? WHERE id = ?", text, strings.Join(notes, "\n\n"), keep.id); err != nil {
+	if _, err := tx.Exec("UPDATE underlines SET text = ?, note = ?, color = ? WHERE id = ?", text, strings.Join(notes, "\n\n"), color, keep.id); err != nil {
 		return 0, err
 	}
 	return keep.id, tx.Commit()
 }
 
-func (s *Server) noteUnderline(w http.ResponseWriter, r *http.Request, u *User) error {
-	return s.setNote(w, r, u, "UPDATE underlines SET note = ? WHERE id = ? AND user_id = ?")
+// changeUnderline changes a highlight's note, its color, or both.
+func (s *Server) changeUnderline(w http.ResponseWriter, r *http.Request, u *User) error {
+	var in struct{ Note, Color *string }
+	if err := read(w, r, &in); err != nil {
+		return err
+	}
+	if in.Note != nil {
+		if len(*in.Note) > 4000 {
+			return bad("that note is too long")
+		}
+		*in.Note = strings.TrimSpace(*in.Note)
+	}
+	if in.Color != nil && !slices.Contains(inks, *in.Color) {
+		return bad("that is not a highlight color")
+	}
+	if err := changed(s.Store.DB.Exec("UPDATE underlines SET note = coalesce(?, note), color = coalesce(?, color) WHERE id = ? AND user_id = ?", in.Note, in.Color, id(r, "id"), u.ID)); err != nil {
+		return err
+	}
+	return ok(w)
 }
 
 func (s *Server) noteEcho(w http.ResponseWriter, r *http.Request, u *User) error {

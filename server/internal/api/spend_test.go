@@ -18,7 +18,7 @@ func TestSpentAllowance(t *testing.T) {
 		t.Errorf("a spent key was used: %s", r.URL.Path)
 	}))
 	defer fake.Close()
-	_, someone := start(t)
+	s, someone := start(t)
 	ana, ben := someone(), someone()
 	ana.do("POST", "/api/setup", map[string]string{"code": "ABCD-EFGH", "name": "Ana", "password": "password1"}, 204)
 	invite := string(ana.do("POST", "/api/invites", nil, 200))
@@ -33,6 +33,18 @@ func TestSpentAllowance(t *testing.T) {
 	}
 	if got := string(ben.do("GET", "/api/usage", nil, 200)); strings.Contains(got, "usd") {
 		t.Errorf("another person's allowance: %s", got)
+	}
+	// Days are added up for the owner, and a member sees only their own.
+	for id, n := range map[int]int{1: 30, 2: 12} {
+		if _, err := s.Store.DB.Exec("INSERT INTO usage(user_id, kind, day, amount) VALUES (?,'voice',?,?)", id, today()[:8]+"01", n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := string(ana.do("GET", "/api/usage", nil, 200)); !strings.Contains(got, `{"day":1,"kind":"voice","amount":42}`) {
+		t.Errorf("days: %s", got)
+	}
+	if got := string(ben.do("GET", "/api/usage", nil, 200)); !strings.Contains(got, `{"day":1,"kind":"voice","amount":12}`) || strings.Contains(got, "Ana") {
+		t.Errorf("days of others: %s", got)
 	}
 	if asked != 1 {
 		t.Errorf("asked the service %d times", asked)

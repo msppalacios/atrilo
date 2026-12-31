@@ -141,6 +141,7 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/days", s.days)
 	in("GET /api/reading-days", s.readingDays)
 	owner("GET /api/backup", s.backup)
+	owner("GET /api/backup/about", s.aboutBackup)
 	owner("POST /api/move", s.move)
 	owner("GET /api/move", s.moveProgress)
 	in("GET /api/updates", s.updates)
@@ -174,7 +175,7 @@ func (s *Server) Handler() http.Handler {
 
 	in("GET /api/kept", s.kept)
 	in("POST /api/underlines", s.addUnderline)
-	in("PATCH /api/underlines/{id}", s.noteUnderline)
+	in("PATCH /api/underlines/{id}", s.changeUnderline)
 	in("DELETE /api/underlines/{id}", s.deleteUnderline)
 	in("POST /api/echoes", s.addEcho)
 	in("PATCH /api/echoes/{id}", s.noteEcho)

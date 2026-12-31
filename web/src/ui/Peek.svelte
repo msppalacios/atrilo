@@ -86,6 +86,6 @@
     max-width: 290px;
     padding: 12px 16px;
     white-space: normal;
-    color: #141416;
+    color: var(--page, #141416);
   }
 </style>

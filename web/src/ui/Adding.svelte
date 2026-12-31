@@ -143,11 +143,11 @@
   }
   b {
     font-weight: 500;
-    font-size: 15px;
+    font-size: var(--t-label);
     font-variant-numeric: tabular-nums;
   }
   small {
-    font-size: 13.5px;
+    font-size: var(--t-small);
     color: var(--mut);
     font-variant-numeric: tabular-nums;
   }
@@ -161,7 +161,7 @@
     margin-top: 6px;
     padding: 6px 12px;
     border-radius: 15px;
-    font-size: 13.5px;
+    font-size: var(--t-small);
     text-align: left;
     background: rgba(255, 255, 255, 0.1);
   }

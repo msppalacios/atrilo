@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The bar under the page. It looks the same whether or not anything plays, and
-  // opens upward to hold what it offers: the voice, the speed, or the sleep timer.
+  // What plays the book, straight on the page: its place, the keys, and under them
+  // who reads and what is heard behind. It opens upward to hold what it offers: the voice, the speed, or the sleep timer.
   import { Moon, Pause, Play, RotateCcw, RotateCw, Speech } from '@lucide/svelte'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -72,6 +72,8 @@
   const load = async () => void ([own, data] = await Promise.all([get<Record<string, string>>(`/books/${book.id}/reading`), get<Voices>('/voices')]))
   untrack(() => load().catch(() => {}))
   let voice = $derived(chosenVoice({ ...app.settings, ...own }, data).name)
+  // The soundscape by its name, on its own or under the voice.
+  let heard = $derived((alone.id || app.settings.sound || '').replace(/^./, (c) => c.toUpperCase()))
   let speed = $derived(app.settings.speed ?? '1')
 
   const SPEEDS = ['0.8', '1', '1.2', '1.5', '1.8', '2']
@@ -135,7 +137,7 @@
 <svelte:window onkeydown={(e) => open && e.key === 'Escape' && (open = '')} />
 
 {#if open}<button class="away" aria-label="Close" tabindex="-1" onclick={() => (open = '')}></button>{/if}
-<div class="gl dock" class:open={!!open}>
+<div class="dock">
   {#if open === 'voice'}
     <div class="drawer" role="group" aria-label="Voice" transition:slide={{ duration: 260, easing: cubicOut }}>
       <Listening {book} {own} {data} changed={load} />
@@ -156,75 +158,63 @@
       </div>
     </div>
   {/if}
-  <div class="track">
+  <div class="bar" bind:clientWidth={long} style="--at:{(shown / Math.max(1, length - 1)) * 100}%">
+    <Peek on={held !== null && !gliding} part={shown / Math.max(1, length - 1)} bar={long}>
+      {#if seen.spot}
+        <p class="lit">{seen.spot.p.list.slice(seen.spot.from, seen.spot.to).join(' ')}</p>
+        <small>Paragraph {seen.spot.i + 1} of {parts.length}</small>
+      {:else}
+        <b>{seen.time}</b>
+      {/if}
+    </Peek>
+    <input
+      type="range"
+      class:held={held !== null && !gliding}
+      min="0"
+      max={Math.max(0, length - 1)}
+      value={shown}
+      oninput={(e) => hold(Number(e.currentTarget.value))}
+      onchange={drop}
+      onpointerup={() => setTimeout(drop)}
+      onpointercancel={() => (held = null)}
+      onkeydown={arrows}
+      aria-label="Place in the chapter"
+      aria-valuetext="{clock(seconds(shown))} of {clock(total)}"
+    />
+  </div>
+  <div class="times">
     <span>{clock(seconds(shown))}</span>
-    <div class="bar" bind:clientWidth={long} style="--at:{(shown / Math.max(1, length - 1)) * 100}%">
-      <Peek on={held !== null && !gliding} part={shown / Math.max(1, length - 1)} bar={long}>
-        {#if seen.spot}
-          <p class="lit">{seen.spot.p.list.slice(seen.spot.from, seen.spot.to).join(' ')}</p>
-          <small>Paragraph {seen.spot.i + 1} of {parts.length}</small>
-        {:else}
-          <b>{seen.time}</b>
-        {/if}
-      </Peek>
-      <input
-        type="range"
-        class:held={held !== null && !gliding}
-        min="0"
-        max={Math.max(0, length - 1)}
-        value={shown}
-        oninput={(e) => hold(Number(e.currentTarget.value))}
-        onchange={drop}
-        onpointerup={() => setTimeout(drop)}
-        onpointercancel={() => (held = null)}
-        onkeydown={arrows}
-        aria-label="Place in the chapter"
-        aria-valuetext="{clock(seconds(shown))} of {clock(total)}"
-      />
-    </div>
+    <span class="where">{chapter.title || (recording ? '' : book.title)}</span>
     <span>{clock(total)}</span>
   </div>
-  <div class="keys">
-    <div class="side left">
-      {#if !recording}
-        <button class="voice" aria-label="Voice, {voice}" title="Voice" aria-expanded={open === 'voice'} onclick={() => show('voice')}><Speech size={20} /><span>{voice}</span></button>
-      {/if}
+  <div class="lower">
+    <div class="keys">
+      <button class="sleep" aria-label={player.until ? 'Sleep timer: end of chapter' : minutes ? `Sleep timer, ${minutes} minutes left` : 'Sleep timer'} title="Sleep timer" aria-expanded={open === 'sleep'} onclick={() => show('sleep')}>
+        <Moon size={22} />{#if minutes}<small>{minutes}</small>{:else if player.until}<small>End</small>{/if}
+      </button>
+      <button class="hop" aria-label="Back 15 seconds" onclick={() => step(-1)}><RotateCcw size={32} strokeWidth={1.6} /><i>15</i></button>
+      <button class="main" aria-label={player.playing && mine ? 'Pause' : player.loading && mine ? 'Cancel' : 'Listen'} onclick={press} class:loading={mine && player.loading}>
+        {#if mine && (player.playing || player.loading)}<Pause size={40} fill="currentColor" strokeWidth={1} />{:else}<Play size={40} fill="currentColor" />{/if}
+      </button>
+      <button class="hop" aria-label="Forward 15 seconds" onclick={() => step(1)}><RotateCw size={32} strokeWidth={1.6} /><i>15</i></button>
       <button class="speed" aria-label="Speed, {speed}" title="Speed" aria-expanded={open === 'speed'} onclick={() => show('speed')}>{speed}×</button>
     </div>
-    <div class="mid">
-      <button aria-label="Back 15 seconds" onclick={() => step(-1)}><RotateCcw size={24} /></button>
-      <button class="rnd main" aria-label={player.playing && mine ? 'Pause' : player.loading && mine ? 'Cancel' : 'Listen'} onclick={press} class:loading={mine && player.loading}>
-        {#if mine && (player.playing || player.loading)}<Pause size={22} fill="currentColor" />{:else}<Play size={22} fill="currentColor" />{/if}
-      </button>
-      <button aria-label="Forward 15 seconds" onclick={() => step(1)}><RotateCw size={24} /></button>
-    </div>
-    <div class="side">
-      <button class="sleep" aria-label={player.until ? 'Sleep timer: end of chapter' : minutes ? `Sleep timer, ${minutes} minutes left` : 'Sleep timer'} title="Sleep timer" aria-expanded={open === 'sleep'} onclick={() => show('sleep')}>
-        <Moon size={20} />{#if minutes}<small>{minutes}</small>{:else if player.until}<small>End</small>{/if}
-      </button>
-      {#if !recording}
-        <button class="sounds" aria-label={app.settings.sound ? `Soundscape: ${app.settings.sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds#book')}>
-          <WavesIcon moving={!!alone.id || player.playing} />
+    {#if !recording}
+      <div class="with">
+        <button class="voice tap" aria-label="Voice, {voice}" title="Voice" aria-expanded={open === 'voice'} onclick={() => show('voice')}><Speech size={18} /><span>{voice}</span></button>
+        <button class="sounds tap" aria-label={heard ? `Soundscape: ${heard}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds#book')}>
+          <WavesIcon size={20} moving={!!alone.id || player.playing} /><span>{heard || 'Soundscape'}</span>
         </button>
-      {/if}
-    </div>
+      </div>
+    {/if}
   </div>
 </div>
 
 <style>
   .dock {
     position: relative;
-    border-radius: 34px;
     display: flex;
     flex-direction: column;
-    padding: 14px 18px 10px;
-    /* Dark enough that its small print can be read over a light page. */
-    background: rgba(24, 24, 26, 0.8);
-    transition: background 0.26s;
-  }
-  /* Open, it is solid enough to read on, whatever the page behind. */
-  .dock.open {
-    background: rgba(24, 24, 26, 0.94);
   }
   .away {
     position: fixed;
@@ -232,9 +222,8 @@
     cursor: default;
   }
   .drawer {
-    margin: 0 -6px;
     border-bottom: 1px solid var(--line);
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
   .sleeps {
     display: grid;
@@ -245,7 +234,7 @@
   .sleeps button {
     height: 42px;
     border-radius: 21px;
-    font-size: 14.5px;
+    font-size: var(--t-small);
     color: var(--mut);
     transition: background 0.2s, color 0.2s;
   }
@@ -263,23 +252,12 @@
       padding: 0 12px;
     }
   }
-  .track {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    color: var(--mut);
-    white-space: nowrap;
-  }
   .bar {
     position: relative;
-    flex: 1;
-    min-width: 0;
     display: flex;
   }
   .bar p {
-    font-size: 17px;
+    font-size: var(--t-text);
     line-height: 1.35;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -290,18 +268,25 @@
   .bar small {
     display: block;
     margin-top: 6px;
-    font-size: 12.5px;
-    color: #6b6862;
+    font-size: var(--t-note);
+    opacity: 0.62;
   }
   .bar b {
-    font-size: 17px;
+    font-size: var(--t-text);
   }
   input {
     flex: 1;
     min-width: 0;
     appearance: none;
     height: 22px;
-    background: linear-gradient(90deg, var(--fg) var(--at), var(--line) var(--at)) center / 100% 3px no-repeat;
+    background: linear-gradient(90deg, var(--fg) var(--at), var(--line) var(--at)) center / 100% 4px no-repeat;
+    border-radius: 2px;
+  }
+  @media (pointer: coarse) {
+    input {
+      height: 44px;
+      margin: -11px 0;
+    }
   }
   input::-webkit-slider-thumb {
     appearance: none;
@@ -321,76 +306,116 @@
     border-radius: 6px;
     background: var(--fg);
   }
-  .keys {
+  .times {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-    margin-top: 4px;
+    grid-template-columns: 1fr minmax(0, auto) 1fr;
+    gap: 14px;
+    font-size: var(--t-note);
+    font-variant-numeric: tabular-nums;
+    color: var(--mut);
+    white-space: nowrap;
   }
-  .voice,
-  .speed {
+  .times > :last-child {
+    text-align: right;
+  }
+  .where {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .keys {
     display: flex;
-    gap: 8px;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0 8px;
     align-items: center;
-    font-size: 15.5px;
+    justify-content: space-between;
+    max-width: 380px;
+    margin: 4px auto 0;
+  }
+  .keys button {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 56px;
+    transition: transform 0.2s var(--ease-out);
+  }
+  .keys button:active {
+    transform: scale(0.9);
+  }
+  .sleep,
+  .speed {
+    font-size: var(--t-text);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .voice :global(svg) {
+  .keys .sleep {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+  .sleep small {
+    font-size: var(--t-note);
+  }
+  .hop {
+    position: relative;
+  }
+  .hop i {
+    position: absolute;
+    inset: 1px 0 0;
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+  .with {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .with button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px 0 13px;
+    border-radius: 20px;
+    font-size: var(--t-small);
+    font-weight: 500;
+    min-width: 0;
+    background: var(--gl);
+    transition: background 0.2s, transform 0.2s var(--ease-out);
+  }
+  .with button:active {
+    transform: scale(0.97);
+  }
+  .with button[aria-expanded='true'] {
+    background: var(--sel);
+  }
+  .with :global(svg) {
     flex: none;
   }
-  .voice span {
+  .with span {
+    max-width: 130px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* A phone has no room for the name beside everything else. */
-  @media (max-width: 559px) {
-    .voice span {
-      display: none;
+  /* A low window: everything under the bar shares one row. */
+  @media (max-height: 560px) and (min-width: 640px) {
+    .lower {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
     }
-  }
-  .mid {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-  }
-  @media (max-width: 559px) {
-    .mid {
-      gap: 14px;
+    .keys {
+      flex: 1;
+      margin: 0;
     }
-  }
-  .side {
-    justify-self: end;
-    display: flex;
-    align-items: center;
-    margin-right: -8px;
-  }
-  .left {
-    justify-self: start;
-    margin: 0 0 0 -8px;
-    max-width: 100%;
-  }
-  .sounds,
-  .sleep {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    padding: 11px 8px;
-  }
-  .sleep small {
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-  }
-  .main {
-    width: 56px;
-    height: 56px;
-    border-radius: 28px;
-    background: var(--btn);
-    color: var(--btnfg);
+    .with {
+      margin: 0;
+    }
   }
   .loading {
     animation: breathe 1.2s ease-in-out infinite;

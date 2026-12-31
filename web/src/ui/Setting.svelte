@@ -19,11 +19,11 @@
     padding: 14px 0;
   }
   strong {
-    font-size: 15.5px;
+    font-size: var(--t-label);
     font-weight: 500;
   }
   p {
-    font-size: 13.5px;
+    font-size: var(--t-small);
     line-height: 1.45;
     margin-top: 4px;
     max-width: 420px;

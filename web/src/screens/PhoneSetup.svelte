@@ -8,15 +8,15 @@
 
 <main class="page plain">
   <Head fallback="/settings" />
+  <PhoneAccess />
   <section>
-    <PhoneAccess />
     {#if hosting && app.user?.owner}<KeepRunning />{/if}
   </section>
 </main>
 
 <style>
   section {
-    display: grid;
-    gap: 34px;
+    max-width: 380px;
+    margin: 28px auto 0;
   }
 </style>

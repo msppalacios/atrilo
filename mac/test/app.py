@@ -1,6 +1,6 @@
 """What app.sh needs beside the app: `book <file>` writes a book of many chapters
-with a cover, and `voice` is a service that reads with a tone, and says
-when it was asked to."""
+with a cover, and `voice` is a service that reads with a tone, answers a
+question, and says when it was asked to."""
 import http.server, io, math, struct, sys, wave, zipfile, zlib
 
 
@@ -36,6 +36,9 @@ class Voice(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
         print("read", self.path, flush=True)
+        if self.path.endswith("/chat/completions"):
+            words = "".join('data: {"choices":[{"delta":{"content":"%s "}}]}\n\n' % w for w in "She counted them from the ferry .".split())
+            return self.answer(200, "text/event-stream", (words + "data: [DONE]\n\n").encode())
         out = io.BytesIO()
         with wave.open(out, "wb") as w:
             w.setnchannels(1), w.setsampwidth(2), w.setframerate(24000)

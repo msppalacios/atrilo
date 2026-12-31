@@ -42,12 +42,12 @@
   }
   /* Above the player, never over it. */
   :global(body:has(.dock)) div {
-    bottom: calc(var(--bot) + 146px);
+    bottom: calc(var(--bot) + 196px);
   }
   p {
     padding: 13px 20px;
     border-radius: 24px;
-    font-size: 15px;
+    font-size: var(--t-label);
     max-width: 420px;
     text-align: center;
   }

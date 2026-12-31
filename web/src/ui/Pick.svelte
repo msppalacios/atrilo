@@ -57,9 +57,6 @@
     flex: none;
     color: var(--mut);
   }
-  .pick:disabled {
-    opacity: 0.5;
-  }
   .block {
     display: flex;
     width: 100%;
@@ -77,7 +74,7 @@
   }
   h3 {
     padding: 12px 14px 4px;
-    font-size: 13px;
+    font-size: var(--t-note);
     font-weight: 500;
     color: var(--mut);
   }
@@ -94,7 +91,7 @@
   .find input {
     flex: 1;
     min-width: 0;
-    font-size: 16px;
+    font-size: var(--t-text);
   }
   .empty {
     padding: 14px;

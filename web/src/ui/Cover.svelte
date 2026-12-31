@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  // Once seen, a cover's shape is known before its picture is there.
+  const shapes = new Map<number, number>()
+</script>
+
 <script lang="ts">
   import { coverURL } from '../lib/app.svelte'
   import { paletteOf } from '../lib/format'
@@ -8,9 +13,9 @@
 </script>
 
 {#if book.cover}
-  <img src={coverURL(book.id)} alt="" style="width:{width}px;border-radius:{Math.max(3, width * 0.045)}px" />
+  <img data-cover={book.id} src={coverURL(book.id)} alt="" onload={(e) => { const i = e.currentTarget as HTMLImageElement; if (i.naturalHeight) shapes.set(book.id, i.naturalWidth / i.naturalHeight) }} style="width:{width}px;aspect-ratio:auto {shapes.get(book.id) ?? 2 / 3};border-radius:{Math.max(3, width * 0.045)}px" />
 {:else}
-  <span class="lit" style="width:{width}px;height:{width * 1.5}px;border-radius:{Math.max(3, width * 0.045)}px;background:{pal[1]};color:{pal[3]};font-size:{width * 0.14}px;padding:{width * 0.1}px">
+  <span data-cover={book.id} class="lit" style="width:{width}px;height:{width * 1.5}px;border-radius:{Math.max(3, width * 0.045)}px;background:{pal[1]};color:{pal[3]};font-size:{width * 0.14}px;padding:{width * 0.1}px">
     {#if width > 56}{book.title}{/if}
   </span>
 {/if}

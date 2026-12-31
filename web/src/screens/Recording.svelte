@@ -22,6 +22,7 @@
 
   let at = $derived(player.book?.id === id && player.block >= 0 ? player.block : (book?.position ?? 0))
   let chapter = $derived(book?.chapters.findLast((c) => c.first <= at) ?? book?.chapters[0])
+  let dock = $state(0)
   let pale = $state(false)
 </script>
 
@@ -45,7 +46,8 @@
     {/if}
   </div>
   {#if book && chapter}
-    <div class="docked"><Player {book} {chapter} block={at} turn={(n) => play(book!, n)} /></div>
+    <div class="veil" style="--tall:{dock}px"></div>
+    <div class="docked" bind:clientHeight={dock}><Player {book} {chapter} block={at} turn={(n) => play(book!, n)} /></div>
   {/if}
 </main>
 
@@ -70,7 +72,7 @@
   }
   .page {
     position: relative;
-    padding-bottom: calc(var(--bot) + 190px);
+    padding-bottom: calc(var(--bot) + 220px);
   }
   .over {
     position: relative;
@@ -82,7 +84,7 @@
     margin: 14px 0 30px;
   }
   .what h1 {
-    font-size: 30px;
+    font-size: var(--t-sub);
     line-height: 1.05;
     overflow-wrap: anywhere;
   }
