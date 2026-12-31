@@ -1,6 +1,8 @@
 <script lang="ts">
   // Puts a computer's library on a phone: sign in once, scan the code.
-  import { Smartphone } from '@lucide/svelte'
+  import { Check, Smartphone } from '@lucide/svelte'
+  import { fade, scale } from 'svelte/transition'
+  import { clock } from '../lib/format'
   import { get, post } from '../lib/api'
   import { at } from '../lib/base'
   import { shell } from '../lib/shell'
@@ -11,6 +13,27 @@
   let phone = $state<Phone | null>(null)
   const computer = shell?.mac ? 'Mac' : 'computer'
 
+  const STAGES = [
+    ['Making it secure', 'Secure'],
+    ['Telling the internet your address', 'Known on the internet'],
+    ['Checking that a phone gets through', 'A phone gets through'],
+  ] as const
+  let now = $state(Date.now() / 1000)
+  let waited = $derived(Math.max(0, Math.floor(now - (phone?.since ?? now))))
+
+  // Squares laid out like a code. They fill in from the middle.
+  const DOTS = Array.from({ length: 441 }, (_, i) => ({ x: i % 21, y: Math.floor(i / 21) }))
+    .filter(({ x, y }) => {
+      const eye = (a: number, b: number) => x >= a && x < a + 7 && y >= b && y < b + 7 && !((x === a + 1 || x === a + 5 || y === b + 1 || y === b + 5) && x > a && x < a + 6 && y > b && y < b + 6)
+      const near = (a: number, b: number) => x >= a - 1 && x < a + 8 && y >= b - 1 && y < b + 8
+      if (near(0, 0) || near(14, 0) || near(0, 14)) return eye(0, 0) || eye(14, 0) || eye(0, 14)
+      return ((x * 7 + y * 13 + x * y * 3) % 11) < 5
+    })
+    .map((d) => {
+      const far = Math.hypot(d.x - 10, d.y - 10) / 14.2
+      return { ...d, third: Math.min(2, Math.floor(far * 3)), delay: Math.round(far * 24) / 10 }
+    })
+
   const read = () => get<Phone>('/phone').then((p) => (phone = p))
   const turn = (on: boolean) => post<Phone>('/phone', { on }).then((p) => (phone = p)).catch(oops)
 
@@ -19,10 +42,12 @@
     // Coming back from the browser asks at once: a window behind another is slowed down.
     const look = () => document.hidden || read().catch(() => {})
     const timer = setInterval(look, 1500)
+    const tick = setInterval(() => (now = Date.now() / 1000), 1000)
     addEventListener('focus', look)
     document.addEventListener('visibilitychange', look)
     return () => {
       clearInterval(timer)
+      clearInterval(tick)
       removeEventListener('focus', look)
       document.removeEventListener('visibilitychange', look)
     }
@@ -49,8 +74,13 @@
     {:else if phone.step === 'starting'}
       <p class="sub waiting" role="status">Getting your address</p>
     {:else if phone.step === 'opening'}
-      <p class="sub">Step 3 of 3: the address is being opened to the internet. The first time takes a few minutes. The code appears here once a phone can use it.</p>
-      <p class="sub waiting" role="status">Trying the address</p>
+      <p class="sub">Step 3 of 3: your address is being opened. The first time can take up to 10 minutes. Your code appears here by itself.</p>
+      <ol class="stages" role="status">
+        {#each STAGES as [doing, did], i (doing)}
+          {@const s = (phone.stage ?? 1) - 1}
+          <li class:did={i < s} class:doing={i === s}><i>{#if i < s}<span in:scale={{ start: 0.4, duration: 260 }}><Check size={14} strokeWidth={3} /></span>{/if}</i><span>{i < s ? did : doing}</span>{#if i === s}<time>{clock(waited)}</time>{/if}</li>
+        {/each}
+      </ol>
     {:else if phone.step === 'ready'}
       <ol class="sub">
         <li>Scan the code with your phone's camera.</li>
@@ -74,8 +104,14 @@
       <img class="code" src={at('/api/phone/qr')} alt="Code for {phone.address}" />
       <p class="sub address">{phone.address}</p>
     {:else}
-      <!-- Where the code will be. -->
-      <div class="code none" class:waiting={phone && phone.step !== 'off' && phone.step !== 'error'} aria-hidden="true"><Smartphone size={54} strokeWidth={1.2} /></div>
+      <!-- Where the code will be. While the address opens, its squares come on, a third for each thing done. -->
+      <div class="code none" class:coming={phone?.step === 'opening'} class:waiting={phone && !['off', 'error', 'opening'].includes(phone.step)} aria-hidden="true">
+        {#if phone?.step === 'opening'}
+          <svg viewBox="0 0 21 21" in:fade={{ duration: 400 }}>
+            {#each DOTS as d (d.x + d.y * 21)}<rect x={d.x + 0.09} y={d.y + 0.09} width="0.82" height="0.82" rx="0.2" class:on={d.third < (phone.stage ?? 1) - 1} class:next={d.third === (phone.stage ?? 1) - 1} style="--d:{d.delay}s" />{/each}
+          </svg>
+        {:else}<Smartphone size={54} strokeWidth={1.2} />{/if}
+      </div>
     {/if}
   </div>
 </div>
@@ -99,6 +135,84 @@
   .none {
     display: none;
     place-items: center;
+  }
+  .stages {
+    list-style: none;
+    padding: 6px 0 2px;
+    line-height: 1.3;
+    font-size: 16px;
+  }
+  .stages li {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-height: 42px;
+    color: rgba(255, 255, 255, 0.42);
+    transition: color 0.4s;
+  }
+  .stages i {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22);
+    transition: background 0.4s;
+  }
+  .stages i span {
+    display: grid;
+  }
+  .did {
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .did i {
+    background: #fff;
+    color: #000;
+  }
+  .stages .doing {
+    color: #fff;
+  }
+  .doing i {
+    box-shadow: none;
+    background: conic-gradient(from 90deg, transparent, #ffbe9e);
+    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    animation: around 1.1s linear infinite;
+  }
+  @keyframes around {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  .stages time {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.66);
+  }
+  .none svg {
+    width: 84%;
+    height: 84%;
+  }
+  rect {
+    fill: #f4f1ec;
+    opacity: 0.09;
+    transition: opacity 0.9s var(--d);
+  }
+  rect.on {
+    opacity: 1;
+  }
+  rect.next {
+    animation: glow 2.6s var(--d) ease-in-out infinite;
+  }
+  @keyframes glow {
+    50% {
+      opacity: 0.5;
+    }
+  }
+  .code.none.coming {
+    display: grid;
+    box-shadow: none;
   }
   .code.none {
     background: none;
@@ -143,6 +257,9 @@
     .within .code {
       width: 270px;
       height: 270px;
+    }
+    .stages {
+      max-width: 420px;
     }
     .phone .sub {
       font-size: 17px;

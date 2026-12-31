@@ -6,10 +6,12 @@
   import { light, mix, seen, type Light } from '../lib/light'
   import type { Book } from '../lib/types'
 
-  let { pal, seed = 1, book, setup = false, shp, dim, fall, onpale, legible = false }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number
+  let { pal, seed = 1, book, setup = false, shp, dim, fall, onpale, tall, legible = false }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number
     /** Where the light starts to fall away and where it is gone, in pixels from the top. */
     fall?: [number, number]
     onpale?: (pale: boolean) => void
+    /** Keeps this height, in pixels, whatever its parent's is. */
+    tall?: number
     /** Keeps whatever the parent writes over the light readable. */
     legible?: boolean } = $props()
 
@@ -58,8 +60,9 @@
     if (!w || !h) return
     // The setup light is a wide picture, cropped on tall screens, never squeezed.
     const wide = setup ? Math.max(w, h * 1.6) : w
-    // Soft light moving: one device pixel per point is enough, and kinder to the machine.
-    const r = 1
+    // As sharp as the screen, or its fine grain shows as blocks. A very large
+    // one is drawn a little under that, to be kind to the machine.
+    const r = Math.max(1, Math.min(devicePixelRatio, 2, Math.sqrt(3e6 / (wide * h))))
     const made = compose(pal, seed, read.at, read.hues, read.colors)
     if (!legible) pale = made.pale && !setup
     void written
@@ -84,7 +87,6 @@
         mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)],
         shp: shp ?? [-0.05, 0.9, 1, 0.26],
         dim: dim ?? 0.66,
-        px: r * 1.6,
       })
     }
     failed = !draw(0)
@@ -93,10 +95,11 @@
       const rects = words(host, box)
       const from = box.getBoundingClientRect()
       const ink = measure()
+      const scale = canvas.width / wide
       // Four moments around the drift.
       for (const at of still ? [0] : [12, 8, 4, 0]) {
         draw(at)
-        for (const r of rects) ink.add(seen(canvas, r.left - from.left, r.top - from.top, r.width, r.height))
+        for (const r of rects) ink.add(seen(canvas, (r.left - from.left) * scale, (r.top - from.top) * scale, r.width * scale, r.height * scale))
       }
       const out = ink.result()
       shade = out.dark ? -out.veil : out.veil
@@ -118,7 +121,7 @@
   })
 </script>
 
-<div bind:this={box} aria-hidden="true" style={failed ? `background:linear-gradient(160deg,${pal[2]},${pal[0]} 60%,#000)` : ''}>
+<div bind:this={box} aria-hidden="true" style="{tall ? `bottom:auto;height:${tall}px;` : ''}{failed ? `background:linear-gradient(160deg,${pal[2]},${pal[0]} 60%,#000)` : ''}">
   <canvas bind:this={canvas}></canvas>
 </div>
 

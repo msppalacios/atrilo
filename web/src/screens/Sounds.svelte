@@ -26,8 +26,19 @@
   let heard = $derived(chosen !== '' && (alone.id === chosen || underVoice))
 
   let loud = $derived(Number(app.settings.soundLevel ?? 70))
-  $effect(() => level(loud))
+  let held = $state(false)
+  $effect(() => level(loud, !held))
   const louder = (v: string) => set({ soundLevel: v }).then(restart).catch(oops)
+
+  // Opened from a book, it is a window over that book, without the tabs.
+  const over = route.hash === '#book'
+  let act = $derived(
+    chosen && !heard
+      ? { name: `Play ${sound?.name ?? 'the soundscape'}`, Icon: Play, run: () => pick(chosen) }
+      : heard
+        ? { name: 'Stop the soundscape', Icon: Pause, run: () => hush() }
+        : { name: 'Play a soundscape', Icon: Play, run: () => sounds[0] && pick(sounds[0].id) },
+  )
 
   // Stopped by itself, the choice stays; under a voice, it leaves the voice alone.
   const hush = () => (underVoice ? pick('') : quiet(0.6))
@@ -40,9 +51,9 @@
   }
 </script>
 
-<main>
+<main class:over>
   <div class="art in"><Strings {pal} sound={chosen} playing={heard} /></div>
-  <div class="corner">{#if route.hash === '#book'}<button class="rnd gl" aria-label="Back to the book" onclick={() => back('/')}><X size={22} /></button>{:else}<Me />{/if}</div>
+  <div class="corner">{#if over}<button class="rnd gl" aria-label={act.name} onclick={act.run}><act.Icon size={20} /></button><button class="rnd gl" aria-label="Back to the book" onclick={() => back('/')}><X size={22} /></button>{:else}<Me />{/if}</div>
   <div class="foot" class:gone={!sounds.length}>
     <h1 class="disp">{sound?.name ?? 'Off'}</h1>
     <p>{sound?.line ?? 'Only the voice.'}</p>
@@ -55,13 +66,13 @@
       <div class="volume" class:gone={!chosen} inert={!chosen}>
         <Volume1 size={18} />
         <input type="range" min="0" max="100" value={loud} aria-label="Soundscape volume" style="--at:{loud}%"
-          oninput={(e) => (app.settings.soundLevel = e.currentTarget.value)} onchange={(e) => louder(e.currentTarget.value)} />
+          oninput={(e) => ((held = true), (app.settings.soundLevel = e.currentTarget.value))} onchange={(e) => ((held = false), louder(e.currentTarget.value))} />
         <Volume2 size={18} />
       </div>
     </div>
   </div>
 </main>
-<TabBar on="/sounds" act={chosen && !heard ? { name: `Play ${sound?.name ?? 'it'}`, Icon: Play, run: () => pick(chosen) } : heard ? { name: 'Stop the soundscape', Icon: Pause, run: hush } : { name: 'Play a soundscape', Icon: Play, run: () => sounds[0] && pick(sounds[0].id) }} />
+{#if !over}<TabBar on="/sounds" {act} />{/if}
 
 <style>
   main {
@@ -82,11 +93,17 @@
     top: var(--top);
     right: 16px;
     z-index: 2;
+    display: flex;
+    gap: 8px;
   }
   @media (min-width: 900px) {
     .corner {
       top: calc(var(--row) + 2px);
       right: 56px;
+    }
+    /* The picture starts under the tabs, with air between them. */
+    .art {
+      margin-top: calc(var(--row) + 48px);
     }
   }
   .foot {
@@ -97,8 +114,12 @@
     text-align: center;
     transition: opacity 0.35s var(--ease-out);
   }
+  .over .foot {
+    padding-bottom: calc(var(--bot) + 24px);
+  }
   @media (min-width: 900px) {
-    .foot {
+    .foot,
+    .over .foot {
       padding-bottom: clamp(16px, 4vh, 40px);
     }
   }

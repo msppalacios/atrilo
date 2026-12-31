@@ -7,6 +7,7 @@
   import { app, boot, signedOut } from './lib/app.svelte'
   import { route } from './lib/router.svelte'
   import { stop } from './lib/player.svelte'
+  import Adding from './ui/Adding.svelte'
   import Toast from './ui/Toast.svelte'
   import Gate from './screens/Gate.svelte'
   import Onboarding from './screens/Onboarding.svelte'
@@ -93,4 +94,5 @@
 {:else}
   <Library />
 {/if}
+<Adding />
 <Toast />

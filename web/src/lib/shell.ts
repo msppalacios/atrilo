@@ -3,7 +3,7 @@
 const found = navigator.userAgent.match(/AtriloApp\/([\d.]+) \((mac|linux)\b/)
 // "AtriloUpdates" marks an app that can install its own updates.
 export const shell = found ? { version: found[1], mac: found[2] === 'mac', updates: navigator.userAgent.includes('AtriloUpdates'), ways: navigator.userAgent.includes('AtriloWays') } : null
-if (shell) document.documentElement.classList.add('desktop-app')
+if (shell) document.documentElement.classList.add('desktop-app', shell.mac ? 'on-mac' : 'on-linux')
 
 /** Is this the app showing the library kept on this computer? */
 export const hosting = !!shell && location.hostname === '127.0.0.1'

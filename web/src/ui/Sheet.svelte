@@ -10,38 +10,110 @@
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { fade, fly } from 'svelte/transition'
+  import { drag, grow, rise } from '../lib/motion'
 
-  // On a phone everything comes up from the bottom. In a window a menu opens at
-  // the button that asked for it, a form sits in the middle and a side panel
-  // slides in from the left.
-  let { close, title, label, kind = 'menu', children }: { close: () => void; title?: string; label?: string; kind?: 'menu' | 'form' | 'side'; children: Snippet } = $props()
+  // A menu is its button, grown: it lies over what asked for it, whose icon stays
+  // where it was, and closes back into it. A form sits in the middle of a window
+  // and comes up from the bottom of a phone; a side panel slides in.
+  type Props = {
+    close: () => void
+    title?: string
+    kind?: 'menu' | 'form' | 'side'
+    /** A side panel on the right instead. */
+    right?: boolean
+    /** What a menu belongs to, where that is not what was pressed. */
+    from?: HTMLElement
+    /** It has something to type in: on a phone, that needs room above the keyboard. */
+    typed?: boolean
+    /** The button's own words stay as the menu's heading, not only its icon. */
+    whole?: boolean
+    children: Snippet
+  }
+  let { close, title, kind = 'menu', right = false, from, typed = false, whole = false, children }: Props = $props()
 
   const wide = matchMedia('(min-width: 900px)').matches
-  const from = wide && kind === 'menu' && pressed?.isConnected ? pressed.getBoundingClientRect() : null
-  // Opens downward from a button in the top half, upward from one below it.
-  const at = (() => {
-    if (!from) return ''
-    const width = 340
-    const left = Math.max(12, Math.min(from.left + from.width / 2 - width / 2, innerWidth - width - 12))
-    const down = from.top < innerHeight / 2
-    const side = down ? `top:${from.bottom + 8}px` : `bottom:${innerHeight - from.top + 8}px`
-    const room = (down ? innerHeight - from.bottom : from.top) - 24
-    return `left:${left}px;${side};max-height:${Math.max(200, room)}px;transform-origin:${from.left + from.width / 2 - left}px ${down ? 'top' : 'bottom'}`
+  const button = kind === 'menu' && (wide || !typed) ? (from ?? (pressed?.isConnected ? (pressed as HTMLElement) : null)) : null
+  const name = title ?? button?.getAttribute('aria-label') ?? 'Options'
+  const EDGE = 12
+  const place = (() => {
+    if (!button) return null
+    const icon = whole ? button : [...button.querySelectorAll('svg')].at(-1)
+    const at = icon?.getBoundingClientRect()
+    let r = button.getBoundingClientRect()
+    // Its words keep their distance from the edges of what they become.
+    if (whole) r = new DOMRect(r.left - 14, r.top, r.width + 28, r.height)
+    const width = Math.min(Math.max(whole ? 200 : 248, whole ? r.width : Math.min(r.width, 340)), innerWidth - 2 * EDGE)
+    // What is as wide as the page opens at its icon, or its end.
+    if (r.width > width) r = at ? new DOMRect(at.left - 12, r.top, at.width + 24, r.height) : new DOMRect(r.right - 44, r.top, 44, r.height)
+    const tall = Math.min(56, Math.max(44, r.height))
+    const box = { left: r.left, top: r.top + r.height / 2 - tall / 2, width: r.width, height: tall }
+    const down = box.top < innerHeight / 2
+    const end = box.left + box.width / 2 > innerWidth / 2
+    const left = Math.max(Math.min(EDGE, box.left), Math.min(end ? box.left + box.width - width : box.left, innerWidth - width - Math.min(EDGE, innerWidth - box.left - box.width)))
+    return { icon, at, box, width, left, down, end }
   })()
+
+  // The icon, or the whole button, stays put and still while the panel opens under it.
+  function put(node: HTMLElement) {
+    const copy = place!.icon!.cloneNode(true) as HTMLElement
+    if (whole) {
+      const { font, color, letterSpacing } = getComputedStyle(button!)
+      Object.assign(copy.style, { font, color, letterSpacing, width: `${place!.at!.width}px`, height: `${place!.at!.height}px` })
+      copy.tabIndex = -1
+    }
+    node.append(copy)
+  }
+
+  function show(node: HTMLElement, _p: unknown, options?: { direction?: string }) {
+    if (place) {
+      const r = node.parentElement!.getBoundingClientRect()
+      return grow(node, { from: { ...place.box, left: place.box.left - r.left, top: place.box.top - r.top } }, options)
+    }
+    if (!wide) return rise(node, _p, options)
+    if (kind === 'side') return fly(node, { x: right ? 440 : -380, duration: 420, easing: cubicOut, opacity: 1 })
+    return fly(node, { y: 24, duration: 320, easing: cubicOut })
+  }
+  const pull = (node: HTMLElement) => void (!wide && !place && drag(node, close))
 
   function open(node: HTMLDialogElement) {
     const before = document.activeElement as HTMLElement | null
     node.showModal()
     return { destroy: () => before?.focus() }
   }
+
+  // A menu left behind by its button would belong to nothing.
+  const still = () => place && button && Math.abs(button.getBoundingClientRect().top + button.offsetHeight / 2 - place.box.top - place.box.height / 2) > 4 && close()
+
+  function arrows(e: KeyboardEvent) {
+    const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    // A list opened from this menu answers its own keys.
+    if (!by || (e.target as Element).closest('input[type=range], textarea') || (e.target as Element).closest('dialog') !== (e.currentTarget as Element).closest('dialog')) return
+    e.preventDefault()
+    const all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('button:not(:disabled), input')]
+    all.at((all.indexOf(document.activeElement as HTMLElement) + by) % all.length)?.focus()
+  }
 </script>
 
-<dialog class={wide ? (from ? 'anchored' : kind === 'side' ? 'aside' : 'middle') : ''} use:open oncancel={(e) => { e.preventDefault(); close() }} aria-label={title ?? label ?? 'Options'}>
+<svelte:window onscrollcapture={still} onresize={() => place && close()} />
+
+<dialog class:right class={place ? 'menu' : wide ? (kind === 'side' ? 'aside' : 'middle') : ''} use:open oncancel={(e) => { e.preventDefault(); close() }} onclose={close} aria-label={name}>
   <button class="shade" transition:fade|global={{ duration: 200 }} onclick={close} aria-label="Close" tabindex="-1"></button>
-  <div class="gl sheet" style={at} transition:fly|global={wide && kind === 'side' ? { x: -360, duration: 260, easing: cubicOut, opacity: 1 } : { y: from ? -6 : 40, duration: from ? 160 : 280, easing: cubicOut }}>
-    {#if title}<h2 class="disp">{title}</h2>{/if}
-    {@render children()}
-  </div>
+  {#if place}
+    <div class="hold" style="left:{place.left}px;width:{place.width}px;{place.down ? `top:${place.box.top}px;--room:${innerHeight - place.box.top - EDGE}px` : `bottom:${innerHeight - place.box.top - place.box.height}px;--room:${place.box.top + place.box.height - EDGE}px`}">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="panel" class:up={!place.down} transition:show|global onkeydown={arrows}>
+        <h2 class:end={!place.end} style="height:{place.box.height}px;--icon:{place.at ? place.box.width : 0}px">{#if !whole}<span>{name}</span>{/if}</h2>
+        <div class="body">{@render children()}</div>
+      </div>
+      {#if place.at}<span class="icon" use:put aria-hidden="true" style="left:{place.at.left - place.left}px;{place.down ? `top:${place.at.top - place.box.top}px` : `bottom:${place.box.top + place.box.height - place.at.bottom}px`}"></span>{/if}
+    </div>
+  {:else}
+    <div class="gl sheet" transition:show|global use:pull>
+      {#if !wide}<span class="grab" aria-hidden="true"></span>{/if}
+      {#if title}<h2 class="disp">{title}</h2>{/if}
+      {@render children()}
+    </div>
+  {/if}
 </dialog>
 
 <style>
@@ -76,6 +148,7 @@
     overflow: auto;
     border-radius: 36px;
     padding: 24px 22px calc(var(--bot) + 8px);
+    transition: padding 0.25s var(--ease-out);
     background: rgba(24, 24, 26, 0.92);
   }
   h2 {
@@ -85,27 +158,108 @@
   .middle {
     align-items: center;
   }
-  .middle .sheet,
-  .anchored .sheet {
+  .middle .sheet {
     padding-bottom: 22px;
   }
-  .anchored .shade {
+  .menu .shade {
     background: transparent;
   }
-  .anchored .sheet {
+  .hold {
     position: fixed;
-    width: 340px;
-    border-radius: 18px;
-    padding: 14px 18px;
+    filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.6));
   }
-  .anchored h2 {
-    font-size: 19px;
+  .panel {
+    display: flex;
+    flex-direction: column;
+    max-height: var(--room);
+    border-radius: 20px;
+    background: #262629;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   }
-  .anchored .sheet :global(.row) {
+  .panel.up {
+    flex-direction: column-reverse;
+  }
+  .panel h2 {
+    flex: none;
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0 calc(var(--icon) + 4px) 0 20px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #b8b4ac;
+  }
+  .panel h2.end {
+    padding: 0 20px 0 calc(var(--icon) + 4px);
+  }
+  .panel h2 span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .icon {
+    position: absolute;
+    display: grid;
+    pointer-events: none;
+  }
+  .body {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 6px 6px;
+  }
+  .up .body {
+    padding: 6px 6px 0;
+  }
+  .body :global(.row) {
     min-height: 46px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 14px;
+    gap: 13px;
+    font-size: 16px;
+    transition: background-color 0.15s;
   }
-  .anchored .sheet :global(.row:last-child) {
-    border-bottom: 0;
+  .body :global(button.row > svg:first-child) {
+    flex: none;
+    color: #c9c6c0;
+  }
+  .body :global(button.row:active),
+  .body :global(button.row:focus-visible) {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  @media (hover: hover) {
+    .body :global(button.row:hover) {
+      background: rgba(255, 255, 255, 0.1);
+    }
+  }
+  /* What cannot be taken back stands apart, in red. */
+  .body :global(.row.bad),
+  .body :global(.row.bad > svg:first-child) {
+    color: #ff7d6b;
+  }
+  .body :global(.row.bad:not(:first-child)) {
+    margin-top: 11px;
+    overflow: visible;
+    position: relative;
+  }
+  .body :global(.row.bad:not(:first-child))::before {
+    content: '';
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: -6px;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .grab {
+    position: absolute;
+    top: 9px;
+    left: calc(50% - 19px);
+    width: 38px;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.24);
   }
   /* Below the window's own buttons, never under them. */
   :global(.desktop-app) dialog.aside {
@@ -117,6 +271,12 @@
   .aside {
     justify-content: flex-start;
     align-items: stretch;
+  }
+  .aside.right {
+    justify-content: flex-end;
+  }
+  .aside.right .sheet {
+    width: 440px;
   }
   .aside .sheet {
     width: 360px;

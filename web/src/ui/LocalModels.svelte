@@ -5,9 +5,10 @@
   import { oops, say } from '../lib/toast.svelte'
   import { hosting } from '../lib/shell'
   import type { Named } from '../lib/types'
+  import Pick from './Pick.svelte'
   import ProviderIcon from './ProviderIcon.svelte'
 
-  let { used, found = $bindable([]) }: { used: () => void; found?: string[] } = $props()
+  let { used, quiet = false, found = $bindable([]) }: { used: () => void; quiet?: boolean; found?: string[] } = $props()
   type Program = { provider: string; name: string; models: Named[] }
   let programs = $state<Program[]>([])
   let chosen = $state<Record<string, string>>({})
@@ -28,7 +29,7 @@
     busy = p.provider
     try {
       await put('/services/chat', { provider: p.provider, model: chosen[p.provider] ?? p.models[0].id })
-      say('Saved')
+      if (!quiet) say('Saved')
       used()
     } catch (e) {
       oops(e)
@@ -43,23 +44,16 @@
     <ProviderIcon id={p.provider} />
     <span class="grow">
       {p.name} is on {hosting ? 'this computer' : 'your server'}
-      <select aria-label="Model" bind:value={() => chosen[p.provider] ?? p.models[0].id, (v) => (chosen[p.provider] = v)}>
-        {#each p.models as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
-      </select>
+      <span class="which"><Pick value={chosen[p.provider] ?? p.models[0].id} label="Model" options={p.models.map((m) => ({ value: m.id, label: m.name }))} change={(v) => (chosen[p.provider] = v)} /></span>
     </span>
     <button class="btn s" onclick={() => use(p)} disabled={!!busy}>{busy ? 'Trying…' : 'Use it'}</button>
   </div>
 {/each}
 
 <style>
-  select {
+  .which {
     display: block;
-    max-width: 100%;
     font-size: 13.5px;
     color: var(--mut);
-    appearance: auto;
-  }
-  option {
-    background: #111112;
   }
 </style>

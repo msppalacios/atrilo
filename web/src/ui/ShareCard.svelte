@@ -59,15 +59,19 @@
       canvas.width = w
       canvas.height = h
       const c = canvas.getContext('2d', { willReadFrequently: true })!
-      back.width = w / 2
-      back.height = h / 2
+      // Round in the picture itself, so every shape is, here and once shared.
+      c.beginPath()
+      c.roundRect(0, 0, w, h, 64)
+      c.clip()
+      back.width = w
+      back.height = h
       const pal = paletteOf(book)
       c.fillStyle = pal[0]
       c.fillRect(0, 0, w, h)
       // The same light the book has everywhere else.
       const read = book?.cover ? await readCover(coverURL(book.id), lead(pal)) : undefined
       const made = compose(pal, kept.book, read?.at ?? [0.5, 0.5], read?.hues, read?.colors)
-      if (light(back, { ...made, seed: kept.book, cov: 1, shp: [1.3, 1.5, 1, 0.22], dim: 0.94, px: 3, t: 2 })) c.drawImage(pixels(back), 0, 0, w, h)
+      if (light(back, { ...made, seed: kept.book, cov: 1, shp: [1.3, 1.5, 1, 0.22], dim: 0.94, t: 2 })) c.drawImage(pixels(back), 0, 0)
       const room = h - 420
       let size = 92
       let lines: string[] = []
@@ -166,7 +170,6 @@
     min-height: 0;
     max-width: 100%;
     object-fit: contain;
-    border-radius: 24px;
   }
   .shapes {
     display: flex;

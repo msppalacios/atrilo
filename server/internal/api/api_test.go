@@ -275,8 +275,17 @@ func TestChatAndListen(t *testing.T) {
 		t.Errorf("marks: %s", got)
 	}
 	someone().do("GET", "/api/play/"+played.ID+"/index.m3u8", nil, 401)
-	if n := len(ana.do("GET", "/api/sounds/rain", nil, 200)); n < 1_000_000 {
-		t.Fatal("rain is", n, "bytes")
+	// A phone asks for a soundscape a stretch at a time.
+	ask, _ := http.NewRequest("GET", ana.url+"/api/sounds/rain?level=40", nil)
+	ask.Header.Set("Range", "bytes=6000000-6000999")
+	got, err := ana.http.Do(ask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	some, _ := io.ReadAll(got.Body)
+	got.Body.Close()
+	if got.StatusCode != http.StatusPartialContent || len(some) != 1000 {
+		t.Fatalf("rain: %s, %d bytes", got.Status, len(some))
 	}
 	ana.do("GET", "/api/sounds/none", nil, 404)
 	someone().do("GET", "/api/sounds/rain", nil, 401)

@@ -14,6 +14,7 @@
   import Avatar from '../ui/Avatar.svelte'
   import Head from '../ui/Head.svelte'
   import KeepRunning from '../ui/KeepRunning.svelte'
+  import Pick from '../ui/Pick.svelte'
   import Toggle from '../ui/Toggle.svelte'
 
   let people = $state(0)
@@ -37,12 +38,10 @@
   </button>
 
   <h2 class="mut">Reading</h2>
-  <label class="row">
+  <div class="row">
     <span class="grow">Talking</span>
-    <select value={app.settings.talking ?? 'both'} onchange={(e) => set({ talking: e.currentTarget.value }).catch(oops)}>
-      {#each talking as [id, name] (id)}<option value={id}>{name}</option>{/each}
-    </select>
-  </label>
+    <span class="now"><Pick value={app.settings.talking ?? 'both'} label="Talking" options={talking.map(([value, label]) => ({ value, label }))} change={(talking) => set({ talking }).catch(oops)} /></span>
+  </div>
   {#if wants.voice}
     <button class="row" onclick={() => go('/settings/voice')}><span class="grow">Voice</span><span class="val">{voice}<ChevronRight size={17} /></span></button>
   {/if}
@@ -51,12 +50,10 @@
     <Toggle on={app.settings.streaks !== 'no'} label="Reading days" change={(on) => set({ streaks: on ? 'yes' : 'no' }).catch(oops)} />
   </div>
   {#if app.settings.streaks !== 'no'}
-    <label class="row" transition:slide={{ duration: 220 }}>
+    <div class="row" transition:slide={{ duration: 220 }}>
       <span class="grow">Daily goal</span>
-      <select value={app.settings.goal ?? '10'} onchange={(e) => set({ goal: e.currentTarget.value }).catch(oops)}>
-        {#each GOALS as g (g)}<option value={String(g)}>{g} min</option>{/each}
-      </select>
-    </label>
+      <span class="now"><Pick value={app.settings.goal ?? '10'} label="Daily goal" options={GOALS.map((g) => ({ value: String(g), label: `${g} min` }))} change={(goal) => set({ goal }).catch(oops)} /></span>
+    </div>
   {/if}
 
   <h2 class="mut">{app.user!.owner ? 'This server' : 'Your account'}</h2>
@@ -98,13 +95,8 @@
     font-weight: 500;
     margin: 22px 0 2px;
   }
-  select {
+  .now {
     color: #bdbab4;
-    text-align: right;
-    appearance: none;
-  }
-  option {
-    background: #111112;
   }
   footer {
     display: grid;

@@ -197,6 +197,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     private var view: WKWebView!
     private var server: LocalServer?
     private var waiting: Timer?
+    /// The first screen has just shown what Atrilo does, so the page after it need not.
+    private var told = false
     private var status: NSStatusItem?
     private let panel = MenuPanel()
     private let popover = NSPopover()
@@ -240,6 +242,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         // The page reaches the top edge, under the window's buttons.
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
+        // An empty toolbar has the system place the window's buttons where it does in
+        // its own apps, clear of the rounded corner.
+        window.toolbar = NSToolbar()
+        window.toolbarStyle = .unified
+        window.titlebarSeparatorStyle = .none
         window.backgroundColor = .black
         window.appearance = NSAppearance(named: .darkAqua)
         window.contentMinSize = NSSize(width: 380, height: 560)
@@ -250,7 +257,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         view.addSubview(strip)
         NSLayoutConstraint.activate([
             strip.topAnchor.constraint(equalTo: view.topAnchor), strip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            strip.trailingAnchor.constraint(equalTo: view.trailingAnchor), strip.heightAnchor.constraint(equalToConstant: 32),
+            strip.trailingAnchor.constraint(equalTo: view.trailingAnchor), strip.heightAnchor.constraint(equalToConstant: 52),
         ])
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -259,6 +266,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         start(Place.load())
         show()
         warmPicker()
+    }
+
+    // In full screen the empty toolbar would be a bar over the page.
+    func window(_ window: NSWindow, willUseFullScreenPresentationOptions options: NSApplication.PresentationOptions = []) -> NSApplication.PresentationOptions {
+        options.union([.autoHideToolbar, .autoHideMenuBar, .fullScreen])
     }
 
     func applicationWillTerminate(_ note: Notification) { server?.leave() }
@@ -347,7 +359,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             if server.answers {
                 timer.invalidate()
                 self.addStatusItem()
-                let page = server.setupCode.flatMap { URL(string: "/#code=\($0)", relativeTo: server.url) } ?? server.url
+                let page = server.setupCode.flatMap { URL(string: "/#code=\($0)\(self.told ? "&told" : "")", relativeTo: server.url) } ?? server.url
+                self.told = false
                 self.open(server.url, at: page)
             } else if !server.process.isRunning || tries > 200 {
                 timer.invalidate()
@@ -385,6 +398,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             // A second click while the first is starting does nothing.
             if origin == nil, server == nil, let place = Place.from(url) {
                 place.save()
+                told = url.query?.contains("told=1") == true
                 start(place)
             }
             return

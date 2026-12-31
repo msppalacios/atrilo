@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { Bookmark, ChevronRight, Play, Plus } from '@lucide/svelte'
   import { del, get, patch, put, post } from '../lib/api'
   import { app, loadBooks, wants as uses } from '../lib/app.svelte'
   import { left, paletteOf, progress } from '../lib/format'
   import { play, prepare } from '../lib/player.svelte'
-  import { go } from '../lib/router.svelte'
+  import { go, swap } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Block, Book, FullBook } from '../lib/types'
   import AddBook from '../ui/AddBook.svelte'
@@ -13,10 +14,29 @@
   import Gradient from '../ui/Gradient.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import TabBar from '../ui/TabBar.svelte'
+  import Pick from '../ui/Pick.svelte'
   import Toggle from '../ui/Toggle.svelte'
 
   let searching = $state(false)
   let query = $state('')
+  // While searching, the book on top makes room for the results. The light behind
+  // it stays as it is and is only uncovered less, so it is not drawn again.
+  let looking = $state(false)
+  let tall = $state<number>()
+  const PARTS = '#app > main :is(.hero, .now, .at, .foot, .tabline, .shelves, ul, .empty, .days)'
+  async function look(to: boolean) {
+    const header = () => document.querySelector<HTMLElement>('#app > main > header')
+    const from = header()?.offsetHeight ?? 0
+    if (to) tall = from
+    await swap(PARTS, () => ((looking = to), scrollTo(0, 0)), () => {
+      const h = header()
+      h?.animate({ height: [`${from}px`, `${h.offsetHeight}px`] }, { duration: 340, easing: 'cubic-bezier(.32,.72,0,1)' }).finished.then(() => looking || (tall = undefined), () => {})
+    })
+  }
+  $effect(() => {
+    const to = searching || !!query
+    if (to !== untrack(() => looking)) untrack(() => look(to))
+  })
   let shelf = $state<'all' | 'reading' | 'want' | 'finished'>('all')
   let editing = $state<Book | null>(null)
   let sure = $state(false)
@@ -30,7 +50,7 @@
   const loadWants = () => get<Want[]>('/wants').then((w) => (wants = w)).catch(oops)
 
   // Adding a book can take its title off that list.
-  const added = () => Promise.all([loadBooks().catch(oops), loadWants()])
+  const added = () => loadWants()
 
   async function keepWant() {
     if (!adding) return
@@ -59,7 +79,7 @@
   let current = $derived(books.find((b) => b.opened > 0 && b.shelf === 'reading') ?? books[0])
   let shown = $derived(
     books.filter((b) => {
-      if (query || searching) return (b.title + ' ' + b.author).toLowerCase().includes(query.toLowerCase())
+      if (looking) return (b.title + ' ' + b.author).toLowerCase().includes(query.toLowerCase())
       if (shelf !== 'all') return b.shelf === shelf
       return b.id !== current?.id
     }),
@@ -89,8 +109,8 @@
   const TABS = [['reading', 'Reading'], ['want', 'Want to read'], ['finished', 'Finished']] as const
   let tab = $state<'reading' | 'want' | 'finished'>('reading')
   let rest = $derived(books.filter((b) => b.id !== current?.id))
-  let grid = $derived(query || searching ? shown : rest.filter((b) => b.shelf === tab))
-  let alone = $derived(books.length === 1 && !wants.length && !searching && !query)
+  let grid = $derived(looking ? shown : rest.filter((b) => b.shelf === tab))
+  let alone = $derived(books.length === 1 && !wants.length && !looking)
 
   // Days in a row, counting back from today, or from yesterday if today has none yet.
   let streak = $derived.by(() => {
@@ -106,7 +126,7 @@
   $effect(() => {
     const b = current
     quote = ''
-    if (!wide || !alone || !b || b.format === 'audio') return
+    if (!alone || !b || b.format === 'audio') return
     get<FullBook>(`/books/${b.id}`)
       .then(async (full) => {
         const chapter = full.chapters.findLast((c) => c.first <= b.position) ?? full.chapters[0]
@@ -195,7 +215,7 @@
 
 {#snippet add()}
   <AddBook done={added}>
-    {#snippet children(pick, busy, status)}<button class="rnd gl" aria-label={busy ? status : 'Add a book'} title={busy ? status : undefined} onclick={pick} disabled={busy}>{#if busy}<small>{status.match(/\d+%/)?.[0] ?? '…'}</small>{:else}<Plus size={22} />{/if}</button>{/snippet}
+    {#snippet children(pick)}<button class="rnd gl" aria-label="Add a book" title="Add books" onclick={pick}><Plus size={22} /></button>{/snippet}
   </AddBook>
 {/snippet}
 
@@ -228,11 +248,11 @@
   {/if}
 {/snippet}
 
-{#if wide && app.books && books.length && current}
+{#if (wide || alone) && app.books && books.length && current}
   <main class="desk" class:alone>
     <header>
-      <!-- One book: the light is the whole screen. More: it is a card, as on a phone. -->
-      {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} />{/key}
+      <!-- One book: the light is the whole screen, on a phone too. More: it is a card. -->
+      {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} {tall} />{/key}
       <div class="inner top">
         <div class="head">
           <h1 class="disp title">Library</h1>
@@ -241,7 +261,7 @@
             <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} person={app.user!} /></button>
           </div>
         </div>
-        {#if !query && !searching}
+        {#if !looking}
           {#key current.id}
             <div class="hero in">
               <button class="art" style:border-radius="{(alone ? 300 : 184) * 0.045}px" use:hold={current} aria-label="Open {current.title}"><Cover book={current} width={alone ? 300 : 184} /></button>
@@ -268,10 +288,10 @@
         <div class="inner">
           <div class="foot">
             <AddBook done={added}>
-              {#snippet children(pick, busy, status)}
-                <button class="another" onclick={pick} disabled={busy}>
+              {#snippet children(pick)}
+                <button class="another" onclick={pick}>
                   <span class="plus"><Plus size={24} /></span>
-                  <span><strong>{busy ? status : 'Add another book'}</strong><small class="mut">EPUB, PDF or audiobook.</small></span>
+                  <span><strong>Add books</strong><small class="mut">EPUB, PDF or audiobook.</small></span>
                 </button>
               {/snippet}
             </AddBook>
@@ -287,7 +307,7 @@
 
     {#if !alone}
       <div class="inner body">
-        {#if !query && !searching}
+        {#if !looking}
           <div class="tabline">
             <div class="tabsrow" role="tablist">
               {#each TABS as [id, name] (id)}
@@ -307,27 +327,27 @@
               </button>
             </li>
           {/each}
-          {#if tab === 'want' && !query && !searching}{@render later(222)}{/if}
+          {#if tab === 'want' && !looking}{@render later(222)}{/if}
         </ul>
-        {#if !grid.length && (query || tab !== 'want')}<p class="empty">{query ? 'No book matches.' : tab === 'reading' ? 'No other book on the go.' : 'No finished books yet.'}</p>{/if}
+        {#if !grid.length && (looking || tab !== 'want')}<p class="empty">{looking ? 'No book matches.' : tab === 'reading' ? 'No other book on the go.' : 'No finished books yet.'}</p>{/if}
       </div>
     {/if}
   </main>
 {:else}
 <main>
   <header class:empty={!current}>
-    {#if current}<Gradient pal={paletteOf(current)} seed={current.id} book={current} />{/if}
+    {#if current}<Gradient pal={paletteOf(current)} seed={current.id} book={current} {tall} />{/if}
     <div class="inner">
       <div class="head">
         <h1 class="disp title">Library</h1>
         <div class="buttons">
           <AddBook done={added}>
-            {#snippet children(pick, busy, status)}<button class="rnd gl" aria-label={busy ? status : 'Add a book'} title={busy ? status : undefined} onclick={pick} disabled={busy}>{#if busy}<small>{status.match(/\d+%/)?.[0] ?? '…'}</small>{:else}<Plus size={22} />{/if}</button>{/snippet}
+            {#snippet children(pick)}<button class="rnd gl" aria-label="Add a book" title="Add books" onclick={pick}><Plus size={22} /></button>{/snippet}
           </AddBook>
           <button aria-label="Settings" onclick={() => go('/settings')}><Avatar name={app.user!.name} person={app.user!} /></button>
         </div>
       </div>
-      {#if current && !query && !searching}
+      {#if current && !looking}
         {#key current.id}
           <div class="now in">
             <button class="art" onclick={() => go(`/book/${current.id}`)} aria-label="Open {current.title}"><Cover book={current} width={118} /></button>
@@ -357,11 +377,11 @@
         <h2 class="disp">Add your first book</h2>
         <p class="mut">EPUB, PDF or an audiobook.</p>
         <AddBook done={added}>
-          {#snippet children(pick, busy, status)}<button class="btn" onclick={pick} disabled={busy}>{busy ? status : 'Choose a file'}</button>{/snippet}
+          {#snippet children(pick)}<button class="btn" onclick={pick}>Choose files</button>{/snippet}
         </AddBook>
       </div>
     {:else}
-      {#if books.length && !query}
+      {#if books.length && !looking}
         <div class="shelves">
           <button class:on={shelf === 'all'} onclick={() => (shelf = 'all')}>All</button>
           {#each shelves as [id, name] (id)}<button class:on={shelf === id} onclick={() => (shelf = id)}>{name}</button>{/each}
@@ -377,10 +397,10 @@
             </button>
           </li>
         {/each}
-        {#if shelf === 'want' && !query}{@render later(160)}{/if}
+        {#if shelf === 'want' && !looking}{@render later(160)}{/if}
       </ul>
-      {#if query && !shown.length}<p class="empty">No book matches.</p>{/if}
-      {#if app.settings.streaks !== 'no' && days.length > 0 && !query}
+      {#if looking && !shown.length}<p class="empty">No book matches.</p>{/if}
+      {#if app.settings.streaks !== 'no' && days.length > 0 && !looking}
         <button class="days" onclick={() => go('/days')}>
           <span class="mut">Reading days</span>
           <div role="img" aria-label="{week.filter(Boolean).length} of the last 14 days">{#each week as on, i (i)}<i class:on></i>{/each}</div>
@@ -400,10 +420,10 @@
       {#if editing.changed}<button class="mut" onclick={restore}>Restore the file's details</button>{/if}
       <input bind:this={pick} type="file" accept="image/*" hidden onchange={newCover} />
     </div>
-    <label class="field">
+    <div class="field">
       <span>Shelf</span>
-      <select bind:value={editing.shelf}><option value="reading">Reading</option><option value="want">Want to read</option><option value="finished">Finished</option></select>
-    </label>
+      <Pick block value={editing.shelf} label="Shelf" options={[{ value: 'reading', label: 'Reading' }, { value: 'want', label: 'Want to read' }, { value: 'finished', label: 'Finished' }]} change={(v) => editing && (editing.shelf = v as typeof editing.shelf)} />
+    </div>
     {#if editing.recording}
       <button class="row" onclick={apart}><span class="grow">Separate the audiobook</span></button>
     {/if}
@@ -828,18 +848,24 @@
   }
   .desk.alone .hero {
     flex: 1;
-    gap: 80px;
+    gap: clamp(36px, 5.4vw, 80px);
     justify-content: center;
-    padding: 0 56px 40px;
+    padding: 0 clamp(0px, 4vw - 24px, 56px) 40px;
   }
   .desk.alone .about {
     flex: 0 1 760px;
   }
   .desk.alone .hero h2 {
-    font-size: 96px;
+    font-size: clamp(44px, 7vw, 96px);
   }
   .desk.alone .hero h2.long {
-    font-size: 56px;
+    font-size: clamp(34px, 4vw, 56px);
+  }
+  /* The cover gives way in a low window, so that everything stays in sight. */
+  .desk.alone .hero .art :global(:is(img, span)) {
+    width: clamp(150px, (100dvh - 330px) / 1.5, 300px) !important;
+    height: auto;
+    aspect-ratio: auto 2 / 3;
   }
   .quote {
     font-size: 27px !important;
@@ -894,5 +920,103 @@
     height: 60px;
     border-radius: 14px;
     box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.24);
+  }
+  /* The only book on a phone, or in a window as narrow as one: the same page, stacked. */
+  @media (max-width: 899px) {
+    .desk.alone .top > .head {
+      margin-bottom: 12px;
+    }
+    .desk.alone .hero p {
+      font-size: 18px;
+      margin-top: 6px;
+    }
+    .desk.alone .hero .quote {
+      font-size: 18px !important;
+      line-height: 1.5;
+      margin-top: 18px !important;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .desk.alone .hero .actions {
+      margin-top: 22px;
+      gap: 12px;
+    }
+    .hero .play {
+      width: 54px;
+      height: 54px;
+    }
+    .hero .read {
+      height: 54px;
+      padding: 0 24px;
+      font-size: 17px;
+    }
+    .hero .at {
+      font-size: 14px;
+      gap: 9px;
+    }
+    .foot {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px 12px;
+      padding-top: 16px;
+      padding-bottom: calc(var(--rest) + 88px);
+    }
+    .foot .another {
+      gap: 12px;
+      font-size: 15px;
+    }
+    .foot .another small {
+      display: none;
+    }
+    .foot .plus {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      flex: none;
+    }
+    .foot .streak {
+      grid-column: 1 / -1;
+      margin: 0;
+      width: 100%;
+      text-align: left;
+      padding: 0;
+    }
+    .foot .ticks {
+      margin-left: auto;
+      height: 24px;
+    }
+    .foot .ticks i.on {
+      height: 24px;
+    }
+  }
+  @media (max-width: 599px) {
+    .desk.alone .hero {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 24px;
+      padding: 0 0 22px;
+    }
+    .desk.alone .about {
+      flex: none;
+      width: 100%;
+    }
+    .desk.alone .hero .art :global(:is(img, span)) {
+      width: clamp(96px, (100dvh - 560px) / 1.65, 230px) !important;
+    }
+    .desk.alone .hero h2 {
+      font-size: clamp(40px, 12vw, 54px);
+    }
+    .desk.alone .hero h2.long {
+      font-size: clamp(30px, 8.6vw, 38px);
+    }
+  }
+  /* A low screen: the quoted line goes before anything that can be pressed. */
+  @media (max-width: 899px) and (max-height: 720px) {
+    .desk.alone .hero .quote {
+      display: none;
+    }
   }
 </style>

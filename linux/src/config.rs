@@ -49,7 +49,7 @@ impl Config {
     /// Reads a choice made on the first screen.
     pub fn from_link(link: &str) -> Option<Self> {
         let (what, query) = link.split_once('?')?;
-        let (key, value) = query.split_once('=')?;
+        let (key, value) = query.split('&').next()?.split_once('=')?;
         match (what.trim_end_matches('/'), key) {
             ("local", "phone") => Some(Self::Local {
                 phone: value == "1",
@@ -81,6 +81,10 @@ mod tests {
         assert_eq!(
             Config::from_link("local?phone=1"),
             Some(Config::Local { phone: true })
+        );
+        assert_eq!(
+            Config::from_link("local?phone=0&told=1"),
+            Some(Config::Local { phone: false })
         );
         assert_eq!(
             Config::from_link("server?url=http%3A%2F%2F192.0.2.10%3A8484"),

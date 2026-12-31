@@ -1,79 +1,82 @@
-// A soundscape on its own: the recording's end crossfades into its own start.
+// A soundscape on its own. The library sends it as one long recording that
+// never comes to a join, so nothing here has to keep it going.
 // Under a narrator the server mixes it into the voice instead.
 import { at } from './base'
 
-const FADE: Record<string, number> = { shore: 10, rain: 10, drift: 15, hush: 15, lamp: 15 }
-const decks = [new Audio(), new Audio()]
-let on = 0
+const deck = new Audio()
 let id = ''
 /** The soundscape heard on its own, or ''. */
 export const alone = $state({ id: '' })
 let turn = 0
-let timer: ReturnType<typeof setInterval> | undefined
+let ramping: ReturnType<typeof setInterval> | undefined
+// An iPhone does not let a page set the volume. There the library sends the
+// recording as loud as it was asked for.
+deck.volume = 0.5
+const fixed = deck.volume !== 0.5
 // How loud it is on its own. The usual level is 70 of 100.
-let full = 0.6
-export function level(of100: number) {
-  full = Math.pow(Math.min(100, Math.max(0, of100)) / 100, 1.5)
+let wanted = 70
+const full = () => Math.pow(wanted / 100, 1.5)
+const source = () => at(`/api/sounds/${id}`) + (fixed ? `?level=${wanted}` : '')
+
+/** Sets how loud it is. While it is still being dragged, `done` is false. */
+export function level(of100: number, done = true) {
+  wanted = Math.min(100, Math.max(0, Math.round(of100)))
   if (!id) return
-  clearInterval(Number(decks[on].dataset.ramp))
-  decks[on].volume = full
+  if (!fixed) {
+    clearInterval(ramping)
+    deck.volume = full()
+  } else if (done && !deck.src.endsWith(source())) {
+    const place = deck.currentTime
+    deck.src = source()
+    deck.currentTime = place
+    deck.play().catch(() => quiet())
+  }
 }
 
-function ramp(a: HTMLAudioElement, to: number, seconds: number) {
-  clearInterval(Number(a.dataset.ramp))
-  const from = a.volume
+function ramp(to: number, seconds: number) {
+  clearInterval(ramping)
+  const from = deck.volume
   const start = performance.now()
-  a.dataset.ramp = String(
-    setInterval(() => {
-      const k = Math.min(1, (performance.now() - start) / (seconds * 1000))
-      a.volume = from + (to - from) * Math.sin((k * Math.PI) / 2)
-      if (k < 1) return
-      clearInterval(Number(a.dataset.ramp))
-      if (!to) a.pause()
-    }, 100),
-  )
-}
-
-function begin(deck: HTMLAudioElement, fade: number) {
-  deck.src = at(`/api/sounds/${id}`)
-  deck.volume = 0
-  return deck.play().then(() => ramp(deck, full, fade))
+  ramping = setInterval(() => {
+    const k = Math.min(1, (performance.now() - start) / (seconds * 1000))
+    deck.volume = from + (to - from) * Math.sin((k * Math.PI) / 2)
+    if (k < 1) return
+    clearInterval(ramping)
+    if (!to) deck.pause()
+  }, 50)
 }
 
 /** Starts a soundscape. Call it from a tap: phones allow sound no other way. */
 export async function ambient(sound: string) {
   if (sound === id) return
-  quiet()
-  id = sound
   const mine = ++turn
-  on = 1 - on
-  alone.id = id
-  timer = setInterval(() => {
-    const deck = decks[on]
-    if (deck.duration - deck.currentTime > FADE[id]) return
-    ramp(deck, 0, FADE[id])
-    on = 1 - on
-    begin(decks[on], FADE[id]).catch(() => quiet())
-  }, 500)
-  await begin(decks[on], 1.5).catch((e) => {
-    if (mine !== turn || !id) return
+  id = alone.id = sound
+  clearInterval(ramping)
+  deck.src = source()
+  if (!fixed) deck.volume = 0
+  try {
+    await deck.play()
+    if (mine === turn && !fixed) ramp(full(), 1.5)
+  } catch {
+    // Another was chosen, or it was stopped, before this one was heard.
+    if (mine !== turn) return
     quiet()
-    throw new Error('This soundscape cannot be played here.')
-  })
+    throw new Error('This soundscape did not start. Try again.')
+  }
 }
 
 // The system can take a sound away. Then it is off, and one press brings it back.
-for (const deck of decks) deck.addEventListener('error', () => id && deck === decks[on] && quiet())
+deck.addEventListener('error', () => id && quiet())
+deck.addEventListener('ended', () => quiet())
 
 /** Stops it: at once, or over some seconds to let a voice take its place. */
 export function quiet(over = 0) {
   if (!id) return
-  clearInterval(timer)
-  for (const deck of decks) {
-    clearInterval(Number(deck.dataset.ramp))
-    if (over && !deck.paused) ramp(deck, 0, over)
-    else deck.pause()
+  turn++
+  id = alone.id = ''
+  if (over && !deck.paused && !fixed) ramp(0, over)
+  else {
+    clearInterval(ramping)
+    deck.pause()
   }
-  id = ''
-  alone.id = ''
 }

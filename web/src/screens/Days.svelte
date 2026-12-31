@@ -17,8 +17,9 @@
   let by = $derived(new Map((data?.days ?? []).map((d) => [d.day, d])))
   let goal = $derived(Number(app.settings.goal ?? data?.goal ?? 10))
   let today = $derived(by.get(dayKey(0))?.seconds ?? 0)
-  // The last five weeks, today at the top.
-  let lines = $derived(Array.from({ length: 35 }, (_, i) => by.get(dayKey(i))))
+  // The last five weeks, today at the top, back to the first day read in them.
+  let weeks = $derived(Array.from({ length: 35 }, (_, i) => by.get(dayKey(i))))
+  let lines = $derived(weeks.slice(0, weeks.findLastIndex(Boolean) + 1))
   let longest = $derived(Math.max(600, goal * 60, ...lines.map((d) => d?.seconds ?? 0)))
   let month = $derived((data?.days ?? []).filter((d) => d.day.startsWith(dayKey(0).slice(0, 7))).reduce((a, d) => a + d.seconds, 0))
   // Today is measured against the goal as it is now; past days keep theirs.
@@ -33,7 +34,7 @@
     <div class="sheet in">
       <div class="said">
         <h1 class="disp">{days} {days === 1 ? 'day' : 'days'}</h1>
-        <p class="mut">A day counts once you have read for your goal. A day off each week never breaks the run.</p>
+        <p class="mut">Reach your goal and the day counts. A day off each week never breaks the run.</p>
         <div class="goal">
           <div class="set"><span>Daily goal</span><output>{goal} min</output></div>
           <div class="bar" role="img" aria-label="{Math.floor(today / 60)} of {goal} minutes today"><i style="width:{Math.min(100, (100 * today) / (goal * 60))}%"></i></div>
@@ -119,8 +120,9 @@
     font-size: 14.5px;
   }
   .totals {
-    display: flex;
-    gap: 32px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
     margin-top: 26px;
   }
   .totals p {
@@ -130,34 +132,24 @@
     font-size: 20px;
     font-weight: 600;
   }
-  /* In a window: the run and the goal beside the five weeks. */
+  /* In a window: the same one column, in the middle. Everything in it is as wide. */
   @media (min-width: 900px) {
     main {
-      max-width: 1180px;
-      padding: calc(var(--top) + 6px) 56px 40px;
-      display: flex;
-      flex-direction: column;
-    }
-    .sheet {
-      flex: 1;
+      max-width: 680px;
+      padding-block: var(--top) 40px;
       display: grid;
-      grid-template-columns: 360px minmax(0, 1fr);
-      gap: clamp(56px, 8vw, 120px);
-      align-items: center;
+      align-content: safe center;
     }
     h1 {
       font-size: 88px;
     }
     .art {
-      margin: 0;
       gap: 10px;
+      margin: 36px 0 0;
     }
     .art i {
       height: 5px;
       border-radius: 3px;
-    }
-    .art i.off {
-      height: 3px;
     }
   }
 </style>
