@@ -16,11 +16,15 @@ jobs:
           curl -fsSL -A Mozilla/5.0 -o book.epub https://www.gutenberg.org/ebooks/2701.epub3.images || curl -fsSL -A Mozilla/5.0 -o book.epub https://www.gutenberg.org/cache/epub/2701/pg2701-images-3.epub
           ls -l book.epub; file book.epub
           clang -dynamiclib -fobjc-arc -framework Cocoa -framework WebKit drive/drive.m -o drive.dylib && codesign -s - drive.dylib
-          sed 's/EARLY/${{ matrix.early }}/' drive/drive.js > d.js
+          sed 's/EARLY/${{ matrix.early }}/;s/SECOND/false/' drive/drive.js > d.js; sed 's/EARLY/false/;s/SECOND/true/' drive/drive.js > e.js
           defaults write io.github.msppalacios.Atrilo place local; defaults write io.github.msppalacios.Atrilo phone -bool false
           DRIVE_JS=$PWD/d.js DRIVE_BOOK=$PWD/book.epub DYLD_INSERT_LIBRARIES=$PWD/drive.dylib /Applications/Atrilo.app/Contents/MacOS/Atrilo >out.log 2>&1 &
           for i in $(seq 420); do grep -q "DRIVE.*DONE" out.log && break; sleep 1; done
           grep DRIVE out.log | cut -c1-900
+          pkill -x Atrilo || true; sleep 5
+          DRIVE_JS=$PWD/e.js DRIVE_BOOK=$PWD/book.epub DYLD_INSERT_LIBRARIES=$PWD/drive.dylib /Applications/Atrilo.app/Contents/MacOS/Atrilo >out2.log 2>&1 &
+          for i in $(seq 150); do grep -q "DRIVE.*DONE" out2.log && break; sleep 1; done
+          echo ==== again; grep DRIVE out2.log | cut -c1-900
           echo ==== log; tail -60 "$HOME/Library/Application Support/Atrilo/atrilo.log"
-          echo ==== media; log show --last 8m --style compact --predicate 'process CONTAINS "WebKit.GPU" OR process == "mediaserverd"' 2>/dev/null | grep -iE "error|fail|denied|-1[0-9]{3,4}|not supported" | cut -c1-300 | tail -60
-          grep -q "ALL HEARD" out.log
+          echo ==== media; log show --last 8m --style compact --predicate 'process CONTAINS "WebKit.GPU" OR process == "mediaserverd"' 2>/dev/null | grep -iE "error|fail|denied|-1[0-9]{3,4}|not supported" | grep -v 'bootstrap look-up\|failed init' | cut -c1-300 | tail -60
+          grep -q "ALL HEARD" out.log; grep -q "ALL HEARD" out2.log

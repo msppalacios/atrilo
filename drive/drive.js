@@ -31,6 +31,16 @@
   addEventListener('DOMContentLoaded', async () => {
     say('page', location.pathname, navigator.userAgent)
     let sent = false, got = false
+    if (SECOND) {
+      await sleep(2)
+      if (!location.pathname.startsWith('/book/')) { say('library', document.body.innerText.slice(0, 200).replace(/\n/g, ' | ')); const l = await (await f('/api/books/1')).json(); window.top.location.href = '/book/1?at=' + l.chapters.length; return }
+      const l = await (await f('/api/books/1')).json()
+      const find = async (sel) => { for (let i = 0; i < 50; i++) { const e = document.querySelector(sel); if (e) return e; await sleep(0.2) } say('no', sel) }
+      press(await find('[aria-label="Chapters and bookmarks"]')); await sleep(1)
+      const rows = [...document.querySelectorAll('.row')]; press(rows[Math.min(rows.length - 1, 30)]); await sleep(1.5)
+      press(await find('.dock .main')); const r = [await heard('a later chapter, after opening the app again')]
+      say('DONE', r.every(Boolean) ? 'ALL HEARD' : 'FAILED'); return
+    }
     for (let i = 0; i < 1500; i++) {
       await sleep(0.3)
       const inputs = [...document.querySelectorAll('form input:not([type=file])')]
@@ -43,7 +53,7 @@
       if (button(/^Choose a file/) && !sent) { sent = true
         const input = document.querySelector('input[type=file][multiple]'); const d = new DataTransfer()
         d.items.add(new File([Uint8Array.from(atob(window.__epub), (c) => c.charCodeAt(0))], 'book.epub', { type: 'application/epub+zip' }))
-        input.files = d.files; input.dispatchEvent(new Event('change', { bubbles: true })); say('book given', d.files[0].size); continue }
+        input.files = d.files; input.dispatchEvent(new Event('change', { bubbles: true })); say('book given'); continue }
       if (button(/^Sign in to Tailscale/) && !window.__link) { window.__link = 1; say('phone', document.querySelector('.phone').innerText.replace(/\n/g, ' ')) }
       if ((b = button(/^(Not now|Skip|Continue)$/))) { press(b); continue }
       if (i % 40 === 39) say('at', document.body.innerText.slice(0, 200).replace(/\n/g, ' | '))
