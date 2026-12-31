@@ -5,7 +5,7 @@
   import { X } from '@lucide/svelte'
   import { paletteOf } from '../lib/format'
   import { compose, lead, readCover } from '../lib/compose'
-  import { light } from '../lib/light'
+  import { light, pixels } from '../lib/light'
   import { oops, say } from '../lib/toast.svelte'
   import type { Book, Kept } from '../lib/types'
 
@@ -58,7 +58,7 @@
       const cover = book?.cover ? await image(coverURL(book.id)) : null
       canvas.width = w
       canvas.height = h
-      const c = canvas.getContext('2d')!
+      const c = canvas.getContext('2d', { willReadFrequently: true })!
       back.width = w / 2
       back.height = h / 2
       const pal = paletteOf(book)
@@ -67,7 +67,7 @@
       // The same light the book has everywhere else.
       const read = book?.cover ? await readCover(coverURL(book.id), lead(pal)) : undefined
       const made = compose(pal, kept.book, read?.at ?? [0.5, 0.5], read?.hues, read?.colors)
-      if (light(back, { ...made, seed: kept.book, cov: 1, shp: [1.3, 1.5, 1, 0.22], dim: 0.94, px: 3, t: 2 })) c.drawImage(back, 0, 0, w, h)
+      if (light(back, { ...made, seed: kept.book, cov: 1, shp: [1.3, 1.5, 1, 0.22], dim: 0.94, px: 3, t: 2 })) c.drawImage(pixels(back), 0, 0, w, h)
       const room = h - 420
       let size = 92
       let lines: string[] = []

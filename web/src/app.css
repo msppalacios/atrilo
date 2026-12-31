@@ -56,12 +56,6 @@ h1.title{font-size:36px;line-height:1.05}
 /* What arrives after its screen, such as a fetched list, fades in rather than popping. */
 :where(.page,.column,.voices,.inner,.days,main ul)>*{animation:appear .26s var(--ease-out) backwards}
 canvas,img{animation:appear .3s var(--ease-out) backwards}
-/* One screen crossfades into the next. The tab bar stays where it is. */
-::view-transition-old(root),::view-transition-new(root){animation-duration:.22s;animation-timing-function:var(--ease-out)}
-::view-transition-group(tabs){animation:none;z-index:2}
-::view-transition-old(tabs){display:none}
-::view-transition-new(tabs){animation:none}
-@supports not (view-transition-name:none){main{animation:appear .22s var(--ease-out) backwards}}
 @media (min-width:900px){.page{padding-top:96px;padding-bottom:60px}.page.tabs{max-width:none;padding-top:var(--row);padding-left:56px;padding-right:56px}.page.tabs>.head{min-height:48px;margin-bottom:40px}.settings>.page{max-width:none;margin:0;padding-top:calc(var(--top) + 72px);padding-left:calc(260px + max(40px,(100% - 940px) / 2));padding-right:max(40px,(100% - 940px) / 2)}.settings>.page>.head{display:none}.settings>.page>.lead{font-size:15.5px;margin-bottom:18px}}
 @media (max-width:899px){.wide{display:none}}
 @media (prefers-reduced-motion:reduce){.in{animation-name:appear}*,*:before,*:after{animation-iteration-count:1!important;transition-property:opacity,color,background-color,border-color!important}}

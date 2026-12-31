@@ -100,6 +100,24 @@ function context(canvas: HTMLCanvasElement): Ctx | null {
   return made
 }
 
+/** What was drawn, as a picture other canvases can take. Drawing the canvas itself
+ * into another one can hold WebKit for 15 seconds. */
+export function pixels(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const { width, height } = canvas
+  const g = contexts.get(canvas)!.g
+  const all = new Uint8ClampedArray(width * height * 4)
+  g.readPixels(0, 0, width, height, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(all.buffer))
+  const out = document.createElement('canvas')
+  out.width = width
+  out.height = height
+  const c = out.getContext('2d', { willReadFrequently: true })!
+  const image = c.createImageData(width, height)
+  // The first row read is the lowest one.
+  for (let y = 0; y < height; y++) image.data.set(all.subarray(y * width * 4, (y + 1) * width * 4), (height - 1 - y) * width * 4)
+  c.putImageData(image, 0, 0)
+  return out
+}
+
 /** What was drawn inside a box, from the canvas's top left, evened out over four
  * pixels each way. Never through a second canvas: see readCover. */
 export function seen(canvas: HTMLCanvasElement, left: number, top: number, width: number, height: number): Uint8ClampedArray {
