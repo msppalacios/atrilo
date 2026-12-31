@@ -1,6 +1,7 @@
 // The story told on the first visit, drawn for any moment of its 39 seconds: a
 // book reads, answers, keeps a line, and a long chapter comes out short. The same
 // moment always looks the same, so it can be stopped, resumed and jumped through.
+import { inks } from './marks'
 import { light } from './light'
 
 export const PAGES = [
@@ -187,7 +188,7 @@ export function story(root: HTMLElement, m: boolean) {
     [m ? 11.1 : 11.2, m ? '.s-head .gl:not(.rnd) span:nth-child(2)' : '.s-tools > :nth-child(4)'],
     [15, '.s-send'],
     [20.6, '.s-quote'],
-    [23.4, '.s-pop > div'],
+    [23.4, '.s-pop i'],
     [30.6, '.s-shead .len span:nth-child(2)'],
   ]
   const spot = new Map<string, [number, number]>()
@@ -278,12 +279,13 @@ export function story(root: HTMLElement, m: boolean) {
     op('.s-toast', toast)
     $('.s-toast').style.left = (m ? 62 : 300) + 'px'
     $('.s-toast').style.top = (m ? 430 : 500) + (1 - toast) * 12 + 'px'
-    const uw = ws[u0], col = $('.s-col')
+    const uw = ws[m ? u0 : u1 - 1], col = $('.s-col')
     const uy = col.offsetTop + uw.offsetTop, ux = col.offsetLeft + uw.offsetLeft
     const pop = k(t, 22.9, 23.15) * (1 - k(t, 23.45, 23.65))
-    const names = [['Highlight', 'm4 20 4-1L19 8l-3-3L5 16zM14 7l3 3M13 20h8'], ['Note', 'M4 4h16v10l-6 6H4zM14 20v-6h6'], ['Ask', 'M21 11.500a8.500 8.500 0 0 1-12.500 7.500L3 21l2-5.500A8.500 8.500 0 1 1 21 11.500z'], ['Share', 'M4 12v8h16v-8M16 6l-4-4-4 4M12 2v13']]
-    html($('.s-pop'), names.slice(0, 4).map(([n, d]) => `<div>${icon(d)}${n}</div>`).join(''))
-    const popX = m ? 27 : Math.max(16, ux - 60), popY = uy + 40
+    const names = [['Note', 'M4 4h16v10l-6 6H4zM14 20v-6h6'], ['Ask', 'M21 11.500a8.500 8.500 0 0 1-12.500 7.500L3 21l2-5.500A8.500 8.500 0 1 1 21 11.500z'], ['Share', 'M4 12v8h16v-8M16 6l-4-4-4 4M12 2v13']]
+    html($('.s-pop'), `<p>${inks.map((m) => `<i style="background:${m.color}"></i>`).join('')}</p>` + names.map(([n, d]) => `<div>${icon(d)}${n}</div>`).join(''))
+    // Where the choosing ended, or over the words where a phone has no room below.
+    const popX = m ? 128 : ux + uw.offsetWidth - 20, popY = uy + (m ? -204 : uw.offsetHeight + 4)
     op('.s-pop', pop); $('.s-pop').style.left = popX + 'px'; $('.s-pop').style.top = popY + 'px'
     op('.s-kept', toKept * (1 - toShort))
     const kin = $('.s-in'); kin.style.left = (m ? 20 : 310) + 'px'; kin.style.width = (m ? 350 : 660) + 'px'

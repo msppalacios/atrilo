@@ -4,6 +4,7 @@
   import { Bookmark, BookOpen, Copy, Ellipsis, FoldVertical, Highlighter, MessageCircle, Quote, Search, Share2, StickyNote, Trash2 } from '@lucide/svelte'
   import { del, patch } from '../lib/api'
   import { go } from '../lib/router.svelte'
+  import { markOf } from '../lib/marks'
   import { oops, say } from '../lib/toast.svelte'
   import type { Book, Kept } from '../lib/types'
   import ShareCard from './ShareCard.svelte'
@@ -91,7 +92,7 @@
     {#each list as k (k.kind + k.id)}
       {@const { Icon, one } = KINDS[k.kind]}
       <article>
-        <span class="icon" title={one}><Icon size={17} aria-label={one} /></span>
+        <span class="icon" title={one} style:color={k.kind === 'underline' ? markOf(k.color) : undefined}><Icon size={17} aria-label={one} /></span>
         <div class="what">
           <button class="text" onclick={() => visit(k)} aria-label="{k.kind === 'echo' ? 'Go to the chat' : 'Go to the page'}: {k.text.slice(0, 80)}">
             <span class="lit" class:mark={k.kind === 'bookmark'}>{k.text}</span>

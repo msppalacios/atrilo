@@ -138,8 +138,17 @@ func TestOnePersonNeverSeesAnothers(t *testing.T) {
 			t.Errorf("underlining %q again made %s", words, got)
 		}
 	}
-	if kept := string(ana.do("GET", "/api/kept", nil, 200)); strings.Count(kept, `"underline"`) != 1 {
-		t.Errorf("kept holds more than one underline: %s", kept)
+	if kept := string(ana.do("GET", "/api/kept", nil, 200)); strings.Count(kept, `"underline"`) != 1 || !strings.Contains(kept, `"color":"yellow"`) {
+		t.Errorf("kept should hold one yellow underline: %s", kept)
+	}
+	// A new color changes neither the words nor the note, and a note not the color.
+	ana.do("PATCH", "/api/underlines/"+under, map[string]string{"note": "why white?"}, 204)
+	ana.do("PATCH", "/api/underlines/"+under, map[string]string{"color": "green"}, 204)
+	ana.do("PATCH", "/api/underlines/"+under, map[string]string{"color": "red;}"}, 400)
+	ana.do("POST", "/api/underlines", map[string]any{"book": json.Number(book), "block": 1, "text": "whale", "color": "beige"}, 400)
+	ben.do("PATCH", "/api/underlines/"+under, map[string]string{"color": "pink"}, 404)
+	if kept := string(ana.do("GET", "/api/kept", nil, 200)); !strings.Contains(kept, `"note":"why white?","color":"green"`) {
+		t.Errorf("the color and note were not both kept: %s", kept)
 	}
 
 	for _, path := range []string{"", "/cover", "/img/1.png", "/chapters/0", "/search?q=whale", "/messages"} {
