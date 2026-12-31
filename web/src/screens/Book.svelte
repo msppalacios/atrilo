@@ -6,7 +6,7 @@
   import { tick, untrack } from 'svelte'
   import { fade } from 'svelte/transition'
   import { inks, lastMark } from '../lib/marks'
-  import { grow } from '../lib/motion'
+  import { bothWays, grow } from '../lib/motion'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
   import { goTo, play, player, prepare, restart, toggle, type Spot } from '../lib/player.svelte'
@@ -355,10 +355,14 @@
     const left = Math.max(12, Math.min(s.box.left - 6, innerWidth - (beside ? 420 : 0) - POP - 12))
     return { left, top: down ? Math.min(under, innerHeight - tall - 12) : over, down }
   }
-  function unfold(node: HTMLElement, s: Selected, options?: { direction?: string }) {
+  // By the time the menu closes, nothing is selected any more: it goes back to where it opened.
+  const opened = new WeakMap<HTMLElement, Selected['box']>()
+  const unfold = bothWays((node: HTMLElement, s: Selected | null, options) => {
+    const box = opened.get(node) ?? s!.box
+    opened.set(node, box)
     const r = node.parentElement!.getBoundingClientRect()
-    return grow(node, { from: { ...s.box, left: s.box.left - r.left, top: s.box.top - r.top } }, options)
-  }
+    return grow(node, { from: { ...box, left: box.left - r.left, top: box.top - r.top } }, options)
+  })
   // The spot pressed on a word, or the word's middle where a key pressed it.
   function touchedAt(word: Element, e: MouseEvent) {
     const rows = [...word.getClientRects()]
@@ -796,7 +800,7 @@
     {#key selection}
       {@const at = popAt(selection)}
       <div class="hang" style="left:{at.left}px;top:{at.top}px;width:{POP}px">
-        <div class="pop" role="toolbar" aria-label="Selected words" transition:unfold={selection}>
+        <div class="pop" role="toolbar" aria-label="Selected words" transition:unfold|global={selection}>
           <!-- Pressed without taking the words' selection away. -->
           <div class="marks" role="group" aria-label="Highlight">
             {#each inks as m (m.id)}

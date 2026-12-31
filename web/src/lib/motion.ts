@@ -28,8 +28,15 @@ type Box = { left: number; top: number; width: number; height: number }
 // A spring that passes its end by a hair, as an easing.
 export const spring = (t: number) => 1 - Math.exp(-6.4 * t) * (Math.cos(7.2 * t) + 0.89 * Math.sin(7.2 * t))
 
+type Course = { direction?: string }
+/** Opens one way and closes the other: Svelte tells which only to a function that the transition returns. */
+export const bothWays =
+  <P>(f: (node: HTMLElement, params: P, way?: Course) => TransitionConfig) =>
+  (node: HTMLElement, params?: P) =>
+    ((way?: Course) => f(node, params as P, way)) as () => TransitionConfig
+
 /** A panel grows out of `from` and closes back into it. */
-export function grow(node: HTMLElement, { from }: { from: Box }, { direction }: { direction?: string } = {}): TransitionConfig {
+export function grow(node: HTMLElement, { from }: { from: Box }, { direction }: Course = {}): TransitionConfig {
   if (calm()) return { duration: 140, css: (t) => `opacity:${t}` }
   const w = node.offsetWidth
   const h = node.offsetHeight
@@ -90,9 +97,9 @@ export function drag(node: HTMLElement, close: () => void) {
 }
 
 /** Up from the bottom edge and back down through it, from wherever a finger left it. */
-export function rise(node: HTMLElement, _p: unknown, { direction }: { direction?: string } = {}): TransitionConfig {
+export function rise(node: HTMLElement, _p: unknown, { direction }: Course = {}): TransitionConfig {
   if (calm()) return { duration: 160, css: (t) => `opacity:${t}` }
   const at = new DOMMatrix(getComputedStyle(node).transform).m42
   const drawer = bezier(0.32, 0.72, 0, 1)
-  return { duration: direction === 'out' ? 300 : 480, easing: direction === 'out' ? (t) => 1 - drawer(1 - t) : drawer, css: (_t, u) => `transform:translateY(calc(${at}px + ${u * 104}%))` }
+  return { duration: direction === 'out' ? 300 : 480, easing: drawer, css: (_t, u) => `transform:translateY(calc(${at}px + ${u * 104}%))` }
 }

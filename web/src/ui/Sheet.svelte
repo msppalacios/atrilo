@@ -10,7 +10,7 @@
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { fade, fly } from 'svelte/transition'
-  import { drag, grow, rise } from '../lib/motion'
+  import { bothWays, drag, grow, rise } from '../lib/motion'
 
   // A menu is its button, grown: it lies over what asked for it, whose icon stays
   // where it was, and closes back into it. A form sits in the middle of a window
@@ -68,7 +68,7 @@
     node.append(copy)
   }
 
-  function show(node: HTMLElement, _p: unknown, options?: { direction?: string }) {
+  const show = bothWays((node: HTMLElement, _p: unknown, options) => {
     if (place) {
       const r = node.parentElement!.getBoundingClientRect()
       return grow(node, { from: { ...place.box, left: place.box.left - r.left, top: place.box.top - r.top } }, options)
@@ -76,7 +76,7 @@
     if (!wide) return rise(node, _p, options)
     if (kind === 'side') return fly(node, { x: right ? 440 : -380, duration: 420, easing: cubicOut, opacity: 1 })
     return fly(node, { y: 24, duration: 320, easing: cubicOut })
-  }
+  })
   const pull = (node: HTMLElement) => void (!wide && !place && drag(node, close))
 
   function open(node: HTMLDialogElement) {
