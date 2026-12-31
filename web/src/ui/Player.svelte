@@ -201,8 +201,8 @@
     </div>
     {#if !recording}
       <div class="with">
-        <button class="voice" aria-label="Voice, {voice}" title="Voice" aria-expanded={open === 'voice'} onclick={() => show('voice')}><Speech size={18} /><span>{voice}</span></button>
-        <button class="sounds" aria-label={heard ? `Soundscape: ${heard}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds#book')}>
+        <button class="voice tap" aria-label="Voice, {voice}" title="Voice" aria-expanded={open === 'voice'} onclick={() => show('voice')}><Speech size={18} /><span>{voice}</span></button>
+        <button class="sounds tap" aria-label={heard ? `Soundscape: ${heard}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds#book')}>
           <WavesIcon size={20} moving={!!alone.id || player.playing} /><span>{heard || 'Soundscape'}</span>
         </button>
       </div>
@@ -281,6 +281,12 @@
     height: 22px;
     background: linear-gradient(90deg, var(--fg) var(--at), var(--line) var(--at)) center / 100% 4px no-repeat;
     border-radius: 2px;
+  }
+  @media (pointer: coarse) {
+    input {
+      height: 44px;
+      margin: -11px 0;
+    }
   }
   input::-webkit-slider-thumb {
     appearance: none;

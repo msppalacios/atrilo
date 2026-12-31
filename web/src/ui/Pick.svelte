@@ -57,9 +57,6 @@
     flex: none;
     color: var(--mut);
   }
-  .pick:disabled {
-    opacity: 0.5;
-  }
   .block {
     display: flex;
     width: 100%;

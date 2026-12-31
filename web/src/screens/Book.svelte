@@ -1386,9 +1386,6 @@
     display: grid;
     place-items: center;
   }
-  .sizes button:disabled {
-    opacity: 0.35;
-  }
   .swatches {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

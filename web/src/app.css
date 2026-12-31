@@ -53,7 +53,12 @@ h1.title{font-size:var(--t-title);line-height:1.05}
 .btn.g{background:none;color:var(--fg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 26%,transparent)}
 .btn.s{min-height:38px;font-size:var(--t-label);padding:0 16px}
 /* A finger needs more room than a pointer. */
-@media (pointer:coarse){.btn.s{min-height:44px}}
+@media (pointer:coarse){.btn.s{min-height:44px}
+  /* What looks smaller is still as easy to hit: its edge reaches past what is drawn. */
+  :where(.rnd,.tap,.pick,.seg>button,[role=switch]){position:relative}
+  :is(.rnd,.tap,.pick,.seg>button,[role=switch])::after{content:'';position:absolute;top:50%;left:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+}
+:where(small){font-size:var(--t-small)}
 .row{display:flex;align-items:center;gap:14px;min-height:58px;border-bottom:1px solid var(--line);width:100%;text-align:left;text-decoration:none;padding:8px 0}
 .row .grow{flex:1;min-width:0}
 .val{display:flex;align-items:center;gap:5px;color:#bdbab4;text-align:right}

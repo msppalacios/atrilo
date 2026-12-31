@@ -76,7 +76,7 @@
   <button class="row" onclick={() => go('/settings/updates')}><span class="grow">Updates</span><span class="val">{ready ? 'Ready' : ''}<ChevronRight size={17} /></span></button>
 
   <footer>
-    <button class="mut" onclick={() => go('/settings/credits')}>Credits</button>
+    <button class="mut tap" onclick={() => go('/settings/credits')}>Credits</button>
   </footer>
 </main>
 

@@ -31,14 +31,14 @@
       oninput={(e) => (app.settings.size = e.currentTarget.value)} onchange={(e) => save({ size: e.currentTarget.value })} />
     <span style="font-size:20px">A</span>
     <output class="mut">{size} px</output>
-    <button class="mut reset" aria-label="Reset text size" title="Reset" disabled={size === 20} onclick={() => save({ size: '20' })}><RotateCcw size={16} /></button>
+    <button class="mut reset tap" aria-label="Reset text size" title="Reset" disabled={size === 20} onclick={() => save({ size: '20' })}><RotateCcw size={16} /></button>
   </Setting>
   <Setting title="Line spacing" about="The room between lines.">
     <span class="now"><Pick value={spacing(app.settings.spacing).id} label="Line spacing" options={spacings.map((o) => ({ value: o.id, label: o.name }))} change={(spacing) => save({ spacing })} /></span>
   </Setting>
   <Setting title="Color" about="The page’s background and text.">
     {#each looks as l (l.id)}
-      <button class="swatch" class:on={look === l.id} style="background:{l.page};color:{l.ink}" aria-label={l.name} aria-pressed={look === l.id} title={l.name} onclick={(e) => ((from = e.currentTarget), save({ theme: l.id }))}>Aa</button>
+      <button class="swatch tap" class:on={look === l.id} style="background:{l.page};color:{l.ink}" aria-label={l.name} aria-pressed={look === l.id} title={l.name} onclick={(e) => ((from = e.currentTarget), save({ theme: l.id }))}>Aa</button>
     {/each}
   </Setting>
 
@@ -100,8 +100,9 @@
     }
   }
   h2 {
-    font-size: var(--t-text);
+    font-size: var(--t-head);
     font-weight: 600;
+    letter-spacing: -0.02em;
     padding: 26px 0 10px;
     border-bottom: 1px solid var(--line);
   }
@@ -109,12 +110,15 @@
     width: 180px;
     accent-color: var(--fg);
   }
+  @media (pointer: coarse) {
+    input {
+      height: 44px;
+      margin: -14px 0;
+    }
+  }
   output {
     font-size: var(--t-small);
     width: 40px;
-  }
-  .reset:disabled {
-    opacity: 0.4;
   }
   .swatch {
     width: 34px;

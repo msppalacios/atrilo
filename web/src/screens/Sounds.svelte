@@ -71,8 +71,8 @@
     </div>
     <div class="fit">
       <div class="picks">
-        <button class:on={!chosen} aria-pressed={!chosen} onclick={() => pick('')}>Off</button>
-        {#each sounds as s (s.id)}<button class:on={chosen === s.id} aria-pressed={chosen === s.id} onclick={() => pick(s.id)}>{s.name}</button>{/each}
+        <button class="tap" class:on={!chosen} aria-pressed={!chosen} onclick={() => pick('')}>Off</button>
+        {#each sounds as s (s.id)}<button class="tap" class:on={chosen === s.id} aria-pressed={chosen === s.id} onclick={() => pick(s.id)}>{s.name}</button>{/each}
       </div>
       <!-- Off, it fades where it stands, so nothing above it moves. -->
       <div class="volume" class:gone={!chosen} inert={!chosen}>
@@ -189,6 +189,12 @@
     appearance: none;
     height: 28px;
     background: linear-gradient(90deg, #f1efeb var(--at), rgba(255, 255, 255, 0.2) var(--at)) center / 100% 3px no-repeat;
+  }
+  @media (pointer: coarse) {
+    .volume input {
+      height: 44px;
+      margin: -8px 0;
+    }
   }
   .volume input::-webkit-slider-thumb {
     appearance: none;

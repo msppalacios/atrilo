@@ -78,7 +78,7 @@
         <label class="find"><Search size={17} /><input type="search" bind:value={query} placeholder="Search {shown.length} voices" aria-label="Search voices" /></label>
       {/if}
       {#if manage && all.length > 1}
-        <div class="tools mut"><span>{choosing ? 'Tap the ones you never use' : count ? `${count} hidden` : ''}</span><button onclick={() => (choosing = !choosing)}>{choosing ? 'Done' : 'Hide voices'}</button></div>
+        <div class="tools mut"><span>{choosing ? 'Tap the ones you never use' : count ? `${count} hidden` : ''}</span><button class="tap" onclick={() => (choosing = !choosing)}>{choosing ? 'Done' : 'Hide voices'}</button></div>
       {/if}
       {#if theirs && !all.length}
         <label class="field"><span>Voice name, as your service writes it</span><input value={service ? current : ''} onchange={(e) => e.currentTarget.value.trim() && use(e.currentTarget.value.trim(), false)} /></label>
@@ -101,7 +101,7 @@
             {:else if voices.getting === v.id}
               <small class="end" role="status">{percent(voices.amount) || 'Starting'}</small>
             {:else if !have(v)}
-              <button class="get" disabled={!!voices.getting} aria-label="Download {v.name}" title={any ? 'Under 1 MB' : 'About 130 MB'} onclick={() => download(v)}><ArrowDownToLine size={15} />Download</button>
+              <button class="get tap" disabled={!!voices.getting} aria-label="Download {v.name}" title={any ? 'Under 1 MB' : 'About 130 MB'} onclick={() => download(v)}><ArrowDownToLine size={15} />Download</button>
             {/if}
           </div>
         {/each}

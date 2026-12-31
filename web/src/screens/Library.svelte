@@ -573,6 +573,15 @@
     padding: 6px 0;
     transition: color 0.2s;
   }
+  @media (pointer: coarse) {
+    .shelves {
+      gap: 0;
+      margin: -6px -9px 8px;
+    }
+    .shelves button {
+      padding: 12px 9px;
+    }
+  }
   .shelves button.on {
     color: var(--fg);
   }

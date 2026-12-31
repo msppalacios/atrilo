@@ -116,7 +116,7 @@
   {#each devices as d (d.id)}
     <div class="row">
       <span class="grow">{d.name}<br /><small class="mut">{d.current ? 'This device' : when(d.seen)}</small></span>
-      {#if !d.current}<button class="mut" onclick={() => del(`/devices/${d.id}`).then(load, oops)}>Sign out</button>{/if}
+      {#if !d.current}<button class="mut tap" onclick={() => del(`/devices/${d.id}`).then(load, oops)}>Sign out</button>{/if}
     </div>
   {/each}
   <button class="row out" onclick={out}><LogOut size={20} /><span class="grow">Sign out</span></button>
