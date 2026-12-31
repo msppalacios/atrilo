@@ -3,20 +3,24 @@ on: {push: {branches: [feature/try-iphone]}}
 permissions: {contents: read}
 jobs:
   app:
-    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-latest], early: ['false', 'true']}}
+    strategy: {fail-fast: false, matrix: {os: [xcode-27], early: ['true'], way: [page, system]}}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - run: |
           git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
           sw_vers; sysctl -n hw.ncpu machdep.cpu.brand_string
           curl -fsSL -o a.dmg https://github.com/msppalacios/atrilo/releases/download/v0.4.0/Atrilo-0.4.0-apple-silicon.dmg
           hdiutil attach -quiet a.dmg -mountpoint /tmp/dmg; cp -R /tmp/dmg/Atrilo.app /Applications/
+          command -v go || brew install --quiet go; command -v pnpm || npm install --global --silent pnpm@10.28.0
+          scripts/build 0.4.1; R=/Applications/Atrilo.app/Contents/Resources/bin; cp bin/atrilo $R/atrilo; cp web/dist-shell/choose.html $R/../
+          codesign --force --sign - $R/atrilo; codesign --force --sign - /Applications/Atrilo.app
           codesign -dvv /Applications/Atrilo.app 2>&1 | grep -iE "flags|sign"
           curl -fsSL -A Mozilla/5.0 -o book.epub https://www.gutenberg.org/ebooks/2701.epub3.images || curl -fsSL -A Mozilla/5.0 -o book.epub https://www.gutenberg.org/cache/epub/2701/pg2701-images-3.epub
           ls -l book.epub; file book.epub
           clang -dynamiclib -fobjc-arc -framework Cocoa -framework WebKit drive/drive.m -o drive.dylib && codesign -s - drive.dylib
           sed 's/EARLY/${{ matrix.early }}/;s/SECOND/false/' drive/drive.js > d.js; sed 's/EARLY/false/;s/SECOND/true/' drive/drive.js > e.js
+          [ ${{ matrix.way }} = page ] || for f in d.js e.js; do (echo 'delete window.MediaSource; delete window.ManagedMediaSource;'; cat $f) > x && mv x $f; done
           defaults write io.github.msppalacios.Atrilo place local; defaults write io.github.msppalacios.Atrilo phone -bool false
           DRIVE_JS=$PWD/d.js DRIVE_BOOK=$PWD/book.epub DYLD_INSERT_LIBRARIES=$PWD/drive.dylib /Applications/Atrilo.app/Contents/MacOS/Atrilo >out.log 2>&1 &
           for i in $(seq 420); do grep -q "DRIVE.*DONE" out.log && break; sleep 1; done

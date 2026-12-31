@@ -22,8 +22,8 @@
 </script>
 
 <div class="phone" class:big={phone?.step === 'ready'}>
-  <div class="words">
-    <h1 class="disp">Take it<br />with you</h1>
+  <div class="words stack">
+    <h1 class="disp">Take it with you</h1>
     {#if !phone}
       <p class="sub">One moment.</p>
     {:else if phone.step === 'off'}
@@ -74,8 +74,6 @@
 
 <style>
   .words {
-    display: grid;
-    gap: 12px;
     align-content: center;
   }
   .side {

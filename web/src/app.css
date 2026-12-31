@@ -13,10 +13,14 @@ button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit;b
 button{cursor:pointer;-webkit-user-select:none;user-select:none}
 button:disabled{opacity:.45;cursor:default}
 a{color:inherit}
+/* A column of words and buttons: buttons keep together, and words keep clear of them. */
+.stack{display:grid;gap:10px}
+.stack>:not(.btn,[hidden])+.btn,.stack>:not(.btn,[hidden])+[hidden]+.btn{margin-top:16px}
+.stack>.btn+:not(.btn,[hidden]){margin-top:10px}
 :focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 input:focus-visible,textarea:focus-visible{outline:none}
 p{text-wrap:pretty}
-.disp{font-family:'Bricolage Grotesque Variable',sans-serif;letter-spacing:-.035em;font-weight:700;text-wrap:balance}
+.disp{font-family:'Bricolage Grotesque Variable',sans-serif;line-height:1.08;letter-spacing:-.035em;font-weight:700;text-wrap:balance}
 .lit{font-family:'Literata Variable',Georgia,serif;letter-spacing:-.014em}
 .mut{color:var(--mut)}
 h1.title{font-size:36px;line-height:1.05}

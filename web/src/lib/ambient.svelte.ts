@@ -6,7 +6,8 @@ const FADE: Record<string, number> = { shore: 10, rain: 10, drift: 15, hush: 15,
 const decks = [new Audio(), new Audio()]
 let on = 0
 let id = ''
-let changed: (id: string) => void = () => {}
+/** The soundscape heard on its own, or ''. */
+export const alone = $state({ id: '' })
 let timer: ReturnType<typeof setInterval> | undefined
 // How loud it is on its own. The usual level is 70 of 100.
 let full = 0.6
@@ -15,12 +16,6 @@ export function level(of100: number) {
   if (!id) return
   clearInterval(Number(decks[on].dataset.ramp))
   decks[on].volume = full
-}
-
-/** Told which soundscape is heard on its own, or ''. */
-export const onAmbient = (f: (id: string) => void) => {
-  changed = f
-  f(id)
 }
 
 function ramp(a: HTMLAudioElement, to: number, seconds: number) {
@@ -50,13 +45,13 @@ export async function ambient(sound: string) {
   quiet()
   id = sound
   on = 1 - on
-  changed(id)
+  alone.id = id
   timer = setInterval(() => {
     const deck = decks[on]
     if (deck.duration - deck.currentTime > FADE[id]) return
     ramp(deck, 0, FADE[id])
     on = 1 - on
-    begin(decks[on], FADE[id]).catch(quiet)
+    begin(decks[on], FADE[id]).catch(() => quiet())
   }, 500)
   await begin(decks[on], 1.5).catch((e) => {
     if (e.name === 'AbortError' || id !== sound) return
@@ -65,12 +60,15 @@ export async function ambient(sound: string) {
   })
 }
 
-export function quiet() {
+/** Stops it: at once, or over some seconds to let a voice take its place. */
+export function quiet(over = 0) {
+  if (!id) return
   clearInterval(timer)
   for (const deck of decks) {
     clearInterval(Number(deck.dataset.ramp))
-    deck.pause()
+    if (over && !deck.paused) ramp(deck, 0, over)
+    else deck.pause()
   }
   id = ''
-  changed(id)
+  alone.id = ''
 }

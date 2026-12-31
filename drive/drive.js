@@ -21,7 +21,7 @@
   const type = (i, v) => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })) }
   const press = (b, why) => { say('CLICK', why || b.innerText.trim().split('\n')[0] || b.ariaLabel); b.click() }
   const heard = async (what, limit = 100) => {
-    for (let i = 0; i < limit * 2; i++) { const a = audios.find((a) => !a.paused && a.currentTime > 3 && a.src.includes('/api/play/')); if (a) { say('HEARD', what, a.currentTime.toFixed(1)); return true }
+    for (let i = 0; i < limit * 2; i++) { const a = audios.find((a) => !a.paused && a.currentTime > 3 && (a.src.includes('/api/play/') || a.src.startsWith('blob:'))); if (a) { say('HEARD', what, a.src.slice(0, 40), a.currentTime.toFixed(1)); return true }
       const toast = document.querySelector('[role=alert],.toast'); if (toast && i % 10 === 0) say('toast', toast.innerText)
       await sleep(0.5) }
     say('SILENT', what, audios.map((a) => [a.src, a.paused, a.currentTime, a.readyState, a.error?.code]), document.body.innerText.slice(0, 300))

@@ -6,6 +6,7 @@
   import { cubicOut } from 'svelte/easing'
   import { slide } from 'svelte/transition'
   import { get } from '../lib/api'
+  import { alone } from '../lib/ambient.svelte'
   import { app } from '../lib/app.svelte'
   import { clock, WPM } from '../lib/format'
   import { play, player, skip, sleepFor, sleepLeft, toggle } from '../lib/player.svelte'
@@ -98,7 +99,7 @@
       </button>
       {#if !recording}
         <button class="sounds" aria-label={app.settings.sound ? `Soundscape: ${app.settings.sound}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds')}>
-          <WavesIcon moving={!!app.settings.sound && player.playing} />
+          <WavesIcon moving={!!alone.id || (!!app.settings.sound && player.playing)} />
         </button>
       {/if}
     </div>
