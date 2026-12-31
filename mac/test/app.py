@@ -1,6 +1,6 @@
 """What app.sh needs beside the app: `book <file>` writes a book of many chapters
-with a cover, and `voice` is a service that reads with a tone, for the key
-"right" and no other."""
+with a cover, and `voice` is a service that reads with a tone, and says
+when it was asked to."""
 import http.server, io, math, struct, sys, wave, zipfile, zlib
 
 
@@ -35,8 +35,7 @@ class Voice(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if self.headers.get("Authorization") != "Bearer right":
-            return self.answer(401, "application/json", b'{"error":{"message":"not today"}}')
+        print("read", self.path, flush=True)
         out = io.BytesIO()
         with wave.open(out, "wb") as w:
             w.setnchannels(1), w.setsampwidth(2), w.setframerate(24000)

@@ -35,6 +35,15 @@
   addEventListener('error', (e) => say('page error', e.message))
   addEventListener('unhandledrejection', (e) => say('page rejection', String(e.reason)))
 
+  // Stands in for a stream that breaks: the page is sent to one that is not there.
+  let broken = false
+  const ask = window.fetch
+  window.fetch = async (where, how) => {
+    const res = await ask(where, how)
+    if (!broken || where !== '/api/play') return res
+    return new Response(JSON.stringify({ ...(await res.json()), id: 'gone' }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+
   const call = (path, method, body) => fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => (r.ok ? r : fail(path, r.status)))
   const button = (re) => [...document.querySelectorAll('button,a.btn')].find((b) => !b.disabled && b.offsetParent && re.test(b.innerText.trim()))
   const press = (b, why) => {
@@ -43,7 +52,7 @@
   }
   const find = async (selector, seconds = 15) => {
     for (let i = 0; i < seconds * 5; i++) {
-      const e = [...document.querySelectorAll(selector)].find((e) => e.offsetParent)
+      const e = [...document.querySelectorAll(selector)].find((e) => e.getClientRects().length)
       if (e) return e
       await sleep(0.2)
     }
@@ -157,22 +166,24 @@
     await moving()
     await pause()
 
-    // A service for the voice, which first refuses.
-    const service = (key) => call('/services/voice', 'PUT', { provider: 'other', url: 'http://127.0.0.1:18700/v1', key, model: 'speech' })
-    await service('wrong')
-    await call('/settings', 'PUT', { useService: 'yes', serviceVoice: 'alloy' })
+    // A play that fails leaves the soundscape as it was, and every one can be started again.
     await go('/sounds')
     await sound(3)
-    await heard('a soundscape, before a voice that fails', alone, 20)
+    await heard('a soundscape, before a play that fails', alone, 20)
+    broken = true
     await go('/')
     press(await find(listen))
-    await sleep(15)
-    if (audios.some((a) => voice(a) && !a.paused && a.currentTime > 0)) fail('a refused voice was heard')
-    await heard('the soundscape, after a voice that failed', alone, 10)
+    await sleep(8)
+    broken = false
+    if (audios.some((a) => voice(a) && !a.paused && a.currentTime > 0)) fail('a stream that is not there was heard')
+    await heard('the soundscape, after a play that failed', alone, 10)
     await go('/sounds')
     await sound(5)
-    await heard('another soundscape, after a voice that failed', alone, 20)
-    await service('right')
+    await heard('another soundscape, after a play that failed', alone, 20)
+
+    // A voice from a service. app.sh looks at whether the service was asked.
+    await call('/services/voice', 'PUT', { provider: 'other', url: 'http://127.0.0.1:18700/v1', key: 'none', model: 'speech' })
+    await call('/settings', 'PUT', { useService: 'yes', serviceVoice: 'alloy' })
     await go('/book/1')
     press(await find('.dock ' + listen))
     await heard('a voice from a service', voice)
