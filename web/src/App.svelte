@@ -35,6 +35,7 @@
   boot().catch(() => (offline = true))
 
   let finished = $derived(/^\/book\/(\d+)\/finished$/.exec(route.path))
+  let kept = $derived(/^\/kept\/(\d+)$/.exec(route.path))
   let book = $derived(/^\/book\/(\d+)(?:\/(chat|kept|voice|cast))?$/.exec(route.path))
 </script>
 
@@ -56,6 +57,8 @@
   <Chats />
 {:else if route.path === '/kept'}
   <Kept />
+{:else if kept}
+  {#key kept[1]}<Kept id={Number(kept[1])} />{/key}
 {:else if route.path === '/sounds'}
   <Sounds />
 {:else if route.path.startsWith('/settings')}

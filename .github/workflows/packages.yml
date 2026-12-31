@@ -1,0 +1,212 @@
+name: packages
+# Builds everything a release carries and tries it. A push to main, or a v* tag, publishes the
+# version named in VERSION, once.
+on:
+  push:
+    branches: [main, dev, 'release-*', 'hotfix-*', 'feature/**']
+    tags: ['v*']
+permissions:
+  contents: read
+# Only GitHub's own actions.
+env:
+  CHECKOUT: |
+    git init -q .
+    git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"
+    git checkout -q FETCH_HEAD
+    case $GITHUB_REF in
+      refs/tags/v*) echo "VERSION=${GITHUB_REF#refs/tags/v}" ;;
+      refs/heads/main) echo "VERSION=$(cat VERSION)" ;;
+      *) echo "VERSION=0.0.0" ;;
+    esac >>"$GITHUB_ENV"
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Tools
+        run: |
+          command -v go || brew install --quiet go
+          command -v cmake || brew install --quiet cmake
+          command -v pkg-config || brew install --quiet pkg-config
+          command -v pnpm || npm install --global --silent pnpm@10.28.0
+      - name: Build
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          [ -n "$SPARKLE_PRIVATE_KEY" ] || echo "::warning::No SPARKLE_PRIVATE_KEY secret: this Mac app cannot update itself."
+          scripts/build "$VERSION"
+          mac/build.sh "$VERSION"
+      - name: Try the bundled tools
+        run: |
+          bin=$PWD/bin/mac/Atrilo.app/Contents/Resources/bin
+          "$bin/atrilo" -version
+          echo "hello there" | ESPEAK_DATA_PATH=$bin "$bin/espeak-ng" -q --ipa -v en-us
+          # Nothing from Homebrew may be needed to run them.
+          ! otool -L "$bin/ffmpeg" "$bin/espeak-ng" | grep -E "/opt/homebrew|/usr/local"
+          (cd server && PATH=$bin:$PATH ESPEAK_DATA_PATH=$bin go test -count=1 ./internal/audio ./internal/api ./internal/voice)
+      - name: Set the app up and hear a book
+        run: mac/test/app.sh bin/mac/Atrilo.app
+      - name: Start the app
+        run: |
+          defaults write io.github.msppalacios.Atrilo place local
+          # A server left behind by an earlier copy holds the library.
+          data="$HOME/Library/Application Support/Atrilo"
+          (sleep 600 | bin/mac/Atrilo.app/Contents/Resources/bin/atrilo -listen 127.0.0.1:8499 -data "$data" -stop-with-stdin) >left.log 2>&1 &
+          for i in $(seq 40); do curl -fs http://127.0.0.1:8499 >/dev/null && break; sleep 1; done
+          curl -fs http://127.0.0.1:8499 >/dev/null
+          open bin/mac/Atrilo.app
+          for i in $(seq 40); do curl -fs http://127.0.0.1:8484 >/dev/null && break; sleep 1; done
+          curl -fs http://127.0.0.1:8484 >/dev/null
+          ! curl -fs http://127.0.0.1:8499 >/dev/null
+          echo "took over the leftover copy"
+          sleep 5
+          # The voice must speak from the server the app itself starts, too.
+          SMOKE_SERVICE=127.0.0.1 SMOKE_CODE="$(cat "$data/setup-code")" scripts/smoke ||
+            { tail -80 "$data/atrilo.log"; screencapture -x mac-app.png || true; exit 1; }
+          screencapture -x mac-app.png || true
+          # Quitting, as Cmd+Q does, leaves nothing running.
+          osascript -e 'tell application "Atrilo" to quit'
+          sleep 8
+          ! pgrep -fl 'Atrilo.app/Contents'
+          # Nothing is set to start by itself.
+          ! ls ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons 2>/dev/null | grep -i atrilo
+      - name: Update the app from a feed
+        run: mac/test/update.sh
+      - name: Keep the disk image
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: |
+            bin/mac/*.dmg
+            bin/mac/appcast.xml
+      - name: Keep the screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-screenshot
+          path: mac-app.png
+          if-no-files-found: ignore
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev rpm apt-utils createrepo-c
+          command -v pnpm || npm install --global --silent pnpm@10.28.0
+      - name: Update from a package source
+        run: |
+          scripts/build "$VERSION"
+          scripts/test-updates
+          rm -rf dist
+      - name: Build
+        env:
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          [ -n "$LINUX_SIGNING_KEY" ] || echo "::warning::No LINUX_SIGNING_KEY secret: these packages add no package source."
+          scripts/build "$VERSION"
+          scripts/package linux "$VERSION"
+      - name: Sign an index with the release key
+        env:
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          # What publishing does, checked against the key inside the package.
+          [ -n "$LINUX_SIGNING_KEY" ] || exit 0
+          mkdir "$RUNNER_TEMP/repo" && cp dist/*.deb dist/*.rpm "$RUNNER_TEMP/repo/"
+          scripts/repo "$RUNNER_TEMP/repo" http://127.0.0.1/
+          dpkg-deb -x dist/atrilo-[0-9]*.deb "$RUNNER_TEMP/pkg"
+          gpgv --keyring "$RUNNER_TEMP/pkg/usr/share/atrilo/source/atrilo.gpg" "$RUNNER_TEMP/repo/InRelease"
+          rpm --root "$RUNNER_TEMP/db" --import "$RUNNER_TEMP/pkg/usr/share/atrilo/source/RPM-GPG-KEY-atrilo"
+          rpm --root "$RUNNER_TEMP/db" -K dist/*.rpm
+      - name: Install the packages
+        run: |
+          sudo apt-get install -y -qq ./dist/atrilo-*.deb
+          atrilo -version
+          scripts/smoke /usr/lib/atrilo/atrilo
+          # The server package must serve other machines as soon as it is installed.
+          sudo apt-get install -y -qq ./dist/atrilo-server-*.deb
+          address=$(hostname -I | awk '{print $1}')
+          for i in $(seq 30); do curl -fs "http://$address:8484" >/dev/null && break; sleep 1; done
+          curl -fs "http://$address:8484" >/dev/null
+          sudo test -s /var/lib/atrilo/setup-code
+          SMOKE_SERVICE="$address" SMOKE_CODE="$(sudo cat /var/lib/atrilo/setup-code)" scripts/smoke ||
+            { sudo journalctl -u atrilo --no-pager | tail -60; exit 1; }
+          test -x /usr/lib/atrilo/atrilo-app
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:42 sh -c 'dnf install -y -q /dist/*.rpm && atrilo -version'
+      - name: Keep the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.os }}
+          path: dist/*
+
+  server:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Build
+        run: |
+          command -v pnpm || npm install --global --silent pnpm@10.28.0
+          scripts/build "$VERSION"
+          scripts/package server "$VERSION"
+      - name: Try the container
+        run: |
+          docker build -q --build-arg "VERSION=$VERSION" -t atrilo .
+          docker run -d --name atrilo -p 8484:8484 atrilo
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8484 >/dev/null && break; sleep 1; done
+          curl -fs "http://$(hostname -I | awk '{print $1}'):8484" >/dev/null
+          docker logs atrilo
+      - name: Version
+        id: version
+        run: echo "version=$VERSION" >>"$GITHUB_OUTPUT"
+      - name: Keep the tarballs
+        uses: actions/upload-artifact@v7
+        with:
+          name: server
+          path: dist/*
+
+  publish:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, linux, server]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Check out
+        run: eval "$CHECKOUT"
+      - name: Gather
+        uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.server.outputs.version }}
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$VERSION is already published"
+            exit 0
+          fi
+          rm -f files/mac-app.png
+          if [ -n "$LINUX_SIGNING_KEY" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils createrepo-c
+            scripts/repo files "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION/"
+          fi
+          cd files
+          sha256sum * >SHA256SUMS
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Atrilo $VERSION" --generate-notes *
+          # The website serves the .rpm index of the newest release.
+          gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main

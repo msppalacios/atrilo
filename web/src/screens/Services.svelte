@@ -83,15 +83,15 @@
     </button>
   {/each}
   {#if only === 'voice'}
-    {#if voiceBytes}
-      <div class="row">
-        <span class="grow">Built-in voice<br /><small class="mut">{Math.round(voiceBytes / 1e6)} MB on {hosting ? 'this computer' : 'this server'}</small></span>
-        <button class="btn g s" onclick={removeVoice}>{sure ? 'Remove it' : 'Remove'}</button>
-      </div>
-    {/if}
     {#if wants.voice && data}
       <h2 class="reads">Reads your books: <b>{now.name}</b></h2>
       <VoicePicker {data} current={now.id} service={now.service} {use} reload={loadVoices} />
+    {/if}
+    {#if voiceBytes}
+      <div class="row files">
+        <span class="grow">Built-in voices<br /><small class="mut">{Math.round(voiceBytes / 1e6)} MB on {hosting ? 'this computer' : 'this server'}</small></span>
+        <button class="btn g s" onclick={removeVoice}>{sure ? 'Remove it' : 'Remove'}</button>
+      </div>
     {/if}
   {/if}
 
@@ -128,6 +128,10 @@
     font-size: 13.5px;
     font-weight: 500;
     margin: 30px 0 2px;
+  }
+  .files {
+    margin-top: 22px;
+    border-top: 1px solid var(--line);
   }
   .reads {
     font-size: 16px;

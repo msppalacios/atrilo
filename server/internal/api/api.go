@@ -151,6 +151,7 @@ func (s *Server) Handler() http.Handler {
 	in("PATCH /api/books/{id}", s.patchBook)
 	in("DELETE /api/books/{id}", s.deleteBook)
 	in("GET /api/books/{id}/cover", s.cover)
+	in("GET /api/books/{id}/cover/tiny", s.coverTiny)
 	in("PUT /api/books/{id}/cover", s.putCover)
 	in("POST /api/books/{id}/original", s.original)
 	in("GET /api/books/{id}/audio/{n}", s.track)

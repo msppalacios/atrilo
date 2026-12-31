@@ -3,40 +3,29 @@ on: {push: {branches: [feature/try-iphone]}}
 permissions: {contents: read}
 jobs:
   app:
-    strategy: {fail-fast: false, matrix: {os: [xcode-27], early: ['false'], way: [released, page], trouble: [stuck]}}
+    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-26], n: [1, 2]}}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - run: |
           git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
-          sw_vers; sysctl -n hw.ncpu machdep.cpu.brand_string
+          sw_vers -productVersion
           curl -fsSL -o a.dmg https://github.com/msppalacios/atrilo/releases/download/v0.4.0/Atrilo-0.4.0-apple-silicon.dmg
           hdiutil attach -quiet a.dmg -mountpoint /tmp/dmg; cp -R /tmp/dmg/Atrilo.app /Applications/
-          if [ ${{ matrix.way }} != released ]; then
           command -v go || brew install --quiet go; command -v pnpm || npm install --global --silent pnpm@10.28.0
-          scripts/build 0.4.1; R=/Applications/Atrilo.app/Contents/Resources/bin; cp bin/atrilo $R/atrilo; cp web/dist-shell/choose.html $R/../
+          scripts/build 0.4.1 >b.log 2>&1 || tail -40 b.log; R=/Applications/Atrilo.app/Contents/Resources/bin; cp bin/atrilo $R/atrilo; cp web/dist-shell/choose.html $R/../
           codesign --force --sign - $R/atrilo; codesign --force --sign - /Applications/Atrilo.app
-          fi
-          codesign -dvv /Applications/Atrilo.app 2>&1 | grep -iE "flags|sign"
-          curl -fsSL -A Mozilla/5.0 -o book.epub https://www.gutenberg.org/ebooks/2701.epub3.images || curl -fsSL -A Mozilla/5.0 -o book.epub https://www.gutenberg.org/cache/epub/2701/pg2701-images-3.epub
-          ls -l book.epub; file book.epub
-          clang -dynamiclib -fobjc-arc -framework Cocoa -framework WebKit drive/drive.m -o drive.dylib && codesign -s - drive.dylib
-          clang -dynamiclib mac/test/stuck.c -o stuck.dylib && codesign -s - stuck.dylib; X=; [ ${{ matrix.trouble }} != stuck ] || X=$PWD/stuck.dylib
-          sed 's/EARLY/${{ matrix.early }}/;s/SECOND/false/' drive/drive.js > d.js; sed 's/EARLY/false/;s/SECOND/true/' drive/drive.js > e.js
-          [ ${{ matrix.way }} != system ] || for f in d.js e.js; do (echo 'delete window.MediaSource; delete window.ManagedMediaSource;'; cat $f) > x && mv x $f; done
-          defaults write io.github.msppalacios.Atrilo place local; true
-          DRIVE_JS=$PWD/d.js DRIVE_BOOK=$PWD/book.epub DRIVE_NEXT=$X DYLD_INSERT_LIBRARIES=$PWD/drive.dylib /Applications/Atrilo.app/Contents/MacOS/Atrilo >out.log 2>&1 &
-          (until grep -q "DRIVE.*ASKED" out.log; do sleep 0.2; done; sleep 5; for p in $(pgrep -f 'com.apple.WebKit.WebContent|com.apple.WebKit.GPU|com.apple.WebKit.Networking') $(pgrep -x atrilo) $(pgrep -x Atrilo) $(pgrep -x ffmpeg); do sample $p 1 -file /tmp/s$p.txt >/dev/null 2>&1 & done; ps ax -o pid,stat,%cpu,etime,command | grep -iE 'atrilo|WebKit|syspolicy|XProtect|trustd' | cut -c1-150 > /tmp/ps.txt; wait) &
-          for i in $(seq 420); do grep -q "DRIVE.*DONE" out.log && break; sleep 1; done
-          grep DRIVE out.log | cut -c1-900
-          pkill -x Atrilo || true; sleep 5
-          DRIVE_JS=$PWD/e.js DRIVE_BOOK=$PWD/book.epub DRIVE_NEXT=$X DYLD_INSERT_LIBRARIES=$PWD/drive.dylib /Applications/Atrilo.app/Contents/MacOS/Atrilo >out2.log 2>&1 &
-          for i in $(seq 150); do grep -q "DRIVE.*DONE" out2.log && break; sleep 1; done
-          echo ==== again; grep DRIVE out2.log | cut -c1-900
-          echo ==== log; tail -60 "$HOME/Library/Application Support/Atrilo/atrilo.log"
-          grep -h STUCK out.log "$HOME/Library/Application Support/Atrilo/atrilo.log" | sort | uniq -c
-          cat /tmp/ps.txt; for f in /tmp/s[0-9]*.txt; do echo "==== $f"; grep -m1 Process: $f; awk '/Call graph/,/Total number/' $f | cut -c1-170 | head -90; done
-          echo ==== webkit; log show --last 12m --style compact --predicate 'subsystem == "com.apple.WebKit"' 2>/dev/null | grep -iE "unrespons|terminat|didClose|timed? ?out|GPUProcessProxy|crash|hang|interrupt" | cut -c1-260 | tail -50
-          echo ==== director; log show --last 12m --style compact --predicate 'process == "atrilo"' | grep -iE 'director|necp' | cut -c1-200 | head; ps ax | grep -c '[a]trilo'
-          echo ==== media; log show --last 8m --style compact --predicate 'process CONTAINS "WebKit.GPU" OR process == "mediaserverd"' 2>/dev/null | grep -iE "error|fail|denied|-1[0-9]{3,4}|not supported" | grep -v 'bootstrap look-up\|failed init' | cut -c1-300 | tail -60
-          grep -q "ALL HEARD" out.log; grep -q "ALL HEARD" out2.log
+          bad=0; for i in 1 2 3; do echo "#### round $i"; mac/test/app.sh /Applications/Atrilo.app || bad=1; done
+          log show --last 40m --style compact --predicate 'subsystem == "com.apple.WebKit"' 2>/dev/null | grep -iE "unrespons|terminat|timed? ?out|crash" | cut -c1-220 | tail -20
+          exit $bad
+  signin:
+    strategy: {fail-fast: false, matrix: {fix: ['yes', 'no']}}
+    runs-on: xcode-27
+    steps:
+      - run: |
+          git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
+          command -v go || brew install --quiet go
+          clang -dynamiclib mac/test/stuck.c -o stuck.dylib; codesign -s - stuck.dylib
+          cd server; [ ${{ matrix.fix }} = yes ] || printf 'package reach\n\nfunc inside() {}\n' > internal/reach/local_darwin.go
+          go test -c -o atrilo ./internal/reach; codesign -f -s - atrilo
+          DYLD_INSERT_LIBRARIES=$PWD/../stuck.dylib ./atrilo -test.v -test.run SignIn -test.timeout 120s 2>&1 | tail -30; exit ${PIPESTATUS[0]}

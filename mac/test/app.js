@@ -1,0 +1,183 @@
+// Clicks through the packaged app as someone new would, and says what was heard.
+// PART is replaced by app.sh: 1 sets up and plays, 2 opens the app again.
+(() => {
+  if (!location.protocol.startsWith('http')) return
+  const say = (...a) => webkit.messageHandlers.app.postMessage((performance.now() / 1000).toFixed(1) + ' ' + a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '))
+  const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000))
+  let bad = 0
+  const fail = (...a) => (bad++, say('WRONG', ...a))
+
+  // A page that stands still for seconds is what stops a sound from starting.
+  let beat = performance.now()
+  setInterval(() => {
+    const now = performance.now()
+    if (now - beat > 1000) say('stood still', Math.round(now - beat), 'ms')
+    if (now - beat > 3000) fail('the page froze')
+    beat = now
+  }, 250)
+
+  const audios = []
+  const A = window.Audio
+  window.Audio = function (...a) {
+    const x = new A(...a)
+    audios.push(x)
+    for (const e of ['playing', 'pause', 'waiting', 'error', 'abort'])
+      x.addEventListener(e, () => x.getAttribute('src') && say('audio', audios.indexOf(x), e, x.currentTime.toFixed(2), x.error ? x.error.code + ' ' + x.error.message : ''))
+    return x
+  }
+  const play = HTMLMediaElement.prototype.play
+  HTMLMediaElement.prototype.play = function () {
+    return play.call(this).catch((e) => {
+      say('play:', e.name, e.message)
+      throw e
+    })
+  }
+  addEventListener('error', (e) => say('page error', e.message))
+  addEventListener('unhandledrejection', (e) => say('page rejection', String(e.reason)))
+
+  const call = (path, method, body) => fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => (r.ok ? r : fail(path, r.status)))
+  const button = (re) => [...document.querySelectorAll('button,a.btn')].find((b) => !b.disabled && b.offsetParent && re.test(b.innerText.trim()))
+  const press = (b, why) => {
+    say('press', why ?? (b.innerText.trim().split('\n')[0] || b.ariaLabel))
+    b.click()
+  }
+  const find = async (selector, seconds = 15) => {
+    for (let i = 0; i < seconds * 5; i++) {
+      const e = [...document.querySelectorAll(selector)].find((e) => e.offsetParent)
+      if (e) return e
+      await sleep(0.2)
+    }
+    fail('there is no', selector, document.body.innerText.slice(0, 300))
+    return document.createElement('button')
+  }
+  const go = async (path) => {
+    history.pushState({ inApp: true }, '', path)
+    dispatchEvent(new PopStateEvent('popstate'))
+    await sleep(1.5)
+  }
+  const voice = (a) => a.src.startsWith('blob:') || a.src.includes('/api/play/')
+  const alone = (a) => a.src.includes('/api/sounds/')
+  // Heard means that its clock moves two seconds on, by itself.
+  const heard = async (what, which, seconds = 90) => {
+    const began = performance.now()
+    let from
+    while (performance.now() - began < seconds * 1000) {
+      const a = audios.find((a) => which(a) && !a.paused && a.readyState > 2)
+      if (!a) from = undefined
+      else if (from?.a !== a) from = { a, at: a.currentTime }
+      else if (a.currentTime - from.at > 2) return say('HEARD', what, 'after', ((performance.now() - began) / 1000).toFixed(1), 's')
+      await sleep(0.2)
+    }
+    fail('SILENT:', what, audios.map((a) => [a.src.slice(0, 90), a.paused, a.currentTime, a.readyState, a.error?.code]), document.body.innerText.slice(0, 400))
+  }
+  const listen = '[aria-label="Listen"]'
+  const pause = async () => press(await find('.dock [aria-label="Pause"]'), 'pause')
+  const sound = async (n) => press(await find(`.picks button:nth-child(${n})`))
+  const moving = async () => {
+    const waves = await find('.dock .sounds svg')
+    if (!waves.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) fail('the soundscape button stands still')
+  }
+  const done = () => say('DONE', bad ? 'WRONG' : 'RIGHT')
+
+  const setup = async () => {
+    let given, got, phone
+    for (let i = 0; i < 1500; i++) {
+      await sleep(0.3)
+      const inputs = [...document.querySelectorAll('form input:not([type=file])')]
+      if (inputs.some((x) => !x.value)) {
+        for (const x of inputs) {
+          x.value = x.type === 'password' ? 'password-123' : 'Ana'
+          x.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        await sleep(0.3)
+        press(document.querySelector('form .go'))
+        await sleep(1)
+        continue
+      }
+      let b = button(/^Read to me/)
+      if (b) return press(b)
+      if ((b = button(/^Listen and ask/) ?? button(/^15\b/))) press(b)
+      else if (!got && (b = button(/^Download$/))) (got = true), press(b)
+      else if (/Downloading/.test(document.body.innerText)) continue
+      else if (!given && button(/^Choose a file/)) {
+        given = true
+        const files = new DataTransfer()
+        files.items.add(new File([Uint8Array.from(atob(window.__epub), (c) => c.charCodeAt(0))], 'book.epub', { type: 'application/epub+zip' }))
+        const input = document.querySelector('input[type=file][multiple]')
+        input.files = files.files
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+        say('gave the book')
+      } else if (!phone && (b = button(/^Set up my phone/))) {
+        // Left waiting for the sign-in, as it is for anyone who skips it.
+        phone = true
+        press(b)
+        await find('a.btn[href*="tailscale"]', 60)
+      } else if ((b = button(/^(Not now|Skip|Continue)$/))) press(b)
+    }
+    fail('setup did not end', document.body.innerText.slice(0, 400))
+  }
+
+  addEventListener('DOMContentLoaded', async () => {
+    if (PART === 2) {
+      // Opened again: straight to the library, then a later chapter.
+      press(await find(listen))
+      await heard('from the library, opened again', voice)
+      const { chapters } = await (await fetch('/api/books/1')).json()
+      await go('/book/1')
+      press(await find('[aria-label="Chapters"]'))
+      await sleep(1)
+      const rows = [...document.querySelectorAll('.row')]
+      press(rows[Math.min(rows.length, chapters.length) - 2])
+      await sleep(1)
+      await pause()
+      press(await find('.dock ' + listen))
+      await heard('a later chapter', voice)
+      return done()
+    }
+    await setup()
+    await heard('the book, right after setup', voice)
+    await moving()
+    await pause()
+    await sleep(1)
+    press(await find('.dock ' + listen))
+    await heard('after a pause', voice, 20)
+    await pause()
+
+    await go('/sounds')
+    await sound(3)
+    await heard('a soundscape alone', alone, 20)
+    await go('/')
+    press(await find(listen))
+    await heard('the book over it, from the library', voice)
+    await go('/sounds')
+    await sound(4)
+    await sleep(3)
+    await heard('the book over another soundscape', voice)
+    await go('/book/1')
+    await moving()
+    await pause()
+
+    // A service for the voice, which first refuses.
+    const service = (key) => call('/services/voice', 'PUT', { provider: 'other', url: 'http://127.0.0.1:18700/v1', key, model: 'speech' })
+    await service('wrong')
+    await call('/settings', 'PUT', { useService: 'yes', serviceVoice: 'alloy' })
+    await go('/sounds')
+    await sound(3)
+    await heard('a soundscape, before a voice that fails', alone, 20)
+    await go('/')
+    press(await find(listen))
+    await sleep(15)
+    if (audios.some((a) => voice(a) && !a.paused && a.currentTime > 0)) fail('a refused voice was heard')
+    await heard('the soundscape, after a voice that failed', alone, 10)
+    await go('/sounds')
+    await sound(5)
+    await heard('another soundscape, after a voice that failed', alone, 20)
+    await service('right')
+    await go('/book/1')
+    press(await find('.dock ' + listen))
+    await heard('a voice from a service', voice)
+    await pause()
+    await call('/settings', 'PUT', { useService: 'no' })
+    done()
+  })
+})()

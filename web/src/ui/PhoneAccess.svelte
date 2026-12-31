@@ -16,8 +16,16 @@
 
   $effect(() => {
     read().catch(oops)
-    const timer = setInterval(() => read().catch(() => {}), 1500)
-    return () => clearInterval(timer)
+    // Coming back from the browser asks at once: a window behind another is slowed down.
+    const look = () => document.hidden || read().catch(() => {})
+    const timer = setInterval(look, 1500)
+    addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      clearInterval(timer)
+      removeEventListener('focus', look)
+      document.removeEventListener('visibilitychange', look)
+    }
   })
 </script>
 
@@ -107,8 +115,8 @@
   }
   @media (min-width: 900px) {
     .phone {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: clamp(48px, 7vw, 110px);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: clamp(56px, 7vw, 110px);
       align-items: center;
     }
     .big .side {
@@ -121,7 +129,7 @@
       border-radius: 32px;
     }
     .phone h1 {
-      font-size: 54px;
+      font-size: clamp(46px, 4.6vw, 60px);
       line-height: 1.02;
     }
     .phone .sub {

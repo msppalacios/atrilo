@@ -8,6 +8,7 @@ let on = 0
 let id = ''
 /** The soundscape heard on its own, or ''. */
 export const alone = $state({ id: '' })
+let turn = 0
 let timer: ReturnType<typeof setInterval> | undefined
 // How loud it is on its own. The usual level is 70 of 100.
 let full = 0.6
@@ -44,6 +45,7 @@ export async function ambient(sound: string) {
   if (sound === id) return
   quiet()
   id = sound
+  const mine = ++turn
   on = 1 - on
   alone.id = id
   timer = setInterval(() => {
@@ -54,11 +56,14 @@ export async function ambient(sound: string) {
     begin(decks[on], FADE[id]).catch(() => quiet())
   }, 500)
   await begin(decks[on], 1.5).catch((e) => {
-    if (e.name === 'AbortError' || id !== sound) return
+    if (mine !== turn || !id) return
     quiet()
     throw new Error('This soundscape cannot be played here.')
   })
 }
+
+// The system can take a sound away. Then it is off, and one press brings it back.
+for (const deck of decks) deck.addEventListener('error', () => id && deck === decks[on] && quiet())
 
 /** Stops it: at once, or over some seconds to let a voice take its place. */
 export function quiet(over = 0) {

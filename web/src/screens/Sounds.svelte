@@ -1,17 +1,20 @@
 <script lang="ts">
-  import { Volume1, Volume2, X } from '@lucide/svelte'
+  import { Pause, Play, Volume1, Volume2, X } from '@lucide/svelte'
   import { alone, ambient, level, quiet } from '../lib/ambient.svelte'
   import { get } from '../lib/api'
   import { app, loadBooks, set } from '../lib/app.svelte'
   import { paletteOf } from '../lib/format'
   import { player, restart } from '../lib/player.svelte'
-  import { back } from '../lib/router.svelte'
+  import { back, route } from '../lib/router.svelte'
+  import { keep, last } from '../lib/seen'
   import { oops } from '../lib/toast.svelte'
   import type { Sound, Voices } from '../lib/types'
+  import Me from '../ui/Me.svelte'
   import Strings from '../ui/Strings.svelte'
+  import TabBar from '../ui/TabBar.svelte'
 
-  let sounds = $state<Sound[]>([])
-  get<Voices>('/voices').then((v) => (sounds = v.sounds)).catch(oops)
+  let sounds = $state(last<Sound[]>('/sounds') ?? [])
+  get<Voices>('/voices').then((v) => (sounds = keep('/sounds', v.sounds))).catch(oops)
   if (!app.books) loadBooks().catch(() => {})
 
   let chosen = $derived(app.settings.sound ?? '')
@@ -26,6 +29,9 @@
   $effect(() => level(loud))
   const louder = (v: string) => set({ soundLevel: v }).then(restart).catch(oops)
 
+  // Stopped by itself, the choice stays; under a voice, it leaves the voice alone.
+  const hush = () => (underVoice ? pick('') : quiet(0.6))
+
   function pick(id: string) {
     // Before anything is awaited: phones only allow sound that began with a tap.
     if (underVoice || !id) quiet(id ? 0 : 0.6)
@@ -36,8 +42,8 @@
 
 <main>
   <div class="art in"><Strings {pal} sound={chosen} playing={heard} /></div>
-  <button class="rnd gl close" aria-label="Close" onclick={() => back('/')}><X size={22} /></button>
-  <div class="foot">
+  <div class="corner">{#if route.hash === '#book'}<button class="rnd gl" aria-label="Back to the book" onclick={() => back('/')}><X size={22} /></button>{:else}<Me />{/if}</div>
+  <div class="foot" class:gone={!sounds.length}>
     <h1 class="disp">{sound?.name ?? 'Off'}</h1>
     <p>{sound?.line ?? 'Only the voice.'}</p>
     <div class="fit">
@@ -53,9 +59,9 @@
         <Volume2 size={18} />
       </div>
     </div>
-    <p class="under" class:gone={!chosen || heard} aria-hidden={!chosen || heard}>Tap {sound?.name ?? ''} to play</p>
   </div>
 </main>
+<TabBar on="/sounds" act={chosen && !heard ? { name: `Play ${sound?.name ?? 'it'}`, Icon: Play, run: () => pick(chosen) } : heard ? { name: 'Stop the soundscape', Icon: Pause, run: hush } : { name: 'Play a soundscape', Icon: Play, run: () => sounds[0] && pick(sounds[0].id) }} />
 
 <style>
   main {
@@ -68,21 +74,33 @@
     position: relative;
     flex: 1;
     min-height: 0;
-    -webkit-mask-image: linear-gradient(#000 80%, transparent);
-    mask-image: linear-gradient(#000 80%, transparent);
+    -webkit-mask-image: linear-gradient(#000 92%, transparent);
+    mask-image: linear-gradient(#000 92%, transparent);
   }
-  .close {
+  .corner {
     position: fixed;
     top: var(--top);
     right: 16px;
     z-index: 2;
   }
+  @media (min-width: 900px) {
+    .corner {
+      top: calc(var(--row) + 2px);
+      right: 56px;
+    }
+  }
   .foot {
     width: 100%;
     max-width: 560px;
     margin: 0 auto;
-    padding: 0 20px calc(var(--bot) + 32px);
+    padding: clamp(12px, 3vh, 32px) 20px calc(var(--bot) + 84px);
     text-align: center;
+    transition: opacity 0.35s var(--ease-out);
+  }
+  @media (min-width: 900px) {
+    .foot {
+      padding-bottom: clamp(16px, 4vh, 40px);
+    }
   }
   /* As wide as the row of names, so the volume below it is too. */
   .fit {
@@ -92,19 +110,19 @@
     margin: 0 auto;
   }
   h1 {
-    font-size: 64px;
+    font-size: clamp(38px, 8vh, 64px);
     line-height: 1.1;
   }
   p {
     color: #bdbab4;
-    margin: 6px 0 clamp(12px, 5vh, 48px);
+    margin: 6px 0 clamp(8px, 3.5vh, 36px);
   }
   .picks {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 2px 21px;
-    font-size: 17px;
+    gap: 2px clamp(11px, 3.4vw, 21px);
+    font-size: clamp(15px, 4.1vw, 17px);
     color: var(--mut);
     padding: 6px 0 18px;
     white-space: nowrap;
@@ -119,7 +137,6 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    margin-bottom: 14px;
     color: #bdbab4;
     transition: opacity 0.35s var(--ease-out);
   }
@@ -146,11 +163,5 @@
   }
   .gone {
     opacity: 0;
-  }
-  .under {
-    margin: 0;
-    font-size: 15px;
-    color: #d8d5cf;
-    transition: opacity 0.35s var(--ease-out);
   }
 </style>

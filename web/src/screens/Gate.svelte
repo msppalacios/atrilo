@@ -86,7 +86,8 @@
 {:else}
   <div class="form">
     <Gradient pal={MOBY} setup />
-    <form class="in" onsubmit={submit}>
+    <form class="in split" onsubmit={submit}>
+      <header>
       {#if app.setup}
         <button type="button" class="rnd gl" aria-label="Back" onclick={() => (started = false)}><ChevronLeft size={22} /></button>
         <h1 class="disp">Make it yours</h1>
@@ -104,6 +105,8 @@
       {#if !secure}
         <p class="hint">This connection is not encrypted. On the internet, put HTTPS in front of your server.</p>
       {/if}
+      </header>
+      <div class="fields">
       {#if app.setup && !given}
         <label class="field"><span>Setup code, printed when the server started</span><input bind:value={code} required autocapitalize="characters" autocomplete="off" spellcheck="false" /></label>
       {/if}
@@ -128,6 +131,7 @@
           <a href="atrilo://choose">{hosting ? 'Use a server instead' : 'Use a different server'}</a>
         </div>
       {/if}
+      </div>
     </form>
   </div>
 {/if}
@@ -162,17 +166,21 @@
   }
   form {
     position: relative;
-    display: grid;
-    gap: 6px;
-    width: 100%;
     max-width: 380px;
     margin: 0 auto;
   }
-  form h1 {
-    font-size: 36px;
-    margin: 14px 0 2px;
+  @media (min-width: 900px) {
+    form {
+      max-width: 1040px;
+    }
   }
-  .lead,
+  header .rnd {
+    margin-bottom: 14px;
+  }
+  .fields {
+    display: grid;
+    gap: 6px;
+  }
   .hint {
     color: rgba(255, 255, 255, 0.68);
   }

@@ -465,6 +465,45 @@ func (s *Server) cover(w http.ResponseWriter, r *http.Request, u *User) error {
 	return nil
 }
 
+// coverTiny gives the cover's pixels, few enough to read. A page cannot safely
+// read them from the picture itself: Safari's engine can stop for 15 seconds
+// when it is asked to, and that ends whatever is playing.
+func (s *Server) coverTiny(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	if !b.Cover {
+		return errNotFound
+	}
+	path := filepath.Join(s.Store.BookDir(b.ID), "cover.jpg")
+	at, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	kept := filepath.Join(s.Store.BookDir(b.ID), "cover.tiny")
+	if have, err := os.Stat(kept); err != nil || !have.ModTime().Equal(at.ModTime()) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		tiny := book.Tiny(data)
+		if tiny == nil {
+			return errNotFound
+		}
+		if err := os.WriteFile(kept, tiny, 0o600); err != nil {
+			return err
+		}
+		if err := os.Chtimes(kept, at.ModTime(), at.ModTime()); err != nil {
+			return err
+		}
+	}
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("Content-Type", "application/octet-stream")
+	http.ServeFile(w, r, kept)
+	return nil
+}
+
 var imageName = regexp.MustCompile(`^[0-9]+\.(jpg|png|gif|webp)$`)
 
 func (s *Server) image(w http.ResponseWriter, r *http.Request, u *User) error {

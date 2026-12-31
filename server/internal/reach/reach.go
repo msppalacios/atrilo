@@ -162,6 +162,7 @@ func (p *Phone) report(ctx context.Context, s State) {
 }
 
 func (p *Phone) run(ctx context.Context, done chan struct{}) {
+	inside()
 	ts := &tsnet.Server{Hostname: p.name, Dir: filepath.Join(p.data, "tailscale"), ControlURL: p.control, Logf: func(string, ...any) {}, UserLogf: log.Printf}
 	defer close(done)
 	defer ts.Close()
@@ -317,9 +318,20 @@ func tryAddress(ctx context.Context, name, address string) error {
 func (p *Phone) wait(ctx context.Context, lc *local.Client) bool {
 	var allow string
 	var asked time.Time
+	said := ""
 	for {
-		st, err := lc.StatusWithoutPeers(ctx)
+		one, cancel := context.WithTimeout(ctx, 5*time.Second)
+		st, err := lc.StatusWithoutPeers(one)
+		cancel()
+		if err != nil && ctx.Err() == nil && said != err.Error() {
+			said = err.Error()
+			log.Printf("Phone address: %v", err)
+		}
 		if err == nil {
+			if said != st.BackendState {
+				said = st.BackendState
+				log.Printf("Phone address: Tailscale is %s", said)
+			}
 			switch {
 			case st.BackendState == ipn.NeedsLogin.String() && st.AuthURL != "":
 				p.report(ctx, State{Step: "signin", Link: st.AuthURL})
@@ -331,7 +343,12 @@ func (p *Phone) wait(ctx context.Context, lc *local.Client) bool {
 				}
 				if time.Since(asked) > 30*time.Second {
 					asked = time.Now()
-					if q, err := lc.QueryFeature(ctx, "funnel"); err == nil && q.URL != "" {
+					one, cancel := context.WithTimeout(ctx, 20*time.Second)
+					q, err := lc.QueryFeature(one, "funnel")
+					cancel()
+					if err != nil {
+						log.Printf("Phone address: %v", err)
+					} else if q.URL != "" {
 						allow = q.URL
 					}
 				}
@@ -340,7 +357,7 @@ func (p *Phone) wait(ctx context.Context, lc *local.Client) bool {
 					link = "https://login.tailscale.com/admin/dns"
 				}
 				p.report(ctx, State{Step: "allow", Link: link})
-			case st.BackendState == ipn.Starting.String():
+			case st.BackendState == ipn.Starting.String(), st.BackendState == ipn.Stopped.String():
 				p.report(ctx, State{Step: "starting"})
 			}
 		}
@@ -353,5 +370,5 @@ func (p *Phone) wait(ctx context.Context, lc *local.Client) bool {
 }
 
 func funnels(st *ipnstate.Status) bool {
-	return st.Self != nil && ipn.CheckFunnelAccess(443, st.Self) == nil
+	return st.Self != nil && len(st.CertDomains) > 0 && ipn.CheckFunnelAccess(443, st.Self) == nil
 }

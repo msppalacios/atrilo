@@ -6,7 +6,7 @@ const root = new URL('./', self.registration.scope).pathname
 const wanted = (path) =>
   path === root ||
   path.startsWith(root + 'assets/') ||
-  /^(api\/(state|settings|books|kept|days)|api\/books\/\d+(\/(cover|reading|img\/[^/]+|chapters\/\d+))?|manifest\.webmanifest|icon[^/]*)$/.test(path.slice(root.length))
+  /^(api\/(state|settings|books|kept|days)|api\/books\/\d+(\/(cover(\/tiny)?|reading|img\/[^/]+|chapters\/\d+))?|manifest\.webmanifest|icon[^/]*)$/.test(path.slice(root.length))
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
