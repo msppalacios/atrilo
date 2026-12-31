@@ -3,7 +3,7 @@ on: {push: {branches: [feature/try-iphone]}}
 permissions: {contents: read}
 jobs:
   app:
-    strategy: {fail-fast: false, matrix: {os: [xcode-27], early: ['false'], way: [released, page, system], trouble: [phone]}}
+    strategy: {fail-fast: false, matrix: {os: [xcode-27], early: ['false'], way: [released, page], trouble: [stuck]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -21,16 +21,16 @@ jobs:
           curl -fsSL -A Mozilla/5.0 -o book.epub https://www.gutenberg.org/ebooks/2701.epub3.images || curl -fsSL -A Mozilla/5.0 -o book.epub https://www.gutenberg.org/cache/epub/2701/pg2701-images-3.epub
           ls -l book.epub; file book.epub
           clang -dynamiclib -fobjc-arc -framework Cocoa -framework WebKit drive/drive.m -o drive.dylib && codesign -s - drive.dylib
-          clang -dynamiclib mac/test/stuck.c -o stuck.dylib && codesign -s - stuck.dylib; X=; [ ${{ matrix.trouble }} != stuck ] || X=:$PWD/stuck.dylib
+          clang -dynamiclib mac/test/stuck.c -o stuck.dylib && codesign -s - stuck.dylib; X=; [ ${{ matrix.trouble }} != stuck ] || X=$PWD/stuck.dylib
           sed 's/EARLY/${{ matrix.early }}/;s/SECOND/false/' drive/drive.js > d.js; sed 's/EARLY/false/;s/SECOND/true/' drive/drive.js > e.js
           [ ${{ matrix.way }} != system ] || for f in d.js e.js; do (echo 'delete window.MediaSource; delete window.ManagedMediaSource;'; cat $f) > x && mv x $f; done
           defaults write io.github.msppalacios.Atrilo place local; true
-          DRIVE_JS=$PWD/d.js DRIVE_BOOK=$PWD/book.epub DYLD_INSERT_LIBRARIES=$PWD/drive.dylib$X /Applications/Atrilo.app/Contents/MacOS/Atrilo >out.log 2>&1 &
+          DRIVE_JS=$PWD/d.js DRIVE_BOOK=$PWD/book.epub DRIVE_NEXT=$X DYLD_INSERT_LIBRARIES=$PWD/drive.dylib /Applications/Atrilo.app/Contents/MacOS/Atrilo >out.log 2>&1 &
           (until grep -q "DRIVE.*ASKED" out.log; do sleep 0.2; done; sleep 5; for p in $(pgrep -f 'com.apple.WebKit.WebContent|com.apple.WebKit.GPU|com.apple.WebKit.Networking') $(pgrep -x atrilo) $(pgrep -x Atrilo) $(pgrep -x ffmpeg); do sample $p 1 -file /tmp/s$p.txt >/dev/null 2>&1 & done; ps ax -o pid,stat,%cpu,etime,command | grep -iE 'atrilo|WebKit|syspolicy|XProtect|trustd' | cut -c1-150 > /tmp/ps.txt; wait) &
           for i in $(seq 420); do grep -q "DRIVE.*DONE" out.log && break; sleep 1; done
           grep DRIVE out.log | cut -c1-900
           pkill -x Atrilo || true; sleep 5
-          DRIVE_JS=$PWD/e.js DRIVE_BOOK=$PWD/book.epub DYLD_INSERT_LIBRARIES=$PWD/drive.dylib$X /Applications/Atrilo.app/Contents/MacOS/Atrilo >out2.log 2>&1 &
+          DRIVE_JS=$PWD/e.js DRIVE_BOOK=$PWD/book.epub DRIVE_NEXT=$X DYLD_INSERT_LIBRARIES=$PWD/drive.dylib /Applications/Atrilo.app/Contents/MacOS/Atrilo >out2.log 2>&1 &
           for i in $(seq 150); do grep -q "DRIVE.*DONE" out2.log && break; sleep 1; done
           echo ==== again; grep DRIVE out2.log | cut -c1-900
           echo ==== log; tail -60 "$HOME/Library/Application Support/Atrilo/atrilo.log"

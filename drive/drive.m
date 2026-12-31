@@ -14,7 +14,9 @@ static WKWebView *look(NSView *v) {
 }
 __attribute__((constructor)) static void begin(void) {
   if (![NSProcessInfo.processInfo.processName isEqual:@"Atrilo"]) return;
-  unsetenv("DYLD_INSERT_LIBRARIES");
+  // What the app starts gets its own trouble, not this.
+  const char *next = getenv("DRIVE_NEXT");
+  if (next && *next) setenv("DYLD_INSERT_LIBRARIES", next, 1); else unsetenv("DYLD_INSERT_LIBRARIES");
   [NSTimer scheduledTimerWithTimeInterval:0.01 repeats:YES block:^(NSTimer *t) {
     for (NSWindow *w in NSApp.windows) {
       WKWebView *v = w.contentView ? look(w.contentView) : nil;
