@@ -105,7 +105,7 @@
       <p class="sub address">{phone.address}</p>
     {:else}
       <!-- Where the code will be. While the address opens, its squares come on, a third for each thing done. -->
-      <div class="code none" class:opening={phone?.step === 'opening'} class:waiting={phone && !['off', 'error', 'opening'].includes(phone.step)} aria-hidden="true">
+      <div class="code none" class:coming={phone?.step === 'opening'} class:waiting={phone && !['off', 'error', 'opening'].includes(phone.step)} aria-hidden="true">
         {#if phone?.step === 'opening'}
           <svg viewBox="0 0 21 21" in:fade={{ duration: 400 }}>
             {#each DOTS as d (d.x + d.y * 21)}<rect x={d.x + 0.09} y={d.y + 0.09} width="0.82" height="0.82" rx="0.2" class:on={d.third < (phone.stage ?? 1) - 1} class:next={d.third === (phone.stage ?? 1) - 1} style="--d:{d.delay}s" />{/each}
@@ -210,7 +210,7 @@
       opacity: 0.5;
     }
   }
-  .code.none.opening {
+  .code.none.coming {
     display: grid;
     box-shadow: none;
   }

@@ -5,6 +5,8 @@
   --kb:0px;--rest:max(14px,env(safe-area-inset-bottom));--bot:var(--rest)}
 :root.typing{--bot:calc(var(--kb) + 10px)}
 :root.desktop-app{--top:42px}
+/* A Mac's window buttons stand in a bar of 52 points, which takes every click in it. */
+:root.on-mac{--top:56px}
 /* On an iPhone's home screen. The clock has black behind it: whatever scrolls
    under it, iOS blurs, and what stands below it with it. An icon added before
    0.6 also has a page that ends short of the screen by the clock's height (WebKit

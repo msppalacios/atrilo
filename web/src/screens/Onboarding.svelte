@@ -142,10 +142,12 @@
   // The book just added, to start from once setup is done.
   let first = $state<FullBook | null>(null)
   async function added(b: Book) {
+    // Of many, the first is the one to start with. The rest come in meanwhile.
+    if (first && step !== 'book') return
     await loadBooks().catch(oops)
     first = await get<FullBook>(`/books/${b.id}`).catch(() => null)
     if (first && wants.voice) prepare(first, first.position)
-    next('book')
+    if (step === 'book') next('book')
   }
   async function ready() {
     if (first && (wants.voice || wants.chat || first.format === 'audio')) step = 'ready'

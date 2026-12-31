@@ -60,10 +60,18 @@
     fail('there is no', selector, document.body.innerText.slice(0, 300))
     return document.createElement('button')
   }
+  // Nothing to press may stand in the bar that holds the window's buttons.
+  const clear = () => {
+    for (const e of document.querySelectorAll('button, a, input')) {
+      const r = e.getBoundingClientRect()
+      if (r.width && r.bottom > 0 && r.top < 52 && getComputedStyle(e).position !== 'absolute' && e.checkVisibility({ opacityProperty: true }) && scrollY === 0) fail('under the window buttons:', e.ariaLabel || e.innerText, r.top, location.pathname)
+    }
+  }
   const go = async (path) => {
     history.pushState({ inApp: true }, '', path)
     dispatchEvent(new PopStateEvent('popstate'))
     await sleep(1.5)
+    clear()
   }
   const voice = (a) => a.src.startsWith('blob:') || a.src.includes('/api/play/')
   const alone = (a) => a.src.includes('/api/sounds/')

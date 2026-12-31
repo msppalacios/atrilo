@@ -6,10 +6,12 @@
   import { light, mix, seen, type Light } from '../lib/light'
   import type { Book } from '../lib/types'
 
-  let { pal, seed = 1, book, setup = false, shp, dim, fall, onpale, legible = false }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number
+  let { pal, seed = 1, book, setup = false, shp, dim, fall, onpale, tall, legible = false }: { pal: string[]; seed?: number; book?: Pick<Book, 'id' | 'cover'>; setup?: boolean; shp?: Light['shp']; dim?: number
     /** Where the light starts to fall away and where it is gone, in pixels from the top. */
     fall?: [number, number]
     onpale?: (pale: boolean) => void
+    /** Keeps this height, in pixels, whatever its parent's is. */
+    tall?: number
     /** Keeps whatever the parent writes over the light readable. */
     legible?: boolean } = $props()
 
@@ -119,7 +121,7 @@
   })
 </script>
 
-<div bind:this={box} aria-hidden="true" style={failed ? `background:linear-gradient(160deg,${pal[2]},${pal[0]} 60%,#000)` : ''}>
+<div bind:this={box} aria-hidden="true" style="{tall ? `bottom:auto;height:${tall}px;` : ''}{failed ? `background:linear-gradient(160deg,${pal[2]},${pal[0]} 60%,#000)` : ''}">
   <canvas bind:this={canvas}></canvas>
 </div>
 
