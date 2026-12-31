@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Volume1, Volume2, X } from '@lucide/svelte'
-  import { ambient, level, onAmbient, quiet } from '../lib/ambient'
+  import { alone, ambient, level, quiet } from '../lib/ambient.svelte'
   import { get } from '../lib/api'
   import { app, loadBooks, set } from '../lib/app.svelte'
   import { paletteOf } from '../lib/format'
@@ -17,12 +17,10 @@
   let chosen = $derived(app.settings.sound ?? '')
   let sound = $derived(sounds.find((s) => s.id === chosen))
   let pal = $derived(paletteOf(player.book ?? app.books?.[0]))
-  // The one heard on its own.
-  let alone = $state('')
-  onAmbient((id) => (alone = id))
   // Under a book that is playing, the choice goes into the voice. Otherwise it plays by itself.
-  let underVoice = $derived(player.playing || player.loading)
-  let heard = $derived(chosen !== '' && (alone === chosen || (underVoice && player.book?.format !== 'audio')))
+  // One still on its way to playing is not heard yet.
+  let underVoice = $derived(player.playing && player.book?.format !== 'audio')
+  let heard = $derived(chosen !== '' && (alone.id === chosen || underVoice))
 
   let loud = $derived(Number(app.settings.soundLevel ?? 70))
   $effect(() => level(loud))
@@ -30,8 +28,7 @@
 
   function pick(id: string) {
     // Before anything is awaited: phones only allow sound that began with a tap.
-    if (underVoice && player.book?.format !== 'audio') quiet()
-    else if (!id) quiet()
+    if (underVoice || !id) quiet(id ? 0 : 0.6)
     else ambient(id).catch(oops)
     set({ sound: id }).then(restart).catch(oops)
   }

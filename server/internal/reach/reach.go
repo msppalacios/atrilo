@@ -37,6 +37,7 @@ type State struct {
 // Phone is the address for phones. On or off is kept in the data folder.
 type Phone struct {
 	data, name string
+	control    string // the Tailscale service to ask; empty for the real one
 	serve      func(net.Listener) error
 	address    func(string) // told the address, or ""
 
@@ -161,7 +162,7 @@ func (p *Phone) report(ctx context.Context, s State) {
 }
 
 func (p *Phone) run(ctx context.Context, done chan struct{}) {
-	ts := &tsnet.Server{Hostname: p.name, Dir: filepath.Join(p.data, "tailscale"), Logf: func(string, ...any) {}, UserLogf: log.Printf}
+	ts := &tsnet.Server{Hostname: p.name, Dir: filepath.Join(p.data, "tailscale"), ControlURL: p.control, Logf: func(string, ...any) {}, UserLogf: log.Printf}
 	defer close(done)
 	defer ts.Close()
 	fail := func(err error) {

@@ -157,8 +157,8 @@
       </nav>
     {/if}
     {#if step === 'ways'}
-      <section class="in">
-        <h1 class="disp">How do you want<br />your books?</h1>
+      <section class="in stack">
+        <h1 class="disp">How do you want your books?</h1>
         {#each ways as [id, title, line, Icon] (id)}
           <button class="row" onclick={() => pick(id)}>
             <Icon size={22} />
@@ -169,7 +169,7 @@
         <p class="sub note">You can change this later in Settings.</p>
       </section>
     {:else if step === 'voice'}
-      <section class="in">
+      <section class="in stack">
         <h1 class="disp">Get the voice</h1>
         {#if installed}
           <p class="sub">The voice is downloaded and ready to read.</p>
@@ -196,8 +196,8 @@
         {/if}
       </section>
     {:else if step === 'model'}
-      <section class="in">
-        <h1 class="disp">{#if !wants.chat}Add a service <br />for the voice{:else if wants.voice}Choose your <br />models{:else}Add a model <br />for chat{/if}</h1>
+      <section class="in stack">
+        <h1 class="disp">{#if !wants.chat}Add a service for the voice{:else if wants.voice}Choose your models{:else}Add a model for chat{/if}</h1>
         <p class="sub">Pick a service, get its key from the page it opens, then paste and check. Free ones may train on what you send.</p>
         <div class="now">
           {#if wants.chat}<p><span>Chat</span><strong class:none={!services.chat}>{named(services.chat) ?? 'Not set up'}</strong></p>{/if}
@@ -220,8 +220,8 @@
         {/if}
       </section>
     {:else if step === 'book'}
-      <section class="in">
-        <h1 class="disp">Add your<br />first book</h1>
+      <section class="in stack">
+        <h1 class="disp">Add your first book</h1>
         {#if first}
           <p class="sub">{first.title} is in your library.</p>
           <button class="btn" onclick={() => next('book')}>Continue</button>
@@ -232,15 +232,15 @@
         {#if !first}<button class="btn g" onclick={() => next('book')}>Later</button>{/if}
       </section>
     {:else if step === 'ready' && first}
-      <section class="in">
+      <section class="in stack">
         <div class="cover"><Cover book={first} width={130} /></div>
-        <h1 class="disp">Where do you<br />want to start?</h1>
+        <h1 class="disp">Where do you want to start?</h1>
         <p class="sub">{first.title} is ready. {first.chapters.length} {first.chapters.length === 1 ? 'chapter' : 'chapters'}, about {length(first)}.</p>
         {#if wants.voice || first.format === 'audio'}<button class="btn" onclick={() => start('listen')}>{first.format === 'audio' ? 'Listen' : 'Read to me'}</button>{:else}<button class="btn" onclick={() => start('read')}>Start reading</button>{/if}
         {#if wants.chat && first.format !== 'audio'}<button class="btn g" onclick={() => start('ask')}>Ask a question</button>{/if}
       </section>
     {:else if step === 'phone'}
-      <section class="in"><PhoneAccess done={ready} /></section>
+      <section class="in stack"><PhoneAccess done={ready} /></section>
     {/if}
   </div>
 </div>
@@ -334,26 +334,21 @@
   }
   section {
     margin-top: auto;
-    display: grid;
-    gap: 10px;
     padding-bottom: 8px;
   }
   /* In a window the questions sit in its middle; on a phone, under the thumb. */
   @media (min-width: 700px) {
+    .body {
+      max-width: 480px;
+    }
     section {
       margin-bottom: auto;
     }
-  }
-  .body.wide {
-    max-width: 460px;
   }
   /* In a window the services sit two across, so the page does not run past it. */
   @media (min-width: 900px) {
     .body.wide {
       max-width: 820px;
-    }
-    .wide h1 br {
-      display: none;
     }
     .providers {
       display: grid;

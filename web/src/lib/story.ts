@@ -79,9 +79,7 @@ export function story(root: HTMLElement, m: boolean) {
 
 
   // The light: words smeared the way a voice moves through them.
-  const big = $<HTMLCanvasElement>('.s-big'), mask = document.createElement('canvas'), sharp = document.createElement('canvas')
-  sharp.style.cssText = 'left:0;mix-blend-mode:screen'
-  big.after(sharp)
+  const big = $<HTMLCanvasElement>('.s-big'), sharp = $<HTMLCanvasElement>('.s-sharp'), mask = document.createElement('canvas')
   const BH = m ? 260 : 420, size = m ? 43 : 128
   const fadeEdges = 'linear-gradient(90deg,transparent,#000 24px,#000 66%,transparent),linear-gradient(transparent,#000 18%,#000 90%,transparent)'
   for (const c of [big, sharp]) { c.style.maskImage = fadeEdges; c.style.maskComposite = 'intersect' }
