@@ -33,7 +33,10 @@
 
   const wide = matchMedia('(min-width: 900px)').matches
   const button = kind === 'menu' && (wide || !typed) ? (from ?? (pressed?.isConnected ? (pressed as HTMLElement) : null)) : null
-  const name = title ?? button?.getAttribute('aria-label') ?? 'Options'
+  const name = title ?? button?.getAttribute('aria-label') ?? button?.textContent?.trim() ?? 'Options'
+  // With nothing to say over its rows, a menu stands beside its button, not over it.
+  const bare = !title && !whole
+  const GAP = 8
   const EDGE = 12
   const place = (() => {
     if (!button) return null
@@ -50,7 +53,8 @@
     const down = box.top < innerHeight / 2
     const end = box.left + box.width / 2 > innerWidth / 2
     const left = Math.max(Math.min(EDGE, box.left), Math.min(end ? box.left + box.width - width : box.left, innerWidth - width - Math.min(EDGE, innerWidth - box.left - box.width)))
-    return { icon, at, box, width, left, down, end }
+    const near = bare ? box.height + GAP : 0
+    return { icon, at, box, width, left, down, end, near }
   })()
 
   // The icon, or the whole button, stays put and still while the panel opens under it.
@@ -99,13 +103,13 @@
 <dialog class:right class={place ? 'menu' : wide ? (kind === 'side' ? 'aside' : 'middle') : ''} use:open oncancel={(e) => { e.preventDefault(); close() }} onclose={close} aria-label={name}>
   <button class="shade" transition:fade|global={{ duration: 200 }} onclick={close} aria-label="Close" tabindex="-1"></button>
   {#if place}
-    <div class="hold" style="left:{place.left}px;width:{place.width}px;{place.down ? `top:${place.box.top}px;--room:${innerHeight - place.box.top - EDGE}px` : `bottom:${innerHeight - place.box.top - place.box.height}px;--room:${place.box.top + place.box.height - EDGE}px`}">
+    <div class="hold" style="left:{place.left}px;width:{place.width}px;{place.down ? `top:${place.box.top + place.near}px;--room:${innerHeight - place.box.top - place.near - EDGE}px` : `bottom:${innerHeight - place.box.top - place.box.height + place.near}px;--room:${place.box.top + place.box.height - place.near - EDGE}px`}">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="panel" class:up={!place.down} transition:show|global onkeydown={arrows}>
-        <h2 class:end={!place.end} style="height:{place.box.height}px;--icon:{place.at ? place.box.width : 0}px">{#if !whole}<span>{name}</span>{/if}</h2>
+      <div class="panel" class:up={!place.down} class:bare transition:show|global onkeydown={arrows}>
+        {#if !bare}<h2 class:end={!place.end} style="height:{place.box.height}px;--icon:{place.at ? place.box.width : 0}px">{#if !whole}<span>{name}</span>{/if}</h2>{/if}
         <div class="body">{@render children()}</div>
       </div>
-      {#if place.at}<span class="icon" use:put aria-hidden="true" style="left:{place.at.left - place.left}px;{place.down ? `top:${place.at.top - place.box.top}px` : `bottom:${place.box.top + place.box.height - place.at.bottom}px`}"></span>{/if}
+      {#if place.at && !bare}<span class="icon" use:put aria-hidden="true" style="left:{place.at.left - place.left}px;{place.down ? `top:${place.at.top - place.box.top}px` : `bottom:${place.box.top + place.box.height - place.at.bottom}px`}"></span>{/if}
     </div>
   {:else}
     <div class="gl sheet" transition:show|global use:pull>
@@ -210,6 +214,9 @@
   }
   .up .body {
     padding: 6px 6px 0;
+  }
+  .bare .body {
+    padding: 6px;
   }
   .body :global(.row) {
     min-height: 46px;

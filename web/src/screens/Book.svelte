@@ -830,7 +830,7 @@
   {#if tab === 'read' && brightness < 100}<div class="dim" style="opacity:{1 - brightness / 100}"></div>{/if}
 
   {#if sheet === 'look'}
-    <Sheet close={() => (sheet = '')} title="Page">
+    <Sheet close={() => (sheet = '')}>
       <div class="looks">
       <div class="sizes">
         <span style="font-size:14px">A</span>
@@ -1222,7 +1222,7 @@
     background: rgba(255, 255, 255, 0.1);
   }
   .looks {
-    padding: 2px 8px 6px;
+    padding: 6px 8px;
   }
   /* Two rings where a finger came down: twice, as it is asked to. */
   .spot {
