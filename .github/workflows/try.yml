@@ -11,4 +11,4 @@ jobs:
           git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
           command -v go || brew install --quiet go
           cd server; CGO_ENABLED=0 go test -c -o /tmp/r ./internal/reach
-          /tmp/r -test.run SignIn -test.v -test.timeout 100s 2>&1 | tail -80 | cut -c1-300
+          /tmp/r -test.run SignIn -test.v -test.timeout 100s 2>&1 | tail -900 | cut -c1-260
