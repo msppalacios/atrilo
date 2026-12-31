@@ -10,7 +10,7 @@ jobs:
       - run: |
           git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
           sw_vers -productVersion
-          curl -fsSL -o a.dmg https://github.com/msppalacios/atrilo/releases/download/v0.6.0/Atrilo-0.6.0-apple-silicon.dmg
+          curl -fsSL -o a.dmg https://github.com/msppalacios/atrilo/releases/download/v0.7.0/Atrilo-0.7.0-apple-silicon.dmg
           hdiutil attach -quiet a.dmg -mountpoint /tmp/dmg; cp -R /tmp/dmg/Atrilo.app /Applications/
           defaults read /Applications/Atrilo.app/Contents/Info CFBundleShortVersionString
           bad=0; for i in 1 2; do echo "#### round $i"; mac/test/app.sh /Applications/Atrilo.app || bad=1; done
