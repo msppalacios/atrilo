@@ -1,6 +1,7 @@
 // The story told on the first visit, drawn for any moment of its 39 seconds: a
 // book reads, answers, keeps a line, and a long chapter comes out short. The same
 // moment always looks the same, so it can be stopped, resumed and jumped through.
+import { inks } from './marks'
 import { light } from './light'
 
 export const PAGES = [
@@ -25,7 +26,7 @@ const lerp = (a: number, b: number, x: number) => a + (b - a) * x
 const icon = (d: string) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`
 const back = icon('m15 18-6-6 6-6')
 const tool = (d: string) => `<span class="rnd gl">${icon(d)}</span>`
-const list = 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', aa = 'M3 17 7 7l4 10M4.500 14h5M14 17l3-7 3 7M15 15h4', mark = 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', panel = 'M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3v18'
+const list = 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', aa = 'M3 17 7 7l4 10M4.500 14h5M14 17l3-7 3 7M15 15h4', mark = 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', quote = 'M5 7h4v5c0 3-1.500 4.500-4 5M5 7v5h4M15 7h4v5c0 3-1.500 4.500-4 5M15 7v5h4', panel = 'M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3v18'
 const seg = (on: string) => `<span class="gl" style="display:flex;padding:4px;border-radius:24px;margin-left:8px">${['Read', 'Chat', 'Kept'].map((x) => `<span style="padding:8px 17px;border-radius:20px;${x === on ? 'background:rgba(255,255,255,.15)' : 'color:#99968f'}">${x}</span>`).join('')}</span>`
 
 type Drawn = HTMLElement & { style: any }
@@ -184,10 +185,10 @@ export function story(root: HTMLElement, m: boolean) {
   // Each tap names what it presses, and lands in the middle of it.
   const TAPS: [number, string][] = [
     [6, '.s-dock .main'],
-    [m ? 11.1 : 11.2, m ? '.s-head .gl:not(.rnd) span:nth-child(2)' : '.s-tools > :nth-child(4)'],
+    [m ? 11.1 : 11.2, m ? '.s-head .gl:not(.rnd) span:nth-child(2)' : '.s-tools > :nth-child(5)'],
     [15, '.s-send'],
     [20.6, '.s-quote'],
-    [23.4, '.s-pop > div'],
+    [23.4, '.s-pop i'],
     [30.6, '.s-shead .len span:nth-child(2)'],
   ]
   const spot = new Map<string, [number, number]>()
@@ -197,6 +198,9 @@ export function story(root: HTMLElement, m: boolean) {
     return spot.get(sel)
   }
 
+  // How warm a word still is: all of it while it is said, then cooling.
+  const until = (i: number) => READS + (STARTS[i + 1] ?? 99)
+  const heatOf = (i: number, t: number) => (i >= STARTS.length || t < READS + STARTS[i] ? 0 : clamp((t - READS - STARTS[i]) / 0.12) * (1 - clamp((t - until(i)) / 1.8)) ** 2.4)
   function render(t: number) {
     const page = PAGES.findLastIndex((p) => p.at <= t)
     const [s, fx, fy] = cam(t)
@@ -215,21 +219,25 @@ export function story(root: HTMLElement, m: boolean) {
     $('.s-page').style.transform = m ? `translateX(${-390 * open + 390 * k(t, 22.1, 22.9)}px)` : ''
     const left = m ? 24 : (pw - 612) / 2
     $('.s-col').style.left = left + 'px'
-    $('.s-dock').style.left = (m ? 16 : (pw - 440) / 2) + 'px'
+    $('.s-dock').style.left = (m ? 24 : (pw - 440) / 2) + 'px'
     html($('.s-head'), m ? `<span class="rnd gl">${back}</span>${seg('Read')}` : `<span class="rnd gl">${back}</span><span>Moby-Dick</span>`)
-    html($('.s-tools'), m ? tool(list) : [list, aa, mark, panel].map(tool).join(''))
-    $('.s-tools').style.left = (m ? 330 : pw - 216) + 'px'
+    html($('.s-tools'), m ? tool(list) : [list, aa, mark, quote, panel].map(tool).join(''))
+    $('.s-tools').style.left = (m ? 330 : pw - 268) + 'px'
 
     const playing = t > 6 && t < 11.2
-    html($('.s-dock .main'), playing ? icon('M8 5v14M16 5v14') : `<svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M7 4l13 8-13 8z"/></svg>`)
+    html($('.s-dock .main'), playing ? `<svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>` : `<svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M7 4l13 8-13 8z"/></svg>`)
     $('.s-dock .main').style.transform = `scale(${1 - 0.1 * press(t, 6)})`
     $('.s-dock .bar i').style.width = 34 * lin(t, 6, 11.2) + '%'
     const word = STARTS.findLastIndex((at) => at <= t - READS)
     const lit = k(t, 5.9, 6.3) * (1 - k(t, 11.2, 11.8))
     const underlined = t > 23.45
     ws.forEach((w, i) => {
-      w.className = 'w' + (lit > 0.5 && i === word ? ' now' : '') + (underlined && i >= u0 && i < u1 ? ' u' : '') + (t > 22.6 && t < 23.45 && i >= u0 && i < u1 ? ' sel' : '')
-      w.style.opacity = String(i > word ? 1 - 0.55 * lit : 1)
+      w.className = 'w' + (underlined && i >= u0 && i < u1 && t > 23.45 + (i - u0) * 0.09 ? ' u' : '') + (t > 22.6 && t < 23.45 && i >= u0 && i < u1 ? ' sel' : '')
+      // The next word already begins to come up, as in the reader.
+      const soon = i === word + 1 ? 0.52 : 0
+      w.style.opacity = String(i > word ? 1 - (0.5 - 0.5 * soon) * lit : 1)
+      const h = heatOf(i, t) * lit
+      w.style.textShadow = h > 0.005 ? `0 0 .08em rgba(255,214,186,${0.4 * h}),0 0 .5em rgba(255,150,96,${0.95 * h}),0 0 1.3em rgba(255,120,70,${0.5 * h})` : ''
     })
     // The rest of the page lights outward from those words, then cools to white.
     const landed = k(t, 4.75, 4.95)
@@ -238,7 +246,9 @@ export function story(root: HTMLElement, m: boolean) {
       const first = i < 6
       if (first) w.style.opacity = String(t < 6 ? landed : w.style.opacity)
       else if (t < 6.6 || !w.classList.contains('w')) w.style.opacity = String(x)
-      w.style.color = !first && x > 0 && warm > 0 ? `color-mix(in srgb, #ff8a63 ${100 * warm}%, #f1efeb)` : ''
+      const heat = !first && x > 0 ? warm : 0
+      const said = i < ws.length ? heatOf(i, t) * lit : 0
+      w.style.color = heat > 0.005 ? `color-mix(in srgb, #ffb394 ${100 * heat}%, #f1efeb)` : said > 0.005 ? `color-mix(in srgb, #fff ${100 * said}%, #f1efeb)` : ''
     })
     ;['.s-col h1', '.s-head', '.s-tools', '.s-dock'].forEach((id, i) => {
       const x = k(t, 4.55 + i * 0.12, 5.4 + i * 0.12)
@@ -278,12 +288,13 @@ export function story(root: HTMLElement, m: boolean) {
     op('.s-toast', toast)
     $('.s-toast').style.left = (m ? 62 : 300) + 'px'
     $('.s-toast').style.top = (m ? 430 : 500) + (1 - toast) * 12 + 'px'
-    const uw = ws[u0], col = $('.s-col')
+    const uw = ws[m ? u0 : u1 - 1], col = $('.s-col')
     const uy = col.offsetTop + uw.offsetTop, ux = col.offsetLeft + uw.offsetLeft
     const pop = k(t, 22.9, 23.15) * (1 - k(t, 23.45, 23.65))
-    const names = [['Highlight', 'm4 20 4-1L19 8l-3-3L5 16zM14 7l3 3M13 20h8'], ['Note', 'M4 4h16v10l-6 6H4zM14 20v-6h6'], ['Ask', 'M21 11.500a8.500 8.500 0 0 1-12.500 7.500L3 21l2-5.500A8.500 8.500 0 1 1 21 11.500z'], ['Share', 'M4 12v8h16v-8M16 6l-4-4-4 4M12 2v13']]
-    html($('.s-pop'), names.slice(0, 4).map(([n, d]) => `<div>${icon(d)}${n}</div>`).join(''))
-    const popX = m ? 27 : Math.max(16, ux - 60), popY = uy + 40
+    const names = [['Note', 'M4 4h16v10l-6 6H4zM14 20v-6h6'], ['Ask', 'M21 11.500a8.500 8.500 0 0 1-12.500 7.500L3 21l2-5.500A8.500 8.500 0 1 1 21 11.500z'], ['Share', 'M4 12v8h16v-8M16 6l-4-4-4 4M12 2v13']]
+    html($('.s-pop'), `<p>${inks.map((m) => `<i style="background:${m.color}"></i>`).join('')}</p>` + names.map(([n, d]) => `<div>${icon(d)}${n}</div>`).join(''))
+    // Where the choosing ended, or over the words where a phone has no room below.
+    const popX = m ? 128 : ux + uw.offsetWidth - 20, popY = uy + (m ? -204 : uw.offsetHeight + 4)
     op('.s-pop', pop); $('.s-pop').style.left = popX + 'px'; $('.s-pop').style.top = popY + 'px'
     op('.s-kept', toKept * (1 - toShort))
     const kin = $('.s-in'); kin.style.left = (m ? 20 : 310) + 'px'; kin.style.width = (m ? 350 : 660) + 'px'

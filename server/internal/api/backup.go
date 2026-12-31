@@ -99,11 +99,62 @@ func (s *Server) writeLibrary(w io.Writer, tell func(moving)) error {
 	return z.Close()
 }
 
-func (s *Server) backup(w http.ResponseWriter, _ *http.Request, _ *User) error {
+func (s *Server) backup(w http.ResponseWriter, _ *http.Request, u *User) error {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="atrilo-backup-`+today()+`.zip"`)
 	w.Header().Set("Cache-Control", "no-store")
-	return s.writeBackup(w)
+	if err := s.writeBackup(w); err != nil {
+		return err
+	}
+	_, err := s.Store.DB.Exec("INSERT INTO settings(user_id, key, value) VALUES (?, 'backedUp', unixepoch()) ON CONFLICT DO UPDATE SET value = excluded.value", u.ID)
+	return err
+}
+
+// aboutBackup says how large a backup is, what it holds, when the last one was
+// made and what is not in that one yet.
+func (s *Server) aboutBackup(w http.ResponseWriter, _ *http.Request, u *User) error {
+	type holds struct {
+		Books    int `json:"books"`
+		Kept     int `json:"kept"`
+		Chats    int `json:"chats"`
+		Accounts int `json:"accounts"`
+	}
+	var out struct {
+		Bytes int64 `json:"bytes"`
+		Last  int64 `json:"last"`
+		All   holds `json:"all"`
+		New   holds `json:"new"`
+	}
+	err := s.Store.DB.QueryRow("SELECT CAST(value AS INTEGER) FROM settings WHERE user_id = ? AND key = 'backedUp'", u.ID).Scan(&out.Last)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	count := func(h *holds, since int64) error {
+		return s.Store.DB.QueryRow(`SELECT
+			(SELECT count(*) FROM books WHERE added >= ?1),
+			(SELECT count(*) FROM underlines WHERE created >= ?1) + (SELECT count(*) FROM echoes WHERE created >= ?1) + (SELECT count(*) FROM bookmarks WHERE created >= ?1),
+			(SELECT count(*) FROM (SELECT DISTINCT user_id, book_id FROM messages WHERE created >= ?1)),
+			(SELECT count(*) FROM users)`, since).Scan(&h.Books, &h.Kept, &h.Chats, &h.Accounts)
+	}
+	if err := errors.Join(count(&out.All, 0), count(&out.New, out.Last)); err != nil {
+		return err
+	}
+	if err := s.Store.DB.QueryRow("SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()").Scan(&out.Bytes); err != nil {
+		return err
+	}
+	err = filepath.WalkDir(filepath.Join(s.Store.Dir, "books"), func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		if info, err := d.Info(); err == nil {
+			out.Bytes += info.Size()
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return reply(w, out)
 }
 
 // move sends the library to a new server, which takes it in place of its setup.

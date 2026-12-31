@@ -97,6 +97,60 @@
   }
   const done = () => say('DONE', bad ? 'WRONG' : 'RIGHT')
 
+  const until = async (what, is, seconds = 15) => {
+    for (let i = 0; i < seconds * 5; i++) {
+      if (is()) return say('RIGHT:', what)
+      await sleep(0.2)
+    }
+    fail(what, document.body.innerText.slice(0, 400))
+  }
+  const type = (field, text) => {
+    field.focus()
+    field.value = text
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const seen = (text) => [...document.querySelectorAll('main, .book')].some((e) => e.innerText.includes(text))
+
+  // Words are chosen, colored and found in Kept.
+  const marks = async () => {
+    await go('/book/1')
+    const words = document.createTreeWalker(await find('article p[data-n]'), NodeFilter.SHOW_TEXT)
+    const first = words.nextNode()
+    const range = document.createRange()
+    range.setStart(first, 0)
+    range.setEnd(first, Math.min(first.length, 18))
+    const chosen = range.toString().trim()
+    getSelection().removeAllRanges()
+    getSelection().addRange(range)
+    press(await find('.pop .marks button:nth-child(2)'), 'the second color')
+    await sleep(1)
+    await go('/kept')
+    await until('the highlight is in Kept', () => seen(chosen.split(' ').slice(0, 2).join(' ')))
+  }
+
+  // A question gets the answer that app.py gives.
+  const chat = async () => {
+    await call('/services/chat', 'PUT', { provider: 'other', url: 'http://127.0.0.1:18700/v1', key: 'none', model: 'chat' })
+    await go('/chats')
+    await go('/book/1')
+    if (!document.querySelector('[aria-label="Ask about this book"]')) press(document.querySelector('[aria-label="Show chat"]') ?? button(/^Chat$/))
+    type(await find('input[aria-label="Ask about this book"]'), 'Who counted the lamps?')
+    await sleep(0.3)
+    press(await find('[aria-label="Send"]'))
+    await until('the question is answered', () => seen('She counted them from the ferry'), 30)
+    await go('/chats')
+    await until('the chat is in Chats', () => seen('The Last Ferry'))
+  }
+
+  const search = async () => {
+    await go('/')
+    press(await find('button[aria-label="Search"]'))
+    type(await find('input[aria-label="Search"]'), 'nothing like this')
+    await until('a search for nothing finds nothing', () => !seen('The Last Ferry'))
+    type(await find('input[aria-label="Search"]'), 'ferry')
+    await until('a search finds the book', () => seen('The Last Ferry'))
+  }
+
   const setup = async () => {
     let given, got, phone
     for (let i = 0; i < 1500; i++) {
@@ -198,6 +252,10 @@
     await heard('a voice from a service', voice)
     await pause()
     await call('/settings', 'PUT', { useService: 'no' })
+
+    await marks()
+    await chat()
+    await search()
     done()
   })
 })()

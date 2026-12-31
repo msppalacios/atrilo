@@ -32,7 +32,7 @@
 <main class="page plain">
   <Head />
   <button class="row me" onclick={() => go('/settings/profile')}>
-    <Avatar name={app.user!.name} person={app.user!} size={64} />
+    <Avatar name={app.user!.name} person={app.user!} size={56} />
     <span class="grow"><strong class="disp">{app.user!.name}</strong><span class="mut">{app.user!.owner ? 'Owner' : 'Member'}</span></span>
     <ChevronRight size={18} />
   </button>
@@ -43,8 +43,9 @@
     <span class="now"><Pick value={app.settings.talking ?? 'both'} label="Talking" options={talking.map(([value, label]) => ({ value, label }))} change={(talking) => set({ talking }).catch(oops)} /></span>
   </div>
   {#if wants.voice}
-    <button class="row" onclick={() => go('/settings/voice')}><span class="grow">Voice</span><span class="val">{voice}<ChevronRight size={17} /></span></button>
+    <button class="row" onclick={() => go('/settings/voice')}><span class="grow">Voices</span><span class="val">{voice}<ChevronRight size={17} /></span></button>
   {/if}
+  <button class="row" onclick={() => go('/settings/models')}><span class="grow">Models</span><ChevronRight size={17} /></button>
   <div class="row">
     <span class="grow">Reading days</span>
     <Toggle on={app.settings.streaks !== 'no'} label="Reading days" change={(on) => set({ streaks: on ? 'yes' : 'no' }).catch(oops)} />
@@ -60,7 +61,6 @@
   {#if app.user!.owner}
     <button class="row" onclick={() => go('/settings/people')}><span class="grow">People</span><span class="val">{people || ''}<ChevronRight size={17} /></span></button>
   {/if}
-  <button class="row" onclick={() => go('/settings/services')}><span class="grow">Services and usage</span><ChevronRight size={17} /></button>
   {#if app.user!.owner}
     <button class="row" onclick={() => go('/settings/backup')}><span class="grow">Backup and moving</span><ChevronRight size={17} /></button>
   {/if}
@@ -76,7 +76,7 @@
   <button class="row" onclick={() => go('/settings/updates')}><span class="grow">Updates</span><span class="val">{ready ? 'Ready' : ''}<ChevronRight size={17} /></span></button>
 
   <footer>
-    <button class="mut" onclick={() => go('/settings/credits')}>Credits</button>
+    <button class="mut tap" onclick={() => go('/settings/credits')}>Credits</button>
   </footer>
 </main>
 
@@ -88,10 +88,10 @@
     display: grid;
   }
   .me strong {
-    font-size: 28px;
+    font-size: var(--t-sub);
   }
   h2 {
-    font-size: 13.5px;
+    font-size: var(--t-small);
     font-weight: 500;
     margin: 22px 0 2px;
   }
@@ -103,6 +103,6 @@
     justify-items: center;
     gap: 6px;
     margin-top: 30px;
-    font-size: 14px;
+    font-size: var(--t-small);
   }
 </style>

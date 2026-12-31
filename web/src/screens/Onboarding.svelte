@@ -368,7 +368,7 @@
     display: flex;
     gap: 14px;
     padding: 5px 0;
-    font-size: 15px;
+    font-size: var(--t-label);
   }
   .now span {
     width: 48px;
@@ -394,13 +394,13 @@
     align-items: center;
   }
   .goal strong {
-    font-size: clamp(96px, 20vh, 148px);
+    font-size: var(--t-number);
     line-height: 0.95;
     letter-spacing: -0.06em;
     font-variant-numeric: tabular-nums;
   }
   .goal .disp span {
-    font-size: 19px;
+    font-size: var(--t-large);
     font-weight: 600;
     letter-spacing: -0.01em;
   }

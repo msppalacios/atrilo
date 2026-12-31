@@ -235,16 +235,40 @@ func (s *Server) usage(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	rows.Close()
+	// The same, day by day.
+	rows, err = s.Store.DB.Query(`SELECT cast(substr(day, 9, 2) AS INTEGER), kind, sum(amount) FROM usage
+		WHERE substr(day, 1, 7) = ? AND (user_id = ? OR ?) GROUP BY day, kind ORDER BY day`, today()[:7], u.ID, u.Owner)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type day struct {
+		Day    int    `json:"day"`
+		Kind   string `json:"kind"`
+		Amount int64  `json:"amount"`
+	}
+	days := []day{}
+	for rows.Next() {
+		var x day
+		if err := rows.Scan(&x.Day, &x.Kind, &x.Amount); err != nil {
+			return err
+		}
+		days = append(days, x)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	plans, err := s.ownPlans(r.Context(), u)
 	if err != nil {
 		return err
 	}
-	return reply(w, map[string]any{"sent": out, "plans": plans})
+	return reply(w, map[string]any{"sent": out, "days": days, "plans": plans})
 }
 
 var settingKeys = map[string]bool{"talking": true, "voice": true, "serviceVoice": true, "useService": true, "sound": true, "soundLevel": true,
 	"size": true, "theme": true, "speed": true, "streaks": true, "short": true, "onboarded": true, "spacing": true, "brightness": true,
-	"warnNear": true, "stopAtLimit": true, "turn": true, "goal": true}
+	"warnNear": true, "stopAtLimit": true, "turn": true, "goal": true, "mark": true, "hiddenVoices": true}
 
 func (s *Server) settings(uid int64) (map[string]string, error) {
 	rows, err := s.Store.DB.Query("SELECT key, value FROM settings WHERE user_id = ?", uid)
@@ -277,7 +301,11 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request, u *User) er
 		return err
 	}
 	for k, v := range in {
-		if !settingKeys[k] || len(v) > 200 {
+		most := 200
+		if k == "hiddenVoices" { // a list, and a service can have hundreds
+			most = 20_000
+		}
+		if !settingKeys[k] || len(v) > most {
 			return bad("unknown setting")
 		}
 		if _, err := s.Store.DB.Exec("INSERT INTO settings(user_id, key, value) VALUES (?,?,?) ON CONFLICT DO UPDATE SET value = excluded.value", u.ID, k, v); err != nil {

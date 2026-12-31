@@ -22,7 +22,7 @@
   .fit {
     display: flex;
     gap: 11px;
-    font-size: 15px;
+    font-size: var(--t-label);
     margin: 10px 0;
     text-align: left;
   }
@@ -42,7 +42,7 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: var(--t-small);
     opacity: 0.66;
     margin-top: 2px;
   }
