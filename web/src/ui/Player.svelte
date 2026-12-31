@@ -4,7 +4,7 @@
   import { Moon, Pause, Play, RotateCcw, RotateCw, Speech } from '@lucide/svelte'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { fade, slide } from 'svelte/transition'
+  import { slide } from 'svelte/transition'
   import { get } from '../lib/api'
   import { alone } from '../lib/ambient.svelte'
   import { app, set } from '../lib/app.svelte'
@@ -16,6 +16,7 @@
   import { chosenVoice } from '../lib/voices.svelte'
   import { sentence, words } from '../lib/words'
   import Listening from './Listening.svelte'
+  import Peek from './Peek.svelte'
   import WavesIcon from './WavesIcon.svelte'
 
   // texts are the paragraphs of the chapter as shown: at is their place in the
@@ -56,6 +57,12 @@
     const p = parts[i]
     return p ? { p, i, ...sentence(p.list, held - p.start) } : null
   })
+  // What was held stays in the drop while it sinks back into the dot.
+  let seen = $state<{ spot: typeof spot; time: string }>({ spot: null, time: '' })
+  $effect.pre(() => {
+    if (held !== null) seen = { spot, time: clock(seconds(held)) }
+  })
+  let long = $state(0)
   // The minutes shown count down while it plays.
   let minutes = $derived((player.block, sleepLeft()))
 
@@ -89,10 +96,29 @@
     else turn(n)
   }
   function drop() {
-    if (held === null) return
+    if (held === null || gliding) return
     if (recording) seek(chapter.first + held)
-    else if (spot) turn(spot.p.at, { line: spot.p.line, from: spot.from, to: spot.to })
+    else if (spot) {
+      turn(spot.p.at, { line: spot.p.line, from: spot.from, to: spot.to })
+      return glide(held, spot.p.start + spot.from)
+    }
     held = null
+  }
+  // Let go inside a sentence, the dot runs back to where that begins.
+  let gliding = $state(0)
+  function glide(from: number, to: number) {
+    const began = performance.now()
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, now - began) / 200)
+      held = t < 1 ? from + (to - from) * cubicOut(t) : null
+      gliding = t < 1 ? requestAnimationFrame(step) : 0
+    }
+    gliding = requestAnimationFrame(step)
+  }
+  function hold(at: number) {
+    cancelAnimationFrame(gliding)
+    gliding = 0
+    held = at
   }
   // The arrows go from paragraph to paragraph: a word at a time leads nowhere.
   function arrows(e: KeyboardEvent) {
@@ -132,24 +158,22 @@
   {/if}
   <div class="track">
     <span>{clock(seconds(shown))}</span>
-    <div class="bar" style="--at:{(shown / Math.max(1, length - 1)) * 100}%">
-      {#if held !== null}
-        <div class="gl peek" style="--part:{shown / Math.max(1, length - 1)}" transition:fade={{ duration: 140 }}>
-          {#if spot}
-            <p class="lit">{spot.p.list.slice(spot.from, spot.to).join(' ')}</p>
-            <small>Paragraph {spot.i + 1} of {parts.length}</small>
-          {:else}
-            <b>{clock(seconds(held))}</b>
-          {/if}
-        </div>
-      {/if}
+    <div class="bar" bind:clientWidth={long} style="--at:{(shown / Math.max(1, length - 1)) * 100}%">
+      <Peek on={held !== null && !gliding} part={shown / Math.max(1, length - 1)} bar={long}>
+        {#if seen.spot}
+          <p class="lit">{seen.spot.p.list.slice(seen.spot.from, seen.spot.to).join(' ')}</p>
+          <small>Paragraph {seen.spot.i + 1} of {parts.length}</small>
+        {:else}
+          <b>{seen.time}</b>
+        {/if}
+      </Peek>
       <input
         type="range"
-        class:held={held !== null}
+        class:held={held !== null && !gliding}
         min="0"
         max={Math.max(0, length - 1)}
         value={shown}
-        oninput={(e) => (held = Number(e.currentTarget.value))}
+        oninput={(e) => hold(Number(e.currentTarget.value))}
         onchange={drop}
         onpointerup={() => setTimeout(drop)}
         onpointercancel={() => (held = null)}
@@ -254,22 +278,7 @@
     min-width: 0;
     display: flex;
   }
-  /* What stands at the place held, above the finger and inside the bar's ends. */
-  .peek {
-    position: absolute;
-    bottom: calc(100% + 16px);
-    left: calc(var(--part) * 100%);
-    width: 290px;
-    /* As far left as the finger is right: at either end it stays on the screen. */
-    transform: translateX(calc(var(--part) * -100%));
-    padding: 13px 16px 12px;
-    border-radius: 20px;
-    background: rgba(30, 30, 32, 0.96);
-    color: var(--fg);
-    white-space: normal;
-    pointer-events: none;
-  }
-  .peek p {
+  .bar p {
     font-size: 17px;
     line-height: 1.35;
     display: -webkit-box;
@@ -278,17 +287,14 @@
     line-clamp: 3;
     overflow: hidden;
   }
-  .peek small {
+  .bar small {
     display: block;
     margin-top: 6px;
     font-size: 12.5px;
-    color: var(--mut);
+    color: #6b6862;
   }
-  .peek b {
+  .bar b {
     font-size: 17px;
-  }
-  .peek:has(b) {
-    width: auto;
   }
   input {
     flex: 1;

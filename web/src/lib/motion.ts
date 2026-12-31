@@ -8,8 +8,8 @@ export const OUT = 'cubic-bezier(.23,1,.32,1)'
 export const DRAWER = 'cubic-bezier(.32,.72,0,1)'
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-const clamp = (v: number) => Math.max(0, Math.min(1, v))
-const mix = (a: number, b: number, k: number) => a + (b - a) * k
+export const clamp = (v: number) => Math.max(0, Math.min(1, v))
+export const mix = (a: number, b: number, k: number) => a + (b - a) * k
 // A CSS curve, for what is worked out in code.
 function bezier(x1: number, y1: number, x2: number, y2: number) {
   const at = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3
@@ -26,7 +26,7 @@ function bezier(x1: number, y1: number, x2: number, y2: number) {
 }
 type Box = { left: number; top: number; width: number; height: number }
 // A spring that passes its end by a hair, as an easing.
-const spring = (t: number) => 1 - Math.exp(-6.4 * t) * (Math.cos(7.2 * t) + 0.89 * Math.sin(7.2 * t))
+export const spring = (t: number) => 1 - Math.exp(-6.4 * t) * (Math.cos(7.2 * t) + 0.89 * Math.sin(7.2 * t))
 
 /** A panel grows out of `from` and closes back into it. */
 export function grow(node: HTMLElement, { from }: { from: Box }, { direction }: { direction?: string } = {}): TransitionConfig {
