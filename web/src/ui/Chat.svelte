@@ -9,11 +9,17 @@
   import Cover from './Cover.svelte'
   import Sheet from './Sheet.svelte'
 
-  let { book, kept, changed, draft = '', inset = false }: { book: FullBook; kept: Kept[]; changed: () => void; draft?: string; inset?: boolean } = $props()
+  let { book, kept, changed, draft = { text: '' }, inset = false }: { book: FullBook; kept: Kept[]; changed: () => void; draft?: { text: string }; inset?: boolean } = $props()
 
   let messages = $state<Message[]>([])
-  // svelte-ignore state_referenced_locally
-  let question = $state(draft)
+  let question = $state('')
+  let field = $state<HTMLInputElement>()
+  // Words sent over from the page, also while the chat is already open.
+  $effect(() => {
+    if (!draft.text) return
+    question = draft.text
+    tick().then(() => field?.focus())
+  })
   let answer = $state('')
   let asking = $state(false)
   let ready = $state<boolean | null>(null)
@@ -33,6 +39,15 @@
   let chapter = $derived(book.chapters.findLast((c) => c.first <= book.position) ?? book.chapters[0])
   let here = $derived(chapter ? `Chapter ${chapter.n + 1}` : '')
   let mine = $derived(kept.filter((k) => k.book === book.id))
+
+  // The book is read through for finding pages by meaning, once, when someone is
+  // about to ask.
+  let studied = false
+  function study() {
+    if (studied) return
+    studied = true
+    post(`/books/${book.id}/study`).catch(() => {})
+  }
 
   async function scroll(smooth = true) {
     await tick()
@@ -145,12 +160,12 @@
 <form class="gl composer" class:inset onsubmit={ask}>
   {#if attached.length}
     <div class="chips">
-      {#each attached as k (k.kind + k.id)}<button type="button" class="tag" onclick={() => flip(k)} aria-label="Remove {k.text}">{k.kind === 'echo' ? 'Echo' : 'Underline'} ×</button>{/each}
+      {#each attached as k (k.kind + k.id)}<button type="button" class="tag" onclick={() => flip(k)} aria-label="Remove {k.text}">{k.kind === 'echo' ? 'Echo' : 'Highlight'} ×</button>{/each}
     </div>
   {/if}
   <div class="line">
     <button type="button" class="rnd clip" aria-label="Attach something you kept" onclick={() => (attaching = true)}><Paperclip size={19} /></button>
-    <input bind:value={question} placeholder="Ask about this book" aria-label="Ask about this book" maxlength="4000" enterkeyhint="send" />
+    <input bind:this={field} bind:value={question} onfocus={study} placeholder="Ask about this book" aria-label="Ask about this book" maxlength="4000" enterkeyhint="send" />
     <button class="rnd send" aria-label="Send" disabled={asking || !question.trim() || ready === false}><ArrowUp size={22} /></button>
   </div>
 </form>
@@ -166,11 +181,11 @@
   <Sheet close={() => (attaching = false)} title="Kept">
     {#each mine as k (k.kind + k.id)}
       <button class="row" onclick={() => flip(k)}>
-        <span class="grow"><span class="lit">{k.text}</span><small class="mut">{k.kind === 'echo' ? 'Echo' : 'Underline'}</small></span>
+        <span class="grow"><span class="lit">{k.text}</span><small class="mut">{k.kind === 'echo' ? 'Echo' : 'Highlight'}</small></span>
         <span class="pick" class:on={attached.includes(k)}>{#if attached.includes(k)}<Check size={16} />{/if}</span>
       </button>
     {:else}
-      <p class="empty">Underline a line or keep an answer, and attach it here.</p>
+      <p class="empty">Highlight a line or keep an answer, and attach it here.</p>
     {/each}
   </Sheet>
 {/if}

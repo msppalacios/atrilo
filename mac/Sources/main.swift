@@ -78,6 +78,8 @@ final class LocalServer {
         process.arguments = ["-listen", "127.0.0.1:\(port)", "-data", data.path, "-stop-with-stdin"] + (phone ? ["-tailscale"] : [])
         process.environment = ProcessInfo.processInfo.environment.merging(["ATRILO_INSTALL": "app"]) { _, new in new }
         process.standardInput = input
+        // The reader is waiting for what it makes.
+        process.qualityOfService = .userInitiated
         let output = Pipe()
         process.standardOutput = output
         var pending = ""
@@ -199,6 +201,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     private let panel = MenuPanel()
     private let popover = NSPopover()
     private var asking: Timer?
+    private var picker: NSOpenPanel?
     /// Installs new releases. Nil in a build that has no update key.
     private var updater: SPUStandardUpdaterController?
     /// The address whose pages belong in this window. Nil on the first screen.
@@ -255,6 +258,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         window.setFrameAutosaveName("main")
         start(Place.load())
         show()
+        warmPicker()
     }
 
     func applicationWillTerminate(_ note: Notification) { server?.leave() }
@@ -263,8 +267,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { server?.keepsRunning != true }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if server?.keepsRunning != true { return true }
-        stayInMenuBar()
+        // The menu bar's own windows can count as open ones, so quitting is not left
+        // to the last window closing.
+        if server?.keepsRunning != true { NSApp.terminate(nil) } else { stayInMenuBar() }
         return false
     }
 
@@ -397,9 +402,21 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     // Choosing books to add.
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
-        let panel = NSOpenPanel()
+        let panel = picker ?? NSOpenPanel()
+        picker = nil
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
+        panel.beginSheetModal(for: window) { [weak self] in
+            completionHandler($0 == .OK ? panel.urls : nil)
+            self?.warmPicker()
+        }
+    }
+
+    /// Making the panel for choosing files starts another program, which takes
+    /// seconds the first time. One is made ahead, once nothing else is going on.
+    private func warmPicker() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            if self?.picker == nil { self?.picker = NSOpenPanel() }
+        }
     }
 
     // Saving what the page offers, such as a share card.

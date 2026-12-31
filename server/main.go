@@ -25,6 +25,7 @@ import (
 	"atrilo/internal/api"
 	"atrilo/internal/audio"
 	"atrilo/internal/machine"
+	"atrilo/internal/meaning"
 	"atrilo/internal/reach"
 	"atrilo/internal/store"
 	"atrilo/internal/voice"
@@ -64,6 +65,16 @@ func main() {
 		dir := f.String("dir", "", "voice files")
 		f.Parse(os.Args[2:])
 		if err := voice.Serve(*dir, os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "meaning-worker" {
+		os.Setenv("ORT_DISABLE_TELEMETRY", "1")
+		f := flag.NewFlagSet("meaning-worker", flag.ExitOnError)
+		dir := f.String("dir", "", "model files")
+		f.Parse(os.Args[2:])
+		if err := meaning.Serve(*dir, os.Stdin, os.Stdout); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -180,7 +191,10 @@ func run() error {
 	worker := &voice.Worker{Dir: voiceDir, Idle: size.Idle}
 	defer worker.Close()
 
-	s := &api.Server{Store: st, Player: player, Worker: worker, VoiceDir: voiceDir, Web: web.Files(), Version: version, BasePath: base,
+	finder := &meaning.Finder{Dir: filepath.Join(*data, "meaning"), Lib: voiceDir}
+	defer finder.Close()
+
+	s := &api.Server{Store: st, Player: player, Worker: worker, Finder: finder, VoiceDir: voiceDir, Web: web.Files(), Version: version, BasePath: base,
 		Releases: &api.Releases{Latest: latestRelease(), Page: repository + "/releases/latest"}, Install: os.Getenv("ATRILO_INSTALL")}
 	var users int
 	if err := st.DB.QueryRow("SELECT count(*) FROM users").Scan(&users); err != nil {

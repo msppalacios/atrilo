@@ -18,11 +18,11 @@ func TestBorrow(t *testing.T) {
 	sum := sha256.Sum256([]byte("model"))
 	dir := t.TempDir()
 
-	borrow(file{modelRepo + "onnx/m.onnx", "wrong", "model.onnx"}, filepath.Join(dir, "model.onnx"))
+	borrow(File{modelRepo + "onnx/m.onnx", "wrong", "model.onnx"}, filepath.Join(dir, "model.onnx"))
 	if Kept(dir) != 0 {
-		t.Fatal("took a file that does not match")
+		t.Fatal("took a File that does not match")
 	}
-	borrow(file{modelRepo + "onnx/m.onnx", hex.EncodeToString(sum[:]), "model.onnx"}, filepath.Join(dir, "model.onnx"))
+	borrow(File{modelRepo + "onnx/m.onnx", hex.EncodeToString(sum[:]), "model.onnx"}, filepath.Join(dir, "model.onnx"))
 	if Kept(dir) != 5 {
 		t.Fatal("did not take the matching file")
 	}

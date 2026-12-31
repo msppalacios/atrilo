@@ -4,9 +4,13 @@ package reach
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +24,9 @@ import (
 )
 
 // State is where setting up stands. Step is "off", "starting", "signin" (Link
-// signs in), "allow" (Link turns on the web address), "ready" or "error".
+// signs in), "allow" (Link turns on the web address), "opening" (the address is
+// made and not yet reachable from outside), "ready" or "error". Error with
+// "ready" says the address could not be tried from here.
 type State struct {
 	Step    string `json:"step"`
 	Link    string `json:"link,omitempty"`
@@ -193,13 +199,116 @@ func (p *Phone) run(ctx context.Context, done chan struct{}) {
 	}
 	slow.Stop()
 	address := "https://" + names[0]
-	p.address(address)
-	p.report(ctx, State{Step: "ready", Address: address})
 	stopped := context.AfterFunc(ctx, func() { ln.Close() })
 	defer stopped()
-	if err := p.serve(ln); err != nil && ctx.Err() == nil && err != http.ErrServerClosed {
-		fail(err)
+	served := make(chan error, 1)
+	go func() { served <- p.serve(ln) }()
+	// A new address has no certificate yet and is not known to the internet. A
+	// phone sent there now gets an empty page, and remembers for minutes that
+	// there is nothing: so it is tried from outside before anyone is sent.
+	p.report(ctx, State{Step: "opening"})
+	opened := make(chan State, 1)
+	go func() { opened <- p.open(ctx, lc, names[0], address) }()
+	for {
+		select {
+		case st := <-opened:
+			if st.Step == "ready" {
+				p.address(address)
+			}
+			p.report(ctx, st)
+		case err := <-served:
+			if err != nil && ctx.Err() == nil && err != http.ErrServerClosed {
+				fail(err)
+			}
+			return
+		}
 	}
+}
+
+// open waits until the address answers from the internet.
+func (p *Phone) open(ctx context.Context, lc *local.Client, name, address string) State {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
+	defer cancel()
+	for try := 0; ; try++ {
+		_, _, err := lc.CertPair(ctx, name)
+		if err == nil {
+			break
+		}
+		log.Printf("Phone address: certificate: %v", err)
+		if try >= 3 || !pause(ctx, 15*time.Second) {
+			return State{Step: "error", Error: "Tailscale could not make a certificate for the address. In Tailscale, under DNS, check that HTTPS certificates are on, then try again."}
+		}
+	}
+	var last error
+	for {
+		if last = tryAddress(ctx, name, address); last == nil {
+			return State{Step: "ready", Address: address}
+		}
+		if !pause(ctx, 8*time.Second) {
+			log.Printf("Phone address: %v", last)
+			return State{Step: "ready", Address: address, Error: "The address has not answered from the internet yet. It can take up to ten minutes the first time."}
+		}
+	}
+}
+
+func pause(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+// tryAddress asks for the library the way a phone on another network would. The
+// name is looked up at a public resolver, over HTTPS: asking the home's own too
+// early would have it answer "no such name" to the phone for a while.
+func tryAddress(ctx context.Context, name, address string) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", "https://cloudflare-dns.com/dns-query?type=A&name="+url.QueryEscape(name), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/dns-json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	var found struct {
+		Answer []struct {
+			Type int
+			Data string `json:"data"`
+		}
+	}
+	err = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&found)
+	res.Body.Close()
+	if err != nil {
+		return err
+	}
+	at := ""
+	for _, a := range found.Answer {
+		if a.Type == 1 {
+			at = a.Data
+		}
+	}
+	if at == "" {
+		return errors.New("the name is not known to the internet yet")
+	}
+	client := http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, network, net.JoinHostPort(at, "443"))
+	}}}
+	if req, err = http.NewRequestWithContext(ctx, "GET", address+"/api/state", nil); err != nil {
+		return err
+	}
+	if res, err = client.Do(req); err != nil {
+		return err
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return errors.New("the address answered " + res.Status)
+	}
+	return nil
 }
 
 // wait follows the sign-in and the permission for a web address, until both are

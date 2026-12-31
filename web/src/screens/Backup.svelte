@@ -44,7 +44,7 @@
   {:else if busy && sent?.records}
     <div role="status">
       <h3>Moving your library</h3>
-      {#each [{ name: 'Underlines, chats and places', value: 'Sent', part: 1 }, { name: 'Books', value: `${sent.books} of ${sent.total}`, part: sent.total ? sent.books / sent.total : 1 }] as row (row.name)}
+      {#each [{ name: 'Highlights, chats and places', value: 'Sent', part: 1 }, { name: 'Books', value: `${sent.books} of ${sent.total}`, part: sent.total ? sent.books / sent.total : 1 }] as row (row.name)}
         <div class="row">
           <p><span>{row.name}</span><span class="mut">{row.value}</span></p>
           <div class="bar"><i style:width="{row.part * 100}%"></i></div>

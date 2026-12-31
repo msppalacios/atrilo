@@ -54,7 +54,7 @@ const split = (el) => {
 const answered = split($('.sc .a'))
 const words = split($('#read'))
 
-function paintSky(sky, seconds) {
+function paintSky(sky, seconds, look) {
   const w = sky.parentElement.clientWidth, h = sky.clientHeight, wide = Math.max(w, h * 1.6)
   const scale = Math.min(1, 1440 / wide)
   const cw = Math.round(wide * scale), ch = Math.round(h * scale)
@@ -64,7 +64,7 @@ function paintSky(sky, seconds) {
   const turn = (2 * Math.PI * seconds) / 16, m = 0.85 * (0.5 - 0.5 * Math.cos(turn))
   const drawn = light(sky, {
     pal: MOBY.map((c, i) => mix(c, ROSE[i], m)), seed: 1, t: 2 + 4.5 * Math.sin(turn), live: still ? 0 : 1,
-    mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)], shp: [-0.05, 0.9, 1, 0.26], dim: 0.66, px: 1.6,
+    mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)], shp: [-0.05, 0.9, 1, 0.26], dim: 0.66, px: 1.6, ...look,
   })
   if (drawn) sky.classList.add('drawn')
 }
@@ -126,6 +126,8 @@ go(0)
 
 // The share cards carry the same light as the setup screens.
 for (const card of $$('.turn .sky, .t-keep .sky')) whileSeen(card, (seconds) => paintSky(card, seconds))
+// The two places to run Atrilo: the light's two ends, one in each card.
+$$('.host .sky').forEach((card, i) => whileSeen(card, (seconds) => paintSky(card, seconds + i * 5, { pal: [MOBY, ROSE][i], shp: [0.1, 1.15, 1, 0.2], dim: 0.58 })))
 // The ask card: a question, a moment's thought, the answer word by word.
 const ask = $('.t-ask'), reply = split($('.t-ask .lit'))
 let asked

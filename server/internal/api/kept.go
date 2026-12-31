@@ -14,6 +14,7 @@ type keptRow struct {
 	Title   string `json:"title"`
 	Author  string `json:"author"`
 	Block   int    `json:"block"`
+	Short   bool   `json:"short,omitempty"` // from the book in short
 	Text    string `json:"text"`
 	Note    string `json:"note"`
 	Asked   string `json:"question"` // for an echo
@@ -22,10 +23,10 @@ type keptRow struct {
 
 func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
 	rows, err := s.Store.DB.Query(`
-		SELECT k.id, 'underline', b.id, b.title, b.author, k.block, k.text, k.note, '', k.created FROM underlines k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
+		SELECT k.id, 'underline', b.id, b.title, b.author, k.block, k.short, k.text, k.note, '', k.created FROM underlines k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
 		UNION ALL
-		SELECT k.id, 'echo', b.id, b.title, b.author, 0, k.text, k.note, k.question, k.created FROM echoes k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
-		ORDER BY 10 DESC`, u.ID)
+		SELECT k.id, 'echo', b.id, b.title, b.author, 0, 0, k.text, k.note, k.question, k.created FROM echoes k JOIN books b ON b.id = k.book_id WHERE k.user_id = ?1
+		ORDER BY 11 DESC`, u.ID)
 	if err != nil {
 		return err
 	}
@@ -33,7 +34,7 @@ func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
 	out := []keptRow{}
 	for rows.Next() {
 		var k keptRow
-		if err := rows.Scan(&k.ID, &k.Kind, &k.Book, &k.Title, &k.Author, &k.Block, &k.Text, &k.Note, &k.Asked, &k.Created); err != nil {
+		if err := rows.Scan(&k.ID, &k.Kind, &k.Book, &k.Title, &k.Author, &k.Block, &k.Short, &k.Text, &k.Note, &k.Asked, &k.Created); err != nil {
 			return err
 		}
 		out = append(out, k)
@@ -49,6 +50,7 @@ func (s *Server) addUnderline(w http.ResponseWriter, r *http.Request, u *User) e
 		Book  int64
 		Block int
 		Text  string
+		Short bool // Block is a paragraph of the book in short
 	}
 	if err := read(w, r, &in); err != nil {
 		return err
@@ -58,23 +60,29 @@ func (s *Server) addUnderline(w http.ResponseWriter, r *http.Request, u *User) e
 		return err
 	}
 	var text string
-	if err := s.Store.DB.QueryRow("SELECT text FROM blocks WHERE book_id = ? AND n = ?", b.ID, in.Block).Scan(&text); err != nil {
+	if in.Short {
+		p, err := s.shortParagraph(b.ID, in.Block)
+		if err != nil {
+			return err
+		}
+		text = p.Text
+	} else if text, err = s.paragraph(b.ID, in.Block); err != nil {
 		return err
 	}
 	in.Text = strings.Join(strings.Fields(in.Text), " ")
 	if in.Text == "" || !strings.Contains(text, in.Text) {
 		return bad("select words from one paragraph")
 	}
-	n, err := s.mark(u.ID, b.ID, in.Block, text, in.Text)
+	n, err := s.mark(u.ID, b.ID, in.Block, in.Short, text, in.Text)
 	if err != nil {
 		return err
 	}
 	return reply(w, map[string]int64{"id": n})
 }
 
-// mark underlines words of a paragraph. Words already underlined, or touching
-// an underline, become one underline with it: nothing is kept twice.
-func (s *Server) mark(uid, bookID int64, block int, paragraph, words string) (int64, error) {
+// mark highlights words of a paragraph. Words already highlighted, or touching
+// a highlight, become one highlight with it: nothing is kept twice.
+func (s *Server) mark(uid, bookID int64, block int, short bool, paragraph, words string) (int64, error) {
 	paragraph = strings.Join(strings.Fields(paragraph), " ")
 	from := strings.Index(paragraph, words)
 	if from < 0 {
@@ -86,7 +94,7 @@ func (s *Server) mark(uid, bookID int64, block int, paragraph, words string) (in
 		return 0, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query("SELECT id, text, note FROM underlines WHERE user_id = ? AND book_id = ? AND block = ? ORDER BY id", uid, bookID, block)
+	rows, err := tx.Query("SELECT id, text, note FROM underlines WHERE user_id = ? AND book_id = ? AND block = ? AND short = ? ORDER BY id", uid, bookID, block, short)
 	if err != nil {
 		return 0, err
 	}
@@ -126,7 +134,7 @@ func (s *Server) mark(uid, bookID int64, block int, paragraph, words string) (in
 	}
 	text := paragraph[from:to]
 	if len(joined) == 0 {
-		res, err := tx.Exec("INSERT INTO underlines(user_id, book_id, block, text) VALUES (?,?,?,?)", uid, bookID, block, text)
+		res, err := tx.Exec("INSERT INTO underlines(user_id, book_id, block, short, text) VALUES (?,?,?,?,?)", uid, bookID, block, short, text)
 		if err != nil {
 			return 0, err
 		}
@@ -202,6 +210,70 @@ func (s *Server) addEcho(w http.ResponseWriter, r *http.Request, u *User) error 
 
 func (s *Server) deleteEcho(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err := changed(s.Store.DB.Exec("DELETE FROM echoes WHERE id = ? AND user_id = ?", id(r, "id"), u.ID)); err != nil {
+		return err
+	}
+	return ok(w)
+}
+
+type bookmarkRow struct {
+	ID      int64  `json:"id"`
+	Block   int    `json:"block"`
+	Text    string `json:"text"`
+	Chapter string `json:"chapter"`
+	Created int64  `json:"created"`
+}
+
+// bookmarks lists the pages marked in a book, in reading order, each with its
+// first words.
+func (s *Server) bookmarks(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	rows, err := s.Store.DB.Query(`SELECT m.id, m.block, substr(coalesce((SELECT text FROM blocks WHERE book_id = m.book_id AND n >= m.block AND kind != 'img' ORDER BY n LIMIT 1), ''), 1, 160),
+		coalesce((SELECT title FROM chapters WHERE book_id = m.book_id AND first <= m.block ORDER BY first DESC LIMIT 1), ''), m.created
+		FROM bookmarks m WHERE m.user_id = ? AND m.book_id = ? ORDER BY m.block`, u.ID, b.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := []bookmarkRow{}
+	for rows.Next() {
+		var m bookmarkRow
+		if err := rows.Scan(&m.ID, &m.Block, &m.Text, &m.Chapter, &m.Created); err != nil {
+			return err
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return reply(w, out)
+}
+
+func (s *Server) addBookmark(w http.ResponseWriter, r *http.Request, u *User) error {
+	b, err := s.owned(r, u)
+	if err != nil {
+		return err
+	}
+	var in struct{ Block int }
+	if err := read(w, r, &in); err != nil {
+		return err
+	}
+	if in.Block < 0 || in.Block >= b.Blocks {
+		return bad("that place is not in the book")
+	}
+	var n int64
+	err = s.Store.DB.QueryRow(`INSERT INTO bookmarks(user_id, book_id, block) VALUES (?,?,?)
+		ON CONFLICT DO UPDATE SET block = excluded.block RETURNING id`, u.ID, b.ID, in.Block).Scan(&n)
+	if err != nil {
+		return err
+	}
+	return reply(w, map[string]int64{"id": n})
+}
+
+func (s *Server) deleteBookmark(w http.ResponseWriter, r *http.Request, u *User) error {
+	if err := changed(s.Store.DB.Exec("DELETE FROM bookmarks WHERE id = ? AND user_id = ?", id(r, "id"), u.ID)); err != nil {
 		return err
 	}
 	return ok(w)

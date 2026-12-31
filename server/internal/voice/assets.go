@@ -56,7 +56,8 @@ func Find(id string) (Voice, bool) {
 	return Voice{}, false
 }
 
-type file struct{ url, sum, name string }
+// File is something to download, checked against its SHA-256.
+type File struct{ URL, Sum, Name string }
 
 type runtimeFile struct{ archive, sum, lib string }
 
@@ -95,12 +96,12 @@ var got, want atomic.Int64
 func Progress() (done, total int64) { return got.Load(), want.Load() }
 
 // size asks how large the files still missing are, or gives zero if one will not say.
-func size(ctx context.Context, files []file, dir string) (total int64) {
+func size(ctx context.Context, files []File, dir string) (total int64) {
 	for _, f := range files {
-		if _, err := os.Stat(filepath.Join(dir, f.name)); err == nil {
+		if _, err := os.Stat(filepath.Join(dir, f.Name)); err == nil {
 			continue
 		}
-		req, err := http.NewRequestWithContext(ctx, "HEAD", f.url, nil)
+		req, err := http.NewRequestWithContext(ctx, "HEAD", f.URL, nil)
 		if err != nil {
 			return 0
 		}
@@ -133,7 +134,7 @@ func Ensure(ctx context.Context, dir, id string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	files := []file{
+	files := []File{
 		{modelRepo + "onnx/model_quantized.onnx", "c0c02b3299fd97c34ea92a98e6d41eaa1a739c8f77bf685aac34bd7b34c1132c", "model.onnx"},
 		{modelRepo + "tokenizer.json", "77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34", "tokenizer.json"},
 		{modelRepo + "voices/" + v.ID + ".bin", v.sum, v.ID + ".bin"},
@@ -141,7 +142,7 @@ func Ensure(ctx context.Context, dir, id string) error {
 	rt := platform()
 	lib := filepath.Join(dir, rt.lib)
 	_, missing := os.Stat(lib)
-	library := file{ortRepo + rt.archive, rt.sum, rt.archive}
+	library := File{ortRepo + rt.archive, rt.sum, rt.archive}
 	if missing != nil {
 		files = append(files, library)
 	}
@@ -157,8 +158,8 @@ func Ensure(ctx context.Context, dir, id string) error {
 		want.Store(0)
 	}()
 	for _, f := range files {
-		borrow(f, filepath.Join(dir, f.name))
-		if err := fetch(ctx, f, filepath.Join(dir, f.name)); err != nil {
+		borrow(f, filepath.Join(dir, f.Name))
+		if err := fetch(ctx, f, filepath.Join(dir, f.Name)); err != nil {
 			return err
 		}
 	}
@@ -170,11 +171,44 @@ func Ensure(ctx context.Context, dir, id string) error {
 	return unpackLibrary(tgz, lib)
 }
 
-func fetch(ctx context.Context, f file, dest string) error {
+// LibraryName is the file of the runtime that models run on here.
+func LibraryName() string { return platform().lib }
+
+// EnsureModel gets another model's files into dir, with the runtime beside
+// them: the voice's own copy where there is one.
+func EnsureModel(ctx context.Context, dir, voiceDir string, files []File) error {
+	rt := platform()
+	if rt.archive == "" {
+		return fmt.Errorf("models do not run on %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	for _, f := range files {
+		if err := fetch(ctx, f, filepath.Join(dir, f.Name)); err != nil {
+			return err
+		}
+	}
+	lib := filepath.Join(dir, rt.lib)
+	if _, err := os.Stat(lib); err == nil {
+		return nil
+	}
+	if have := filepath.Join(voiceDir, rt.lib); voiceDir != "" && (os.Link(have, lib) == nil || copyFile(have, lib) == nil) {
+		return nil
+	}
+	tgz := filepath.Join(dir, rt.archive)
+	defer os.Remove(tgz)
+	if err := fetch(ctx, File{ortRepo + rt.archive, rt.sum, rt.archive}, tgz); err != nil {
+		return err
+	}
+	return unpackLibrary(tgz, lib)
+}
+
+func fetch(ctx context.Context, f File, dest string) error {
 	if _, err := os.Stat(dest); err == nil {
 		return nil // verified before it was renamed into place
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", f.url, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", f.URL, nil)
 	if err != nil {
 		return err
 	}
@@ -199,8 +233,8 @@ func fetch(ctx context.Context, f file, dest string) error {
 		}
 		return unreached(err)
 	}
-	if hex.EncodeToString(h.Sum(nil)) != f.sum {
-		return fmt.Errorf("the download of %s does not match its checksum", path.Base(f.url))
+	if hex.EncodeToString(h.Sum(nil)) != f.Sum {
+		return fmt.Errorf("the download of %s does not match its checksum", path.Base(f.URL))
 	}
 	if err := tmp.Close(); err != nil {
 		return err

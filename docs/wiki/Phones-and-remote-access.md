@@ -14,7 +14,7 @@ Open your library's address in your phone's browser, sign in, and add it to the 
 
 Tailscale gives Atrilo a secure address, with no app needed on your phone. The address is public ([Tailscale Funnel](https://tailscale.com/kb/1223/funnel)): anyone who has it sees the sign-in screen, so use a strong password.
 
-**Mac or Linux app:** turn on phone access in Atrilo and sign in to Tailscale in the page that opens.
+**Mac or Linux app:** open **Settings > Phone**, choose **Set up my phone** and sign in to Tailscale in the page that opens. The first time, the address takes a few minutes to start working. Then a code appears: scan it with your phone's camera and sign in.
 
 **Server:** add this to `/etc/atrilo.env`, restart, and open the sign-in link from the log:
 

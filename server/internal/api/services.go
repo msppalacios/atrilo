@@ -158,16 +158,20 @@ func (s *Server) checkService(w http.ResponseWriter, r *http.Request, u *User) e
 	defer cancel()
 	out := map[string]any{}
 	// A key may be barred from listing and still do the job, so this is no verdict.
-	if in.Kind == "chat" {
-		models, _ := svc.Models(ctx)
-		out["models"] = models
-	}
+	models, listErr := svc.Models(ctx, in.Kind)
+	out["models"] = models
 	switch in.Kind {
 	case "chat":
+		if svc.Model == "" && len(models) > 0 && (models[0].Pick || len(models) == 1) {
+			svc.Model = models[0].ID
+		}
 		if svc.Model == "" {
-			out["message"] = "Pick a model, then check again."
+			if err = listErr; err == nil {
+				out["message"] = "Pick a model."
+			}
 			break
 		}
+		out["model"] = svc.Model
 		_, err = svc.Chat(ctx, []ai.Message{{Role: "user", Content: "Reply with OK."}}, func(string) {})
 		out["works"] = err == nil
 	case "voice":
@@ -182,7 +186,7 @@ func (s *Server) checkService(w http.ResponseWriter, r *http.Request, u *User) e
 			name = voices[0].ID
 		}
 		if name == "" {
-			out["message"] = "Save, then type a voice name in Voices."
+			out["message"] = "Type the name of a voice, then check again."
 			break
 		}
 		const hello = "Hello."
@@ -240,7 +244,7 @@ func (s *Server) usage(w http.ResponseWriter, r *http.Request, u *User) error {
 
 var settingKeys = map[string]bool{"talking": true, "voice": true, "serviceVoice": true, "useService": true, "sound": true, "soundLevel": true,
 	"size": true, "theme": true, "speed": true, "streaks": true, "short": true, "onboarded": true, "spacing": true, "brightness": true,
-	"warnNear": true, "stopAtLimit": true, "turn": true}
+	"warnNear": true, "stopAtLimit": true, "turn": true, "goal": true}
 
 func (s *Server) settings(uid int64) (map[string]string, error) {
 	rows, err := s.Store.DB.Query("SELECT key, value FROM settings WHERE user_id = ?", uid)

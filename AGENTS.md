@@ -35,6 +35,8 @@ are missing are skipped with a warning, except in CI, where that fails).
 
 - Follow the design. Do not restyle. When asked for a tweak, change only that.
 - Get visual changes approved from screenshots or a clip before applying them.
+- When the app changes, change what it touches on the website and in `docs/wiki/` in the same
+  release, always: names, steps, screens and pictures.
 - Website changes are reviewed before publishing.
 - Setup measures the machine it runs on.
 - Be smart for the reader, the machine and whoever pays for it. Make a thing once and keep it,

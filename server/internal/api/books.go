@@ -261,11 +261,17 @@ func (s *Server) getBook(w http.ResponseWriter, r *http.Request, u *User) error 
 	if err != nil {
 		return err
 	}
+	own, err := s.bookSettings(b.ID)
+	if err != nil {
+		return err
+	}
 	return reply(w, struct {
 		bookRow
 		Chapters []chapterRow `json:"chapters"`
 		Tracks   []trackRow   `json:"tracks,omitempty"`
-	}{b, chapters, tracks})
+		// Short says the person reads this one in short.
+		Short bool `json:"short,omitempty"`
+	}{b, chapters, tracks, own["short"] == "yes" && !b.Fiction})
 }
 
 func (s *Server) patchBook(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -560,13 +566,20 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 	now := time.Now()
 	var spent int64
 	if last, ok := s.seen.Swap(u.ID, now); ok {
-		if d := now.Sub(last.(time.Time)); d < 5*time.Minute {
+		if d := now.Sub(last.(time.Time)); d < 150*time.Second {
 			spent = int64(d.Round(time.Second).Seconds())
 		}
 	}
-	if _, err := s.Store.DB.Exec(`INSERT INTO reading_days(user_id, day, seconds, book_id) VALUES (?, ?, ?, ?)
-		ON CONFLICT(user_id, day) DO UPDATE SET seconds = seconds + excluded.seconds, book_id = excluded.book_id`, u.ID, today(), spent, b.ID); err != nil {
-		return err
+	// Opening a book is not reading it: a day begins with the first minutes spent.
+	if spent > 0 {
+		goal, err := s.goal(u.ID)
+		if err != nil {
+			return err
+		}
+		if _, err := s.Store.DB.Exec(`INSERT INTO reading_days(user_id, day, seconds, book_id, goal) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT(user_id, day) DO UPDATE SET seconds = seconds + excluded.seconds, book_id = excluded.book_id, goal = excluded.goal`, u.ID, today(), spent, b.ID, goal); err != nil {
+			return err
+		}
 	}
 	if err := s.follow(u, b, in.Block); err != nil {
 		return err
@@ -622,8 +635,9 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u *User) error {
 	return reply(w, hits)
 }
 
+// days are those on which the person read for as long as they meant to.
 func (s *Server) days(w http.ResponseWriter, _ *http.Request, u *User) error {
-	rows, err := s.Store.DB.Query("SELECT day FROM reading_days WHERE user_id = ? ORDER BY day DESC LIMIT 400", u.ID)
+	rows, err := s.Store.DB.Query("SELECT day FROM reading_days WHERE user_id = ? AND seconds >= goal * 60 ORDER BY day DESC LIMIT 400", u.ID)
 	if err != nil {
 		return err
 	}

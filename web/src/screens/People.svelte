@@ -45,15 +45,21 @@
   }
 </script>
 
+{#snippet who(p: User, how: string)}
+  <Avatar name={p.name} person={p} size={42} />
+  <span class="grow">{p.name}</span>
+  <span class="mut">{how}</span>
+{/snippet}
+
 <main class="page plain">
   <Head title="People" fallback="/settings" />
   <p class="mut">Everyone gets a private library, chats and notes.</p>
   {#each people as p (p.id)}
-    <button class="row" disabled={p.owner} onclick={() => ((open = { ...p }), (sure = false))}>
-      <Avatar name={p.name} person={p} size={42} />
-      <span class="grow">{p.name}</span>
-      <span class="mut">{p.owner ? 'Owner' : p.mayShare ? 'Uses your models' : 'Uses own key'}</span>
-    </button>
+    {#if p.owner}
+      <div class="row">{@render who(p, 'Owner')}</div>
+    {:else}
+      <button class="row" onclick={() => ((open = { ...p }), (sure = false))}>{@render who(p, p.mayShare ? 'Uses your models' : 'Uses own key')}</button>
+    {/if}
   {/each}
   <button class="btn" style="width:100%;margin-top:30px" onclick={invite}>Invite someone</button>
 </main>

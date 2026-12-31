@@ -17,8 +17,6 @@
 <style>
   section {
     display: grid;
-    gap: 10px;
-    max-width: 400px;
-    margin: 0 auto;
+    gap: 34px;
   }
 </style>

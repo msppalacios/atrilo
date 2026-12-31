@@ -13,6 +13,7 @@
   get<Updates>('/updates').then((u) => (waiting = notices(u).length > 0)).catch(() => {})
 
   let query = $state('')
+  const here = $derived(route.path === '/settings' ? '/settings/profile' : route.path)
   const owner = $derived(!!app.user?.owner)
   // Each part: where, name, icon, shown, and other words it answers to.
   let groups = $derived(
@@ -20,7 +21,7 @@
       [
         ['You', [
           ['/settings/profile', 'Profile', User, true, 'account password devices sign out'],
-          ['/settings', 'Reading', BookOpen, true, 'text size color theme talking short chapters days'],
+          ['/settings/reading', 'Reading', BookOpen, true, 'text size color theme talking short chapters days'],
         ]],
         ['Models', [
           ['/settings/voice', 'Voice', AudioLines, true, 'soundscape download storage elevenlabs openai key'],
@@ -50,7 +51,7 @@
   {#each groups as g (g.name)}
     <p class="mut">{g.name}</p>
     {#each g.parts as [path, label, Icon] (path)}
-      <button class="part" class:on={route.path === path} aria-current={route.path === path ? 'page' : undefined} onclick={() => go(path, true)}>
+      <button class="part" class:on={here === path} aria-current={here === path ? 'page' : undefined} onclick={() => go(path, true)}>
         <Icon size={18} />{label}{#if waiting && path === '/settings/updates'}<i aria-label="ready"></i>{/if}
       </button>
     {/each}

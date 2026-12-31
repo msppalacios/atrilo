@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"atrilo/internal/audio"
+	"atrilo/internal/meaning"
 	"atrilo/internal/store"
 	"atrilo/internal/voice"
 )
@@ -29,7 +30,9 @@ type Server struct {
 	Player   *audio.Player
 	Worker   *voice.Worker
 	VoiceDir string
-	Web      fs.FS
+	// Finder finds passages by meaning. Nil finds them by their words alone.
+	Finder *meaning.Finder
+	Web    fs.FS
 	// SetupCode must be typed to create the owner, so that whoever reaches a new
 	// server first cannot take it.
 	SetupCode string
@@ -53,8 +56,11 @@ type Server struct {
 	heard *listening
 	pause int64
 	moved atomic.Pointer[moving]
-	seen  sync.Map // when each person's place was last saved
-	plans sync.Map // what each key had left when last asked
+	// One lock for each chapter being shortened, so it is asked for once.
+	shortening sync.Map
+	studying   sync.Map // books whose passages are being placed
+	seen       sync.Map // when each person's place was last saved
+	plans      sync.Map // what each key had left when last asked
 }
 
 // User is the signed-in person.
@@ -173,9 +179,14 @@ func (s *Server) Handler() http.Handler {
 	in("PATCH /api/echoes/{id}", s.noteEcho)
 	in("DELETE /api/echoes/{id}", s.deleteEcho)
 
+	in("GET /api/books/{id}/bookmarks", s.bookmarks)
+	in("POST /api/books/{id}/bookmarks", s.addBookmark)
+	in("DELETE /api/bookmarks/{id}", s.deleteBookmark)
+
 	in("GET /api/chats", s.chats)
 	in("GET /api/books/{id}/messages", s.messages)
 	in("DELETE /api/books/{id}/messages", s.clearMessages)
+	in("POST /api/books/{id}/study", s.getStudied)
 	in("POST /api/books/{id}/chat", s.chat)
 	in("POST /api/books/{id}/chapters/{n}/summary", s.summary)
 
@@ -204,6 +215,7 @@ func (s *Server) Handler() http.Handler {
 	owner("GET /api/phone/qr", s.phoneCode)
 	owner("GET /api/background", s.background)
 	owner("POST /api/background", s.setBackground)
+	in("POST /api/books/{id}/ready", s.getReady)
 	in("POST /api/play", s.play)
 	in("GET /api/play/{sid}/index.m3u8", s.playlist)
 	in("GET /api/play/{sid}/marks", s.marks)

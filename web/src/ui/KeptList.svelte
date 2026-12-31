@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Share2, StickyNote, Trash2 } from '@lucide/svelte'
+  import { FoldVertical, Share2, StickyNote, Trash2 } from '@lucide/svelte'
   import { del, patch } from '../lib/api'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
@@ -30,7 +30,7 @@
 </script>
 
 <div class="kinds">
-  {#each [['all', 'All'], ['underline', 'Underlines'], ['echo', 'Echoes']] as const as [id, name] (id)}
+  {#each [['all', 'All'], ['underline', 'Highlights'], ['echo', 'Echoes']] as const as [id, name] (id)}
     <button class:on={kind === id} onclick={() => (kind = id)}>{name}</button>
   {/each}
 </div>
@@ -44,11 +44,12 @@
     <div class="from mut">
       {#if bookOf(k)}<Cover book={bookOf(k)!} width={20} />{/if}
       <span>{k.title}</span>
-      <span class="kind">{k.kind === 'echo' ? 'Echo' : 'Underline'}</span>
+      {#if k.short}<span class="tag brief"><FoldVertical size={12} />From the short version</span>{/if}
+      <span class="kind">{k.kind === 'echo' ? 'Echo' : 'Highlight'}</span>
     </div>
   </article>
 {:else}
-  <p class="empty">Lines you underline and answers you keep show up here.</p>
+  <p class="empty">Lines you highlight and answers you keep show up here.</p>
 {/each}
 </div>
 
@@ -58,7 +59,7 @@
     <label class="field"><span><StickyNote size={14} /> Note</span><textarea bind:value={note} rows="2" maxlength="4000"></textarea></label>
     <button class="row" onclick={saveNote}><span class="grow">Save the note</span></button>
     {#if open.kind === 'underline'}
-      <button class="row" onclick={() => go(`/book/${open!.book}#${open!.block}`)}><span class="grow">Go to the page</span></button>
+      <button class="row" onclick={() => go(`/book/${open!.book}#${open!.short ? 's' : ''}${open!.block}`)}><span class="grow">Go to the page</span></button>
     {/if}
     <button class="row" onclick={remove}><Trash2 size={20} /><span class="grow">Remove</span></button>
   </Sheet>
@@ -124,6 +125,16 @@
     gap: 10px;
     margin-top: 12px;
     font-size: 14px;
+  }
+  .from > span:nth-child(2) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .brief {
+    gap: 5px;
+    font-weight: 500;
+    flex: none;
   }
   .kind {
     margin-left: auto;

@@ -1,8 +1,14 @@
-# Underlines, Echoes and cards
+# Highlights, bookmarks, Echoes and cards
 
-## Underlines
+## Highlights
 
-Select words in a book and choose **Underline** or **Note**. To remove an underline, tap it and choose **Remove**.
+Select words in a book and choose **Highlight** or **Note**. To remove a highlight, tap it and choose **Remove**.
+
+A highlight made while reading [in short](Chat-and-summaries#in-short) is marked **From the short version**.
+
+## Bookmarks
+
+Choose the bookmark at the top of a page to mark it, and again to remove it. Find your bookmarks in the chapters list, under **Bookmarks**.
 
 ## Echoes
 
@@ -10,10 +16,10 @@ Choose the quote button under an answer in a chat to save it as an Echo. You can
 
 ## Cards
 
-Share an Underline or an Echo as an image, in portrait, square or story shape. Cards show the book's title and author.
+Share a Highlight or an Echo as an image, in portrait, square or story shape. Cards show the book's title and author.
 
 ## Send to someone
 
-Choose **Share** on an Underline or an Echo, then **Send to someone on this server**. They get the line with the book's title and author, not the book. It shows under **Sent to you** in their **Kept**.
+Choose **Share** on a Highlight or an Echo, then **Send to someone on this server**. They get the line with the book's title and author, not the book. It shows under **Sent to you** in their **Kept**.
 
 Everything you keep is under **Kept**.

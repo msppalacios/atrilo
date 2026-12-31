@@ -10,11 +10,11 @@ Choose **+** in the library and pick an EPUB or PDF, up to 200 MB. Copy-protecte
 
 ## 3. Press play
 
-The built-in English voice downloads once (about 100 MB) and needs no account.
+The built-in English voice downloads once (about 130 MB) and needs no account. Before the download, setup says whether your computer or server can run it, and offers a voice service if it cannot.
 
 ## 4. Add a chat model
 
-Under **Settings**, then **Services and usage** (on a computer, **Settings > Chat**), pick a service, follow its button to the key page, and paste the key. See [which are free](Models).
+Under **Settings**, then **Services and usage** (on a computer, **Settings > Chat**), pick a service, follow its button to the key page, paste the key and choose **Check**. Then pick a model from the list, where the free ones come first, and save. See [which are free](Models).
 
 ## Your shelf
 
@@ -22,7 +22,7 @@ Books sit under **Reading**, **Want to read** or **Finished**. Hold a book (or r
 
 To keep a title you do not have a file for, open **Want to read** and choose **Add a title**. When you add a book with the same title, it goes to that shelf.
 
-**Reading days** shows how long you read each day; **Hide this** turns it off.
+**Reading days** counts the days you reach your daily goal. The goal starts at 10 minutes; change it on the same screen. **Hide this** turns it off.
 
 At the end of a book, choose **I finished it**, or let the voice or your audiobook reach the end.
 

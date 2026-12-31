@@ -38,7 +38,7 @@ func TestSending(t *testing.T) {
 	cal.do("DELETE", "/api/sent/1", nil, 404)
 	ben.do("POST", "/api/sent/1/want", nil, 204)
 	ben.do("POST", "/api/sent/1/want", nil, 204)
-	if got := string(ben.do("GET", "/api/wants", nil, 200)); strings.Count(got, "Whale") != 1 || !strings.Contains(got, "From Ana’s Underline") {
+	if got := string(ben.do("GET", "/api/wants", nil, 200)); strings.Count(got, "Whale") != 1 || !strings.Contains(got, "From Ana’s Highlight") {
 		t.Errorf("want to read: %s", got)
 	}
 	ben.do("DELETE", "/api/sent/1", nil, 204)
