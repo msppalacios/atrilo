@@ -1,6 +1,6 @@
 <script lang="ts">
   import { duration, WPM } from '../lib/format'
-  import { play } from '../lib/player.svelte'
+  import { play, prepare } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import type { Book, FullBook } from '../lib/types'
   import Cover from '../ui/Cover.svelte'
@@ -128,6 +128,7 @@
   async function added(b: Book) {
     await loadBooks().catch(oops)
     first = await get<FullBook>(`/books/${b.id}`).catch(() => null)
+    if (first && wants.voice) prepare(first, first.position)
     next('book')
   }
   async function ready() {
@@ -409,7 +410,7 @@
   }
   @media (min-width: 900px) {
     .body {
-      max-width: 1040px;
+      max-width: 1120px;
     }
   }
   .glow {

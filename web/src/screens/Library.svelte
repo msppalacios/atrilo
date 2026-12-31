@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Bookmark, ChevronRight, Play, Plus } from '@lucide/svelte'
   import { del, get, patch, put, post } from '../lib/api'
-  import { app, loadBooks } from '../lib/app.svelte'
+  import { app, loadBooks, wants as talks } from '../lib/app.svelte'
   import { left, paletteOf, progress } from '../lib/format'
-  import { play } from '../lib/player.svelte'
+  import { play, prepare } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Block, Book, FullBook } from '../lib/types'
@@ -118,6 +118,11 @@
   })
 
   const chapterOf = (b: Book) => (b.position === 0 ? 'New' : `${Math.round(progress(b) * 100)}%, ${left(b)}`)
+
+  // The book on top is the one whose play button is right there.
+  $effect(() => {
+    if (talks.voice && current?.opened) prepare(current, current.position, 800)
+  })
 
   async function listen(b: Book) {
     try {

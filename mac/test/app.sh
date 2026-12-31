@@ -15,7 +15,7 @@ clang -dynamiclib -fobjc-arc -framework Cocoa -framework WebKit "$here/app.m" -o
 clang -dynamiclib "$here/stuck.c" -o "$work/stuck.dylib"
 codesign -s - "$work/app.dylib" "$work/stuck.dylib"
 python3 -I "$here/app.py" book "$work/book.epub"
-python3 -I "$here/app.py" voice &
+python3 -I "$here/app.py" voice >"$work/service" &
 voice=$!
 finish() {
   kill $voice $! 2>/dev/null || true
@@ -41,3 +41,4 @@ for part in 1 2; do
     exit 1
   fi
 done
+grep -q "^read /v1/audio/speech" "$work/service" || { echo "the voice service was never asked"; exit 1; }

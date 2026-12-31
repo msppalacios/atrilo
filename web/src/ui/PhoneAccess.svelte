@@ -29,7 +29,7 @@
   })
 </script>
 
-<div class="phone" class:big={phone?.step === 'ready'}>
+<div class="phone" class:big={phone?.step === 'ready'} class:within={!done}>
   <div class="words stack">
     <h1 class="disp">Take it with you</h1>
     {#if !phone}
@@ -115,8 +115,8 @@
   }
   @media (min-width: 900px) {
     .phone {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: clamp(56px, 7vw, 110px);
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: clamp(48px, 6vw, 84px);
       align-items: center;
     }
     .big .side {
@@ -129,8 +129,20 @@
       border-radius: 32px;
     }
     .phone h1 {
-      font-size: clamp(46px, 4.6vw, 60px);
-      line-height: 1.02;
+      font-size: clamp(40px, 3.8vw, 52px);
+      line-height: 1.04;
+    }
+    /* In Settings there is less room beside the menu. */
+    .within {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 56px;
+    }
+    .within h1 {
+      font-size: 40px;
+    }
+    .within .code {
+      width: 270px;
+      height: 270px;
     }
     .phone .sub {
       font-size: 17px;

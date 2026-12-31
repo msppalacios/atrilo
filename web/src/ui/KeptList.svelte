@@ -96,7 +96,7 @@
         <span class="icon" title={one}><Icon size={17} aria-label={one} /></span>
         <div class="what">
           <button class="text" onclick={() => visit(k)} aria-label="{k.kind === 'echo' ? 'Go to the chat' : 'Go to the page'}: {k.text.slice(0, 80)}">
-            <span class="lit" class:page={k.kind === 'bookmark'}>{k.text}</span>
+            <span class="lit" class:mark={k.kind === 'bookmark'}>{k.text}</span>
           </button>
           {#if k.note}<p class="note">{k.note}</p>{/if}
           {#if k.short}<span class="tag brief"><FoldVertical size={12} />From the short version</span>{/if}
@@ -129,6 +129,7 @@
   .tools {
     display: flex;
     flex-wrap: wrap;
+    padding-top: 10px;
     gap: 8px;
     margin-bottom: 12px;
   }
@@ -139,7 +140,7 @@
     background: rgba(255, 255, 255, 0.06);
   }
   .find {
-    flex: 1 1 260px;
+    flex: 1 1 220px;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -203,7 +204,7 @@
     font-size: 18.5px;
     line-height: 30px;
   }
-  .page {
+  .mark {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -237,6 +238,9 @@
     }
   }
   @media (min-width: 900px) {
+    .tools {
+      flex-wrap: nowrap;
+    }
     .text span {
       font-size: 20px;
       line-height: 32px;

@@ -57,6 +57,7 @@ func (p *Player) speak(ctx context.Context, owner int64, v Voice, text string) (
 		if err == nil || ctx.Err() != nil {
 			return pcm, words, err
 		}
+		log.Printf("voice: the service did not read a sentence, so the built-in voice does: %v", err)
 		// Kept under the backup's own name, so the chosen voice returns when it can.
 		if pcm, words, berr := p.speak(ctx, owner, f.Backup, text); berr == nil {
 			return pcm, words, nil
