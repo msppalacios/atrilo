@@ -197,7 +197,10 @@ fn wait(shell: &Rc<Shell>, url: String) {
         };
         if local.ready() {
             let page = match local.setup_code() {
-                Some(code) => format!("{url}/#code={code}{}", if shell.told.take() { "&told" } else { "" }),
+                Some(code) => format!(
+                    "{url}/#code={code}{}",
+                    if shell.told.take() { "&told" } else { "" }
+                ),
                 None => url.clone(),
             };
             drop(server);

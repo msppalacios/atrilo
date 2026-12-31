@@ -1,6 +1,12 @@
 # Listening
 
-Open a book and press play. Words light up as they are read, and your place is saved. Everything about listening is in the bar at the bottom of the book.
+Open a book and press play. Words light up as they are read, the page moves along with the voice, and your place is saved. Everything about listening is in the bar at the bottom of the book.
+
+## Moving around
+
+Go to another chapter, a bookmark or a line from **Kept** while the voice reads, and the voice goes there with you.
+
+Scroll away to look at something and the voice stays where it was. Choose **Go to the voice** to return to it, or **Read from here** to bring it to you.
 
 ## Voices
 

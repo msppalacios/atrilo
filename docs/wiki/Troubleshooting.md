@@ -34,6 +34,10 @@ The built-in voice has to be downloaded once, about 130 MB: open **Settings > Vo
 
 A new Tailscale address takes a few minutes to work everywhere. Atrilo shows the code once the address answers. If your phone tried it earlier, close the page and scan the code again.
 
+## On iPhone, the bars sit too high or too low
+
+Remove Atrilo from the home screen, open your address in Safari and [add it again](Phones-and-remote-access).
+
 ## A service says its limit is used up
 
 Wait for it to reset, or turn off **Stop paid services at the limit** ([Models](Models#what-you-have-used)).
