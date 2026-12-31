@@ -3,7 +3,7 @@ on: {push: {branches: [feature/try-iphone]}}
 permissions: {contents: read}
 jobs:
   app:
-    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-26], n: [1, 2]}}
+    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-26], n: [1]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -18,14 +18,3 @@ jobs:
           bad=0; for i in 1 2 3; do echo "#### round $i"; mac/test/app.sh /Applications/Atrilo.app || bad=1; done
           log show --last 40m --style compact --predicate 'subsystem == "com.apple.WebKit"' 2>/dev/null | grep -iE "unrespons|terminat|timed? ?out|crash" | cut -c1-220 | tail -20
           exit $bad
-  signin:
-    strategy: {fail-fast: false, matrix: {fix: ['yes', 'no']}}
-    runs-on: xcode-27
-    steps:
-      - run: |
-          git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
-          command -v go || brew install --quiet go
-          clang -dynamiclib mac/test/stuck.c -o stuck.dylib; codesign -s - stuck.dylib
-          cd server; [ ${{ matrix.fix }} = yes ] || printf 'package reach\n\nfunc inside() {}\n' > internal/reach/local_darwin.go
-          go test -c -o atrilo ./internal/reach; codesign -f -s - atrilo
-          DYLD_INSERT_LIBRARIES=$PWD/../stuck.dylib ./atrilo -test.v -test.run SignIn -test.timeout 120s 2>&1 | tail -30; exit ${PIPESTATUS[0]}
