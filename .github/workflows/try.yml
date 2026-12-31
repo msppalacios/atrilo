@@ -2,14 +2,26 @@ name: try-iphone
 on: {push: {branches: [feature/try-iphone]}}
 permissions: {contents: read}
 jobs:
-  try:
-    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-latest]}}
-    runs-on: ${{ matrix.os }}
+  phone:
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - run: |
           git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
           bash try/phone.sh
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: {name: "phone-${{ matrix.os }}", path: shots}
+          for f in shots/*.png; do sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out s.jpg >/dev/null; echo "IMG $(basename $f) $(base64 -i s.jpg | tr -d '\n')"; done
+  memory:
+    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - run: |
+          git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
+          command -v go || brew install --quiet go
+          command -v espeak-ng || brew install --quiet espeak-ng
+          export ATRILO_VOICE_DIR=$PWD/voice; cd server
+          echo "WITH FIX"; go test ./internal/voice -run TestSpeakWhile -v -timeout 200s 2>&1 | tail -8 | cut -c1-300
+          # The same test without the fix.
+          sed -i '' '/pins.Pin(&/d' internal/voice/kokoro.go
+          go test -c -o /tmp/old ./internal/voice; cd internal/voice
+          echo "WITHOUT FIX"; for i in 1 2; do (/tmp/old -test.run TestSpeakWhile -test.v -test.timeout 90s 2>&1 | grep -E "^---|^panic|memory_test|allocate|onnx" | cut -c1-300 | head -8) & p=$!; for t in 10 30 60; do sleep 10; ps -axo rss,pcpu,etime,comm | grep "/tmp/old" | grep -v grep; done; wait $p; done
