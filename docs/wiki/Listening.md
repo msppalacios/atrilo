@@ -4,11 +4,17 @@ Open a book and press play. Words light up as they are read, and your place is s
 
 ## Voices
 
-Seven English voices are built in. Under **Voices**, tap one to hear it, then choose **Download** or **Use**. Each shows whether it is downloaded.
+Seven English voices are built in. Tap the voice's name in the bar, or open **Settings > Voice**. The play button lets you hear a voice first. Choose **Download**, then tap a voice to use it. The one in use has a check.
 
 To use an online voice instead, add a voice service under **Settings**, then **Services and usage** (on a computer, **Settings > Voice**). See [Models](Models).
 
-To change the voice or the speed while you read, tap the voice's name in the bar. A voice picked there is for that book alone.
+Its voices are then in the same list, under **Your service**. Search to find one by name.
+
+A voice picked in the bar is for that book alone. One picked in Settings is for all your books.
+
+## Speed
+
+Tap the speed in the bar, such as **1×**, and pick another.
 
 ## Expressiveness
 
@@ -37,7 +43,7 @@ To separate them, hold the book in the library (or right-click it) and choose **
 
 ## Soundscapes
 
-Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. Tap the waves in the bar to pick one and set its volume. The waves move while a sound plays.
+Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. Open them from the waves in the menu, or from the waves in a book's bar. Pick one and set its volume. The waves move while anything plays.
 
 ## Sleep timer
 

@@ -45,10 +45,8 @@ jobs:
           # Nothing from Homebrew may be needed to run them.
           ! otool -L "$bin/ffmpeg" "$bin/espeak-ng" | grep -E "/opt/homebrew|/usr/local"
           (cd server && PATH=$bin:$PATH ESPEAK_DATA_PATH=$bin go test -count=1 ./internal/audio ./internal/api ./internal/voice)
-      - name: Read a book aloud, and hear it in the app's web view
-        run: |
-          swiftc -O mac/test/play.swift -o bin/mac/play
-          SMOKE_THEN=$PWD/bin/mac/play scripts/smoke "$PWD/bin/mac/Atrilo.app/Contents/Resources/bin/atrilo"
+      - name: Set the app up and hear a book
+        run: mac/test/app.sh bin/mac/Atrilo.app
       - name: Start the app
         run: |
           defaults write io.github.msppalacios.Atrilo place local
@@ -64,7 +62,7 @@ jobs:
           echo "took over the leftover copy"
           sleep 5
           # The voice must speak from the server the app itself starts, too.
-          SMOKE_SERVICE=127.0.0.1 SMOKE_CODE="$(cat "$data/setup-code")" SMOKE_THEN=$PWD/bin/mac/play scripts/smoke ||
+          SMOKE_SERVICE=127.0.0.1 SMOKE_CODE="$(cat "$data/setup-code")" scripts/smoke ||
             { tail -80 "$data/atrilo.log"; screencapture -x mac-app.png || true; exit 1; }
           screencapture -x mac-app.png || true
           # Quitting, as Cmd+Q does, leaves nothing running.

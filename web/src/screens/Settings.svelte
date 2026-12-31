@@ -1,13 +1,16 @@
 <script lang="ts">
   import { ChevronRight } from '@lucide/svelte'
-  import { del, get, post } from '../lib/api'
+  import { slide } from 'svelte/transition'
+  import { get } from '../lib/api'
   import type { Phone } from '../lib/types'
   import { app, set, wants } from '../lib/app.svelte'
+  import { GOALS } from '../lib/days'
   import { hosting } from '../lib/shell'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Updates } from '../lib/types'
   import { notices } from '../lib/updates'
+  import { chosenVoice } from '../lib/voices.svelte'
   import Avatar from '../ui/Avatar.svelte'
   import Head from '../ui/Head.svelte'
   import KeepRunning from '../ui/KeepRunning.svelte'
@@ -18,26 +21,11 @@
   if (app.user?.owner && hosting) get<Phone>('/phone').then((p) => (phone = p.step === 'ready' ? 'On' : p.step === 'off' ? 'Set up' : 'Finish setup')).catch(() => {})
   if (app.user?.owner) get<unknown[]>('/people').then((p) => (people = p.length)).catch(oops)
 
-  // What the built-in voice takes on disk, so it can be taken off again.
-  let voiceBytes = $state(0)
-  if (app.user?.owner) get<{ kept: number }>('/voices/storage').then((v) => (voiceBytes = v.kept)).catch(() => {})
-  let sure = $state(false)
-  async function removeVoice() {
-    if (!sure) return void (sure = true)
-    await del('/voices/download').then(() => (voiceBytes = 0), oops)
-    sure = false
-  }
-
   let ready = $state(false)
   get<Updates>('/updates').then((u) => (ready = notices(u).length > 0)).catch(() => {})
 
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
-  let voice = $derived.by(() => {
-    if (app.settings.useService === 'yes' && app.settings.serviceVoice) return app.settings.serviceVoice
-    const id = app.settings.voice ?? 'af_heart'
-    return id.slice(3, 4).toUpperCase() + id.slice(4)
-  })
-  let sound = $derived(app.settings.sound ? app.settings.sound[0].toUpperCase() + app.settings.sound.slice(1).replace('amp', 'amplight') : 'Off')
+  let voice = $derived(chosenVoice(app.settings).name)
 </script>
 
 <main class="page plain">
@@ -56,23 +44,24 @@
     </select>
   </label>
   {#if wants.voice}
-    <button class="row" onclick={() => go('/voices')}><span class="grow">Voice</span><span class="val">{voice}<ChevronRight size={17} /></span></button>
-    <button class="row" onclick={() => go('/sounds')}><span class="grow">Soundscape</span><span class="val">{sound}<ChevronRight size={17} /></span></button>
+    <button class="row" onclick={() => go('/settings/voice')}><span class="grow">Voice</span><span class="val">{voice}<ChevronRight size={17} /></span></button>
   {/if}
   <div class="row">
     <span class="grow">Reading days</span>
     <Toggle on={app.settings.streaks !== 'no'} label="Reading days" change={(on) => set({ streaks: on ? 'yes' : 'no' }).catch(oops)} />
   </div>
+  {#if app.settings.streaks !== 'no'}
+    <label class="row" transition:slide={{ duration: 220 }}>
+      <span class="grow">Daily goal</span>
+      <select value={app.settings.goal ?? '10'} onchange={(e) => set({ goal: e.currentTarget.value }).catch(oops)}>
+        {#each GOALS as g (g)}<option value={String(g)}>{g} min</option>{/each}
+      </select>
+    </label>
+  {/if}
 
   <h2 class="mut">{app.user!.owner ? 'This server' : 'Your account'}</h2>
   {#if app.user!.owner}
     <button class="row" onclick={() => go('/settings/people')}><span class="grow">People</span><span class="val">{people || ''}<ChevronRight size={17} /></span></button>
-  {/if}
-  {#if voiceBytes}
-    <div class="row">
-      <span class="grow">Built-in voice<br /><small class="mut">{Math.round(voiceBytes / 1e6)} MB on {hosting ? 'this computer' : 'this server'}</small></span>
-      <button class="mut" onclick={removeVoice}>{sure ? 'Remove it' : 'Remove'}</button>
-    </div>
   {/if}
   <button class="row" onclick={() => go('/settings/services')}><span class="grow">Services and usage</span><ChevronRight size={17} /></button>
   {#if app.user!.owner}

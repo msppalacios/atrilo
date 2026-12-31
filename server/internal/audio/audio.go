@@ -20,6 +20,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"atrilo/internal/child"
 )
 
 //go:embed sounds/*.mp3
@@ -127,6 +129,8 @@ type Job struct {
 	whole   bool // one file of everything, for keeping on a device
 	wanted  int  // highest segment the player has asked for
 	touched time.Time
+	began   time.Time
+	heard   bool // its first piece has been handed out
 	cancel  context.CancelFunc
 	stopped chan struct{}
 }
@@ -282,7 +286,7 @@ func (p *Player) start(owner int64, id string, blocks []Block, more func(context
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &Job{ID: id, Owner: owner, dir: dir, touched: time.Now(), cancel: cancel, stopped: make(chan struct{}), whole: whole}
+	j := &Job{ID: id, Owner: owner, dir: dir, touched: time.Now(), began: time.Now(), cancel: cancel, stopped: make(chan struct{}), whole: whole}
 	if whole {
 		j.wanted = 1 << 30
 	}
@@ -345,10 +349,17 @@ func (p *Player) Job(owner int64, id string) *Job {
 // Playlist waits for the first piece and returns the stream's playlist.
 func (j *Job) Playlist(ctx context.Context) ([]byte, error) {
 	deadline := time.After(90 * time.Second)
+	took := func() float64 { return time.Since(j.began).Seconds() }
 	for {
 		b, err := os.ReadFile(filepath.Join(j.dir, "index.m3u8"))
 		if err == nil && bytes.Contains(b, []byte("#EXTINF")) {
 			j.Snapshot(0)
+			j.mu.Lock()
+			if !j.heard {
+				j.heard = true
+				log.Printf("audio: the first sound was ready %.1f s after play", took())
+			}
+			j.mu.Unlock()
 			// Without this, players join a growing stream at its live edge.
 			return bytes.Replace(b, []byte("#EXTM3U\n"), []byte("#EXTM3U\n#EXT-X-START:TIME-OFFSET=0\n"), 1), nil
 		}
@@ -360,8 +371,10 @@ func (j *Job) Playlist(ctx context.Context) ([]byte, error) {
 		}
 		select {
 		case <-ctx.Done():
+			log.Printf("audio: the player left %.1f s after play, before the first sound", took())
 			return nil, ctx.Err()
 		case <-deadline:
+			log.Printf("audio: no sound %.1f s after play", took())
 			return nil, errors.New("the voice took too long to start")
 		case <-time.After(200 * time.Millisecond):
 		}
@@ -399,7 +412,7 @@ func (p *Player) run(ctx context.Context, j *Job, blocks []Block, more func(cont
 		out = []string{"-movflags", "+faststart", "-f", "ipod", filepath.Join(j.dir, savedName)}
 	}
 	args = append(args, out...)
-	cmd := exec.CommandContext(ctx, p.ffmpeg, args...)
+	cmd := child.CommandContext(ctx, p.ffmpeg, args...)
 	var errOut bytes.Buffer
 	cmd.Stderr = &errOut
 	cmd.WaitDelay = 5 * time.Second
@@ -560,7 +573,7 @@ func (p *Player) Decode(ctx context.Context, data []byte) ([]int16, error) {
 		return nil, err
 	}
 	// Only read from the pipe: a crafted reply must not make FFmpeg open anything else.
-	cmd := exec.CommandContext(ctx, p.ffmpeg, "-v", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0",
+	cmd := child.CommandContext(ctx, p.ffmpeg, "-v", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0",
 		"-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "pipe:1")
 	cmd.Stdin = bytes.NewReader(data)
 	out, err := cmd.Output()

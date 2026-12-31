@@ -28,7 +28,7 @@ The code is gone once the first account exists.
 
 ## Nothing plays
 
-The built-in voice has to be downloaded once, about 130 MB: open **Voices** and choose **Download**. If you installed from a tarball, check that FFmpeg and espeak-ng are installed.
+The built-in voice has to be downloaded once, about 130 MB: open **Settings > Voice** and choose **Download**. If you installed from a tarball, check that FFmpeg and espeak-ng are installed.
 
 ## The phone shows a page that does not load
 

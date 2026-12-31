@@ -59,7 +59,7 @@ type Server struct {
 	// One lock for each chapter being shortened, so it is asked for once.
 	shortening sync.Map
 	studying   sync.Map // books whose passages are being placed
-	seen       sync.Map // when each person's place was last saved
+	seen       sync.Map // when each person's time was last counted
 	plans      sync.Map // what each key had left when last asked
 }
 
@@ -151,6 +151,7 @@ func (s *Server) Handler() http.Handler {
 	in("PATCH /api/books/{id}", s.patchBook)
 	in("DELETE /api/books/{id}", s.deleteBook)
 	in("GET /api/books/{id}/cover", s.cover)
+	in("GET /api/books/{id}/cover/tiny", s.coverTiny)
 	in("PUT /api/books/{id}/cover", s.putCover)
 	in("POST /api/books/{id}/original", s.original)
 	in("GET /api/books/{id}/audio/{n}", s.track)
@@ -209,6 +210,7 @@ func (s *Server) Handler() http.Handler {
 	in("POST /api/problem", s.problem)
 	in("POST /api/voices/download", s.downloadVoice)
 	in("GET /api/voices/download", s.downloadProgress)
+	in("GET /api/voices/hear", s.hearVoice)
 	in("GET /api/sounds/{id}", s.soundFile)
 	owner("GET /api/phone", s.phone)
 	owner("POST /api/phone", s.setPhone)

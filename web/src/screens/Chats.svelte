@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SquarePen } from '@lucide/svelte'
   import { get } from '../lib/api'
   import { app, loadBooks } from '../lib/app.svelte'
   import { when } from '../lib/format'
@@ -50,13 +51,9 @@
     {/each}
   </Sheet>
 {/if}
-<TabBar on="/chats" action={ask} />
+<TabBar on="/chats" act={{ name: 'New chat', Icon: SquarePen, run: ask }} />
 
 <style>
-  .column {
-    max-width: 640px;
-    margin: 0 auto;
-  }
   .chat {
     align-items: flex-start;
     padding: 16px 0;

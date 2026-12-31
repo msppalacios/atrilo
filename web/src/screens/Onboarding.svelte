@@ -1,6 +1,6 @@
 <script lang="ts">
   import { duration, WPM } from '../lib/format'
-  import { play } from '../lib/player.svelte'
+  import { play, prepare } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import type { Book, FullBook } from '../lib/types'
   import Cover from '../ui/Cover.svelte'
@@ -16,6 +16,7 @@
   import ProviderIcon from '../ui/ProviderIcon.svelte'
   import ServiceSheet from '../ui/ServiceSheet.svelte'
   import Story from '../ui/Story.svelte'
+  import { GOALS } from '../lib/days'
   import { downloadVoice, type Amount } from '../lib/download'
   import Progress from '../ui/Progress.svelte'
   import { hosting } from '../lib/shell'
@@ -33,7 +34,7 @@
   // The computer keeping the library is where a phone is added.
   const keeper = hosting && !!app.user?.owner
 
-  type Step = 'story' | 'ways' | 'voice' | 'model' | 'book' | 'phone'
+  type Step = 'story' | 'ways' | 'goal' | 'voice' | 'model' | 'book' | 'phone'
   // The owner saw the story before making the account.
   let step = $state<Step | 'ready'>(app.user?.owner ? 'ways' : 'story')
   let providers = $state<Provider[]>([])
@@ -63,6 +64,7 @@
   // those can be gone back to; none ahead of them can be jumped to.
   let order = $derived<Step[]>([
     'ways',
+    'goal',
     ...(wants.voice && !had.voice ? (['voice'] as const) : []),
     ...((wants.chat && !had.chat) || elsewhere ? (['model'] as const) : []),
     'book',
@@ -91,6 +93,10 @@
       elsewhere = false
       next('ways')
     }, oops)
+  }
+
+  async function aim(minutes: number) {
+    await set({ goal: String(minutes) }).then(() => next('goal'), oops)
   }
 
   async function download() {
@@ -122,6 +128,7 @@
   async function added(b: Book) {
     await loadBooks().catch(oops)
     first = await get<FullBook>(`/books/${b.id}`).catch(() => null)
+    if (first && wants.voice) prepare(first, first.position)
     next('book')
   }
   async function ready() {
@@ -148,7 +155,7 @@
 {/if}
 <div class="on" hidden={step === 'story'}>
   <div class="glow"><Gradient pal={MOBY} setup /></div>
-  <div class="body" class:wide={step === 'model'} class:broad={step === 'phone'}>
+  <div class="body">
     {#if step !== 'story'}
       <nav aria-label="Setup">
         <button aria-label="Back" disabled={step !== 'ready' && at < 1} onclick={() => (step = step === 'ready' ? order[order.length - 1] : order[at - 1])}><ChevronLeft size={22} /></button>
@@ -157,29 +164,49 @@
       </nav>
     {/if}
     {#if step === 'ways'}
-      <section class="in">
-        <h1 class="disp">How do you want<br />your books?</h1>
-        {#each ways as [id, title, line, Icon] (id)}
-          <button class="row" onclick={() => pick(id)}>
-            <Icon size={22} />
-            <span class="grow"><strong>{title}</strong><span class="sub">{line}</span></span>
-            {#if picked === id}<Check size={20} />{:else}<ArrowRight size={20} />{/if}
-          </button>
-        {/each}
-        <p class="sub note">You can change this later in Settings.</p>
+      <section class="in split">
+        <header>
+          <h1 class="disp">How do you want your books?</h1>
+          <p class="sub">You can change this later in Settings.</p>
+        </header>
+        <div class="stack">
+          {#each ways as [id, title, line, Icon] (id)}
+            <button class="row" onclick={() => pick(id)}>
+              <Icon size={22} />
+              <span class="grow"><strong>{title}</strong><span class="sub">{line}</span></span>
+              {#if picked === id}<Check size={20} />{:else}<ArrowRight size={20} />{/if}
+            </button>
+          {/each}
+        </div>
+      </section>
+    {:else if step === 'goal'}
+      <section class="in split">
+        <header>
+          <h1 class="disp">How long each day?</h1>
+          <p class="sub">A day counts once you have read or listened for this long. You can change this later in Settings.</p>
+        </header>
+        <div class="stack">
+          <div class="goals">
+            {#each GOALS as minutes (minutes)}
+              <button aria-pressed={app.settings.goal === String(minutes)} onclick={() => aim(minutes)}><strong class="disp">{minutes}</strong><span>minutes</span></button>
+            {/each}
+          </div>
+          <button class="btn g" onclick={() => next('goal')}>Not now</button>
+        </div>
       </section>
     {:else if step === 'voice'}
-      <section class="in">
-        <h1 class="disp">Get the voice</h1>
+      <section class="in split">
+        <header>
+          <h1 class="disp">Get the voice</h1>
+          {#if installed}<p class="sub">The voice is downloaded and ready to read.</p>{:else if voices?.builtinProblem}<p class="sub">{voices.builtinProblem}</p>{:else}<p class="sub">A voice that runs on {keeper ? 'this computer' : 'your server'}, free and private. It is a download of {host?.needed ? `about ${host.needed} MB` : 'about 130 MB'}, once. You can remove it in Settings.</p>{/if}
+        </header>
+        <div class="stack">
         {#if installed}
-          <p class="sub">The voice is downloaded and ready to read.</p>
           <button class="btn" onclick={() => next('voice')}>Continue</button>
         {:else if voices?.builtinProblem}
-          <p class="sub">{voices.builtinProblem}</p>
           <button class="btn" onclick={useService}>Use a voice service</button>
           <button class="btn g" onclick={() => next('voice')}>Not now</button>
         {:else}
-          <p class="sub">A voice that runs on {keeper ? 'this computer' : 'your server'}, free and private. It is a download of {host?.needed ? `about ${host.needed} MB` : 'about 130 MB'}, once. You can remove it in Settings.</p>
           {#if host}<Fit on={host} what="voice" />{/if}
           {#if downloading}
             <Progress {amount} label="Downloading" />
@@ -194,15 +221,19 @@
             <button class="btn g" onclick={() => next('voice')}>Not now</button>
           {/if}
         {/if}
+        </div>
       </section>
     {:else if step === 'model'}
-      <section class="in">
-        <h1 class="disp">{#if !wants.chat}Add a service <br />for the voice{:else if wants.voice}Choose your <br />models{:else}Add a model <br />for chat{/if}</h1>
+      <section class="in split">
+        <header>
+        <h1 class="disp">{#if !wants.chat}Add a service for the voice{:else if wants.voice}Choose your models{:else}Add a model for chat{/if}</h1>
         <p class="sub">Pick a service, get its key from the page it opens, then paste and check. Free ones may train on what you send.</p>
         <div class="now">
           {#if wants.chat}<p><span>Chat</span><strong class:none={!services.chat}>{named(services.chat) ?? 'Not set up'}</strong></p>{/if}
           {#if wants.voice}<p><span>Voice</span><strong class:none={!services.voice && !installed}>{named(services.voice) ?? (installed ? 'Built-in, free' : downloading ? 'Built-in, downloading' : 'Not set up')}</strong></p>{/if}
         </div>
+        </header>
+        <div class="stack">
         {#if wants.chat && !services.chat}<LocalModels bind:found used={() => refresh().catch(oops)} />{/if}
         <div class="providers">
           {#each offered as p (p.id)}
@@ -218,26 +249,31 @@
         {:else}
           <button class="btn g" onclick={() => next('model')}>Not now</button>
         {/if}
+        </div>
       </section>
     {:else if step === 'book'}
-      <section class="in">
-        <h1 class="disp">Add your<br />first book</h1>
-        {#if first}
-          <p class="sub">{first.title} is in your library.</p>
-          <button class="btn" onclick={() => next('book')}>Continue</button>
-        {:else}
-          <p class="sub">EPUB, PDF or an audiobook.</p>
-        {/if}
-        <AddBook done={added}>{#snippet children(pick, busy, status)}<button class="btn" class:g={!!first} onclick={pick} disabled={busy}>{busy ? status : first ? 'Add another' : 'Choose a file'}</button>{/snippet}</AddBook>
-        {#if !first}<button class="btn g" onclick={() => next('book')}>Later</button>{/if}
+      <section class="in split">
+        <header>
+          <h1 class="disp">Add your first book</h1>
+          <p class="sub">{first ? `${first.title} is in your library.` : 'EPUB, PDF or an audiobook.'}</p>
+        </header>
+        <div class="stack">
+          {#if first}<button class="btn" onclick={() => next('book')}>Continue</button>{/if}
+          <AddBook done={added}>{#snippet children(pick, busy, status)}<button class="btn" class:g={!!first} onclick={pick} disabled={busy}>{busy ? status : first ? 'Add another' : 'Choose a file'}</button>{/snippet}</AddBook>
+          {#if !first}<button class="btn g" onclick={() => next('book')}>Later</button>{/if}
+        </div>
       </section>
     {:else if step === 'ready' && first}
-      <section class="in">
-        <div class="cover"><Cover book={first} width={130} /></div>
-        <h1 class="disp">Where do you<br />want to start?</h1>
-        <p class="sub">{first.title} is ready. {first.chapters.length} {first.chapters.length === 1 ? 'chapter' : 'chapters'}, about {length(first)}.</p>
-        {#if wants.voice || first.format === 'audio'}<button class="btn" onclick={() => start('listen')}>{first.format === 'audio' ? 'Listen' : 'Read to me'}</button>{:else}<button class="btn" onclick={() => start('read')}>Start reading</button>{/if}
-        {#if wants.chat && first.format !== 'audio'}<button class="btn g" onclick={() => start('ask')}>Ask a question</button>{/if}
+      <section class="in split">
+        <header>
+          <h1 class="disp">Where do you want to start?</h1>
+          <p class="sub">{first.title} is ready. {first.chapters.length} {first.chapters.length === 1 ? 'chapter' : 'chapters'}, about {length(first)}.</p>
+        </header>
+        <div class="stack">
+          <div class="cover"><Cover book={first} width={130} /></div>
+          {#if wants.voice || first.format === 'audio'}<button class="btn" onclick={() => start('listen')}>{first.format === 'audio' ? 'Listen' : 'Read to me'}</button>{:else}<button class="btn" onclick={() => start('read')}>Start reading</button>{/if}
+          {#if wants.chat && first.format !== 'audio'}<button class="btn g" onclick={() => start('ask')}>Ask a question</button>{/if}
+        </div>
       </section>
     {:else if step === 'phone'}
       <section class="in"><PhoneAccess done={ready} /></section>
@@ -329,36 +365,52 @@
     font-weight: 400;
     color: rgba(255, 255, 255, 0.66);
   }
-  .body.broad {
-    max-width: 960px;
+  .goals {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .goals button {
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    padding: 20px 0 17px;
+    border-radius: 20px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+    transition:
+      background 0.2s,
+      box-shadow 0.2s;
+  }
+  .goals button:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .goals [aria-pressed='true'] {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 0 0 1.5px #fff;
+  }
+  .goals strong {
+    font-size: 28px;
+  }
+  .goals span {
+    font-size: 13.5px;
+    color: rgba(255, 255, 255, 0.66);
   }
   section {
     margin-top: auto;
-    display: grid;
-    gap: 10px;
     padding-bottom: 8px;
   }
   /* In a window the questions sit in its middle; on a phone, under the thumb. */
   @media (min-width: 700px) {
+    .body {
+      max-width: 480px;
+    }
     section {
       margin-bottom: auto;
     }
   }
-  .body.wide {
-    max-width: 460px;
-  }
-  /* In a window the services sit two across, so the page does not run past it. */
   @media (min-width: 900px) {
-    .body.wide {
-      max-width: 820px;
-    }
-    .wide h1 br {
-      display: none;
-    }
-    .providers {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      column-gap: 34px;
+    .body {
+      max-width: 1120px;
     }
   }
   .glow {
@@ -369,21 +421,9 @@
   .providers strong {
     font-weight: 500;
   }
-  h1 {
-    font-size: 36px;
-    margin-bottom: 8px;
-  }
-  .sub {
-    display: block;
-    color: rgba(255, 255, 255, 0.66);
-    font-size: 15px;
-  }
   .cover {
     display: flex;
     justify-content: center;
     margin-bottom: 8px;
-  }
-  .note {
-    margin-top: 8px;
   }
 </style>

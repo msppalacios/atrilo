@@ -14,7 +14,6 @@
   import Opened from './screens/Opened.svelte'
   import Chats from './screens/Chats.svelte'
   import Kept from './screens/Kept.svelte'
-  import Voices from './screens/Voices.svelte'
   import Sounds from './screens/Sounds.svelte'
   import Settings from './screens/Settings.svelte'
   import Reading from './screens/Reading.svelte'
@@ -36,6 +35,7 @@
   boot().catch(() => (offline = true))
 
   let finished = $derived(/^\/book\/(\d+)\/finished$/.exec(route.path))
+  let kept = $derived(/^\/kept\/(\d+)$/.exec(route.path))
   let book = $derived(/^\/book\/(\d+)(?:\/(chat|kept|voice|cast))?$/.exec(route.path))
 </script>
 
@@ -57,8 +57,8 @@
   <Chats />
 {:else if route.path === '/kept'}
   <Kept />
-{:else if route.path === '/voices'}
-  <Voices />
+{:else if kept}
+  {#key kept[1]}<Kept id={Number(kept[1])} />{/key}
 {:else if route.path === '/sounds'}
   <Sounds />
 {:else if route.path.startsWith('/settings')}

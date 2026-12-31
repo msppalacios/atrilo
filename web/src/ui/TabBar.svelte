@@ -4,22 +4,34 @@
 </script>
 
 <script lang="ts">
-  import { AudioLines, Library, MessageCircle, Quote, Search, SquarePen, X } from '@lucide/svelte'
+  import { Library, MessageCircle, Quote, Search, Waves, X } from '@lucide/svelte'
   import { go } from '../lib/router.svelte'
   import { wants } from '../lib/app.svelte'
 
-  import { untrack } from 'svelte'
+  import { flushSync, untrack } from 'svelte'
 
-  // With query, the round button opens a search field where the tabs are. With
-  // action, it does that. With neither, there is no button.
-  let { on, action, query = $bindable(), searching = $bindable(false) }: { on: string; action?: () => void; query?: string; searching?: boolean } = $props()
-  const close = () => ((searching = false), (query = ''))
+  // With query, the round button turns the tabs into a search field. With
+  // act, it does that.
+  let { on, act, query = $bindable(), searching = $bindable(false) }: { on: string; act?: { name: string; Icon: typeof X; run: () => void }; query?: string; searching?: boolean } = $props()
+  let field = $state<HTMLInputElement>()
+  let typed = $state('')
+  function open() {
+    typed = ''
+    flushSync(() => (searching = true))
+    // Within the press, or a phone keeps its keyboard down.
+    field?.focus()
+  }
+  function close() {
+    searching = false
+    query = ''
+    field?.blur()
+  }
   let tabs = $derived(
     [
       { path: '/', name: 'Library', Icon: Library, show: true },
       { path: '/chats', name: 'Chats', Icon: MessageCircle, show: wants.chat },
       { path: '/kept', name: 'Kept', Icon: Quote, show: true },
-      { path: '/voices', name: 'Voices', Icon: AudioLines, show: wants.voice },
+      { path: '/sounds', name: 'Soundscapes', Icon: Waves, show: true },
     ].filter((t) => t.show),
   )
   let now = $derived(tabs.findIndex((t) => t.path === on))
@@ -33,28 +45,29 @@
 </script>
 
 <div class="fade"></div>
-<nav>
-  {#if searching}
-    <div class="gl find in">
-      <Search size={20} />
-      <!-- svelte-ignore a11y_autofocus -->
-      <input bind:value={query} placeholder="Search" aria-label="Search" autofocus onkeydown={(e) => e.key === 'Escape' && close()} />
-    </div>
-    <button class="rnd gl context" aria-label="Close search" onclick={close}><X size={24} /></button>
-  {:else}
-    <div class="gl bar">
-      {#if shown >= 0}<i style="width:calc((100% - 2 * var(--pad)) / {tabs.length});transform:translateX({shown * 100}%)"></i>{/if}
+<nav class:searching>
+  <div class="gl bar">
+    <div class="tabs" inert={searching}>
+      {#if shown >= 0}<i style="width:calc(100% / {tabs.length});transform:translateX({shown * 100}%)"></i>{/if}
       {#each tabs as { path, name, Icon } (path)}
         <a href={path} class:on={on === path} aria-label={name} aria-current={on === path ? 'page' : undefined} onclick={(e) => { e.preventDefault(); go(path) }}>
           <Icon size={25} strokeWidth={2} />
         </a>
       {/each}
     </div>
-    {#if action}
-      <button class="rnd gl context" aria-label="New chat" onclick={action}><SquarePen size={24} /></button>
-    {:else if query !== undefined}
-      <button class="rnd gl context" aria-label="Search" onclick={() => (searching = true)}><Search size={24} /></button>
+    {#if query !== undefined}
+      <label class="find" inert={!searching}>
+        <Search size={21} />
+        <input bind:this={field} bind:value={typed} oninput={() => (query = typed)} placeholder="Search" aria-label="Search" onkeydown={(e) => e.key === 'Escape' && close()} />
+      </label>
     {/if}
+  </div>
+  {#if act}
+    <button class="rnd gl context" aria-label={act.name} onclick={act.run}><act.Icon size={24} /></button>
+  {:else if query !== undefined}
+    <button class="rnd gl context" aria-label={searching ? 'Close search' : 'Search'} onclick={() => (searching ? close() : open())}>
+      <span class="look"><Search size={24} /></span><span class="shut"><X size={24} /></span>
+    </button>
   {/if}
 </nav>
 
@@ -70,7 +83,6 @@
     z-index: 8;
   }
   nav {
-    view-transition-name: tabs;
     position: fixed;
     left: 16px;
     right: 16px;
@@ -80,21 +92,35 @@
     z-index: 10;
     max-width: 460px;
     margin: 0 auto;
+    transition: max-width 0.32s var(--ease-drawer);
   }
   .bar {
     --pad: 5px;
     position: relative;
     flex: 1;
+    min-width: 0;
     height: 64px;
     border-radius: 32px;
+    transition: height 0.32s var(--ease-drawer);
+  }
+  /* One fades into the other while the bar grows or shrinks around them. */
+  .tabs,
+  .find {
+    position: absolute;
+    inset: var(--pad);
     display: flex;
-    padding: var(--pad);
+    transition: opacity 0.22s var(--ease-out);
+  }
+  .find,
+  .searching .tabs {
+    opacity: 0;
+  }
+  .searching .find {
+    opacity: 1;
   }
   i {
     position: absolute;
-    top: var(--pad);
-    bottom: var(--pad);
-    left: var(--pad);
+    inset: 0 auto 0 0;
     border-radius: 27px;
     background: var(--sel);
     transition: transform 0.28s var(--ease-drawer);
@@ -113,24 +139,36 @@
     color: var(--fg);
   }
   .find {
-    flex: 1;
-    height: 64px;
-    border-radius: 32px;
-    display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 22px;
-    min-width: 0;
+    gap: 14px;
+    padding: 0 18px;
   }
   .find input {
     flex: 1;
     min-width: 0;
-    font-size: 17px;
+    height: 100%;
+    font-size: 18px;
   }
   .context {
+    position: relative;
     width: 64px;
     height: 64px;
     border-radius: 32px;
+    transition: width 0.32s var(--ease-drawer), height 0.32s var(--ease-drawer);
+  }
+  .context span {
+    position: absolute;
+    display: flex;
+    transition: opacity 0.22s var(--ease-out), transform 0.32s var(--ease-drawer);
+  }
+  .shut,
+  .searching .look {
+    opacity: 0;
+    transform: rotate(-45deg) scale(0.7);
+  }
+  .searching .shut {
+    opacity: 1;
+    transform: none;
   }
   @media (min-width: 900px) {
     .fade {
@@ -139,7 +177,7 @@
     nav {
       top: var(--row);
       bottom: auto;
-      width: 320px;
+      max-width: 320px;
       left: 0;
       right: 0;
     }
@@ -147,12 +185,19 @@
       --pad: 4px;
       height: 48px;
     }
-    .find {
-      height: 48px;
-    }
     .context {
       width: 48px;
       height: 48px;
+    }
+    nav.searching {
+      max-width: 640px;
+    }
+    .searching .bar,
+    .searching .context {
+      height: 60px;
+    }
+    .searching .context {
+      width: 60px;
     }
   }
 </style>

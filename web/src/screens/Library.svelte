@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Bookmark, ChevronRight, Play, Plus } from '@lucide/svelte'
   import { del, get, patch, put, post } from '../lib/api'
-  import { app, loadBooks } from '../lib/app.svelte'
+  import { app, loadBooks, wants as uses } from '../lib/app.svelte'
   import { left, paletteOf, progress } from '../lib/format'
-  import { play } from '../lib/player.svelte'
+  import { play, prepare } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Block, Book, FullBook } from '../lib/types'
@@ -118,6 +118,11 @@
   })
 
   const chapterOf = (b: Book) => (b.position === 0 ? 'New' : `${Math.round(progress(b) * 100)}%, ${left(b)}`)
+
+  // The book on top is the one whose play button is right there.
+  $effect(() => {
+    if (uses.voice && current?.opened) prepare(current, current.position, 800)
+  })
 
   async function listen(b: Book) {
     try {
@@ -348,8 +353,8 @@
 
   <div class="inner body">
     {#if app.books && !books.length}
-      <div class="first">
-        <h2 class="disp">Add your<br />first book</h2>
+      <div class="first stack">
+        <h2 class="disp">Add your first book</h2>
         <p class="mut">EPUB, PDF or an audiobook.</p>
         <AddBook done={added}>
           {#snippet children(pick, busy, status)}<button class="btn" onclick={pick} disabled={busy}>{busy ? status : 'Choose a file'}</button>{/snippet}
@@ -623,8 +628,6 @@
     background: var(--acc);
   }
   .first {
-    display: grid;
-    gap: 12px;
     padding-top: 30vh;
     max-width: 380px;
   }

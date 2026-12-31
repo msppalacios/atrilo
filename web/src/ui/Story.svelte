@@ -19,6 +19,7 @@
   let width = $state(0)
   let height = $state(0)
   let small = $derived(width > 0 && width < 900)
+  let measured = $derived(width > 0 && height > 0)
   let page = $state(0)
   let at = 0
   let jump: (to: number) => void = () => {}
@@ -38,8 +39,9 @@
   $effect(() => () => voices.forEach((v) => v.audio.pause()))
 
   $effect(() => {
+    // Set up once for each layout. A new window size only refits it.
     const m = small
-    if (!width || !height) return
+    if (!measured) return
     let gone = false
     let frame = 0
     let last = performance.now()
@@ -136,7 +138,7 @@
     <div class="s-pop abs gl"></div>
     <div class="s-tap abs"></div>
    </div>
-   <canvas class="s-big"></canvas>
+   <canvas class="s-big"></canvas><canvas class="s-sharp"></canvas>
   </div>
   </div>
   {/key}
@@ -598,6 +600,10 @@
     left: 0;
     top: 0;
     transform-origin: 0 0;
+  }
+  :global(.story .s-sharp) {
+    left: 0;
+    mix-blend-mode: screen;
   }
   :global(.story .s-tap) {
     width: 66px;

@@ -113,6 +113,31 @@ func (s *Server) voices(w http.ResponseWriter, r *http.Request, u *User) error {
 	return reply(w, out)
 }
 
+// sample is what a service's voice says when someone wants to hear it.
+const sample = "Call me Ishmael. Some years ago, never mind how long precisely."
+
+// hearVoice is a sentence in a voice of the person's service. It is made once
+// and kept with the rest of their speech, so hearing it again costs nothing.
+func (s *Server) hearVoice(w http.ResponseWriter, r *http.Request, u *User) error {
+	name := r.URL.Query().Get("voice")
+	if name == "" || len(name) > 200 {
+		return errNotFound
+	}
+	svc, info, err := s.serviceFor(u, "voice")
+	if errors.Is(err, sql.ErrNoRows) {
+		return errNotFound
+	} else if err != nil {
+		return err
+	}
+	pcm, err := s.Player.Sentence(r.Context(), u.ID, remote{s, u, svc, name, info.Mine}, sample)
+	if err != nil {
+		return bad("%v", err)
+	}
+	w.Header().Set("Content-Type", "audio/wav")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	return audio.WriteWAV(w, pcm)
+}
+
 func (s *Server) downloadVoice(w http.ResponseWriter, r *http.Request, _ *User) error {
 	var in struct{ Voice string }
 	if err := read(w, r, &in); err != nil {

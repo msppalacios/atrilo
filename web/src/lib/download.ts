@@ -7,13 +7,20 @@ export type Amount = { done: number; total: number }
 
 export const percent = (a: Amount) => (a.total ? `${Math.min(99, Math.floor((100 * a.done) / a.total))}%` : '')
 
+let coming: Promise<void> | undefined
+/** Settles once the voice being fetched, if there is one, is here or has failed. */
+export const fetched = () => coming ?? Promise.resolve()
+
 /** Fetches a built-in voice onto the server, saying how far it is. */
 export async function downloadVoice(voice: string, progress: (a: Amount) => void) {
   const timer = setInterval(() => get<Amount>('/voices/download').then(progress, () => {}), 500)
+  const getting = post<void>('/voices/download', { voice })
+  const over = (coming = getting.catch(() => {}))
   try {
-    await post('/voices/download', { voice })
+    await getting
   } finally {
     clearInterval(timer)
+    if (coming === over) coming = undefined
   }
 }
 
