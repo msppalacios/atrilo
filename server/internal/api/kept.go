@@ -33,7 +33,7 @@ func (s *Server) kept(w http.ResponseWriter, _ *http.Request, u *User) error {
 			UNION ALL
 			SELECT id, 'echo', book_id, 0, 0, text, note, question, created FROM echoes WHERE user_id = ?1
 			UNION ALL
-			SELECT m.id, 'bookmark', m.book_id, m.block, 0, substr(coalesce((SELECT text FROM blocks WHERE book_id = m.book_id AND n >= m.block AND kind != 'img' ORDER BY n LIMIT 1), ''), 1, 160), '', '', m.created
+			SELECT m.id, 'bookmark', m.book_id, m.block, 0, substr(coalesce((SELECT text FROM blocks WHERE book_id = m.book_id AND n >= m.block AND kind != 'img' ORDER BY n LIMIT 1), ''), 1, 320), '', '', m.created
 			FROM bookmarks m WHERE m.user_id = ?1
 		) k JOIN books b ON b.id = k.book_id
 		LEFT JOIN chapters c ON c.book_id = k.book_id AND k.kind != 'echo' AND c.n = iif(k.short, k.block / 1000,

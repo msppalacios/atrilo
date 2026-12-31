@@ -8,7 +8,7 @@ A highlight made while reading [in short](Chat-and-summaries#in-short) is marked
 
 ## Bookmarks
 
-Choose the bookmark at the top of a page to mark it, and again to remove it. Find your bookmarks in the chapters list, under **Bookmarks**.
+Choose the bookmark at the top of a page to mark it, and again to remove it. Your bookmarks are under **Kept**, with the rest of what you keep from that book.
 
 ## Echoes
 
@@ -22,4 +22,6 @@ Share a Highlight or an Echo as an image, in portrait, square or story shape. Ca
 
 Choose **Share** on a Highlight or an Echo, then **Send to someone on this server**. They get the line with the book's title and author, not the book. It shows under **Sent to you** in their **Kept**.
 
-Everything you keep is under **Kept**.
+## Kept
+
+**Kept** lists your books. Open one to see its highlights, bookmarks and Echoes in the order of the book. Tap one to go to its page or chat. Search finds a line in any book, and a book with many lines can be narrowed to one chapter or one kind.

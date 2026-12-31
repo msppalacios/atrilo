@@ -40,6 +40,10 @@
     pointer-events: none;
     z-index: 60;
   }
+  /* Above the player, never over it. */
+  :global(body:has(.dock)) div {
+    bottom: calc(var(--bot) + 146px);
+  }
   p {
     padding: 13px 20px;
     border-radius: 24px;

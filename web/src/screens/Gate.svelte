@@ -171,7 +171,7 @@
   }
   @media (min-width: 900px) {
     form {
-      max-width: 1040px;
+      max-width: 1120px;
     }
   }
   header .rnd {

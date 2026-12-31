@@ -75,7 +75,7 @@
 
 <div class="panel">
   {#key view}
-    <div in:fade={{ duration: 160 }}>
+    <div class="view" class:main={!view} in:fade={{ duration: 160 }}>
       {#if view === 'cast'}
         {@render back('Characters', '')}
         {#each people as p (p.id)}
@@ -106,7 +106,7 @@
           </button>
         {/if}
       {:else}
-        {#if data}<VoicePicker {data} current={now.id} service={now.service} {use} reload={changed} />{/if}
+        {#if data}<VoicePicker held {data} current={now.id} service={now.service} {use} reload={changed} />{/if}
         {#if now.service && data?.expressive}
           <h3>Expressiveness</h3>
           <div class="speeds">
@@ -151,13 +151,23 @@
 <style>
   .panel {
     max-height: min(58dvh, 520px);
+    display: flex;
+    flex-direction: column;
+    padding: 4px 2px 10px;
+  }
+  .view {
+    min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;
-    padding: 4px 2px 10px;
     scrollbar-width: none;
   }
-  .panel::-webkit-scrollbar {
-    display: none;
+  .main {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .main > :global(:not(.held)) {
+    flex: none;
   }
   h3 {
     font-size: 13px;

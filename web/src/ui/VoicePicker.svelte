@@ -10,7 +10,7 @@
   import { fetchVoice, hear, hush, title, voices } from '../lib/voices.svelte'
 
   // service says whether current is one of the service's voices.
-  let { data, current, service, use, reload }: { data: Voices; current: string; service: boolean; use: (id: string, built: boolean) => unknown; reload: () => Promise<unknown> } = $props()
+  let { data, current, service, use, reload, held = false }: { held?: boolean; data: Voices; current: string; service: boolean; use: (id: string, built: boolean) => unknown; reload: () => Promise<unknown> } = $props()
 
   let theirs = $state(untrack(() => service)) // the service's list is shown
   let query = $state('')
@@ -21,11 +21,13 @@
     room = 60
   })
 
+  // The one in use comes first, as it stood when this opened: a long list hides it.
+  const first = untrack(() => current)
   type Row = { id: string; name: string; about: string }
   let all = $derived<Row[]>(
     theirs
-      ? (data.serviceVoices ?? []).map((v) => ({ id: v.id, name: title(v.name), about: '' }))
-      : data.builtinProblem ? [] : [...data.builtin].sort((a, b) => Number(!!data.installed[b.id]) - Number(!!data.installed[a.id])),
+      ? (data.serviceVoices ?? []).map((v) => ({ id: v.id, name: title(v.name), about: '' })).sort((a, b) => Number(b.id === first) - Number(a.id === first))
+      : data.builtinProblem ? [] : [...data.builtin].sort((a, b) => Number(b.id === first) - Number(a.id === first) || Number(!!data.installed[b.id]) - Number(!!data.installed[a.id])),
   )
   let found = $derived(all.filter((v) => `${v.name} ${v.about}`.toLowerCase().includes(query.trim().toLowerCase())))
   let any = $derived(Object.values(data.installed).some(Boolean))
@@ -53,7 +55,7 @@
   }
 </script>
 
-<div class="picker">
+<div class="picker" class:held>
   {#if data.service}
     <div class="which" role="group" aria-label="Voices from" style="--at:{theirs ? 1 : 0}">
       <button class:on={!theirs} aria-pressed={!theirs} onclick={() => ((theirs = false), (query = ''))}>Built in</button>
@@ -61,7 +63,7 @@
     </div>
   {/if}
   {#key theirs}
-    <div in:fade={{ duration: 180 }}>
+    <div class="shown" in:fade={{ duration: 180 }}>
       {#if theirs && data.serviceProblem}<p class="warn">{data.serviceProblem}</p>{/if}
       {#if !theirs && data.builtinProblem}<p class="mut">{data.builtinProblem}</p>{/if}
       {#if all.length > 9}
@@ -70,6 +72,7 @@
       {#if theirs && !all.length}
         <label class="field"><span>Voice name, as your service writes it</span><input value={service ? current : ''} onchange={(e) => e.currentTarget.value.trim() && use(e.currentTarget.value.trim(), false)} /></label>
       {/if}
+      <div class="scroll">
       <div class="list">
         {#each found.slice(0, room) as v (v.id)}
           {@const on = mine(v)}
@@ -92,11 +95,29 @@
       </div>
       {#if found.length > room}<div use:near class="more"></div>{/if}
       {#if query && !found.length}<p class="mut">No voice has that name.</p>{/if}
+      </div>
     </div>
   {/key}
 </div>
 
 <style>
+  /* Inside the bar only the list moves: what is above and below it stays in reach. */
+  .held,
+  .held > .shown {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .held .scroll {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .which,
+  .find {
+    flex: none;
+  }
   .which {
     position: relative;
     display: grid;
