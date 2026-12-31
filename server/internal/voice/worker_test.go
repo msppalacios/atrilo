@@ -7,10 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"atrilo/internal/child"
 )
 
 // TestMain also plays the child: it answers each request with one sample, and
@@ -36,8 +37,8 @@ func fake(t *testing.T, hangs bool) *Worker {
 	if !hangs {
 		os.WriteFile(flag, nil, 0o600)
 	}
-	w := &Worker{Patience: 300 * time.Millisecond, spawn: func() (*exec.Cmd, error) {
-		cmd := exec.Command(os.Args[0])
+	w := &Worker{Patience: 300 * time.Millisecond, spawn: func() (*child.Cmd, error) {
+		cmd := child.Command(os.Args[0])
 		cmd.Env = append(os.Environ(), "ATRILO_FAKE_CHILD="+flag)
 		return cmd, nil
 	}}

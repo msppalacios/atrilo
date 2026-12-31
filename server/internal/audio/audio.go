@@ -20,6 +20,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"atrilo/internal/child"
 )
 
 //go:embed sounds/*.mp3
@@ -410,7 +412,7 @@ func (p *Player) run(ctx context.Context, j *Job, blocks []Block, more func(cont
 		out = []string{"-movflags", "+faststart", "-f", "ipod", filepath.Join(j.dir, savedName)}
 	}
 	args = append(args, out...)
-	cmd := exec.CommandContext(ctx, p.ffmpeg, args...)
+	cmd := child.CommandContext(ctx, p.ffmpeg, args...)
 	var errOut bytes.Buffer
 	cmd.Stderr = &errOut
 	cmd.WaitDelay = 5 * time.Second
@@ -571,7 +573,7 @@ func (p *Player) Decode(ctx context.Context, data []byte) ([]int16, error) {
 		return nil, err
 	}
 	// Only read from the pipe: a crafted reply must not make FFmpeg open anything else.
-	cmd := exec.CommandContext(ctx, p.ffmpeg, "-v", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0",
+	cmd := child.CommandContext(ctx, p.ffmpeg, "-v", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0",
 		"-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "pipe:1")
 	cmd.Stdin = bytes.NewReader(data)
 	out, err := cmd.Output()

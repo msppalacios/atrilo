@@ -11,7 +11,6 @@ import (
 	"io"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -20,6 +19,8 @@ import (
 	"atrilo/internal/voice"
 
 	ort "github.com/shota3506/onnxruntime-purego/onnxruntime"
+
+	"atrilo/internal/child"
 )
 
 // The model is Snowflake's arctic-embed-xs (Apache-2.0), 23 MB.
@@ -73,7 +74,7 @@ type Finder struct {
 
 	get  sync.Mutex
 	mu   sync.Mutex
-	cmd  *exec.Cmd
+	cmd  *child.Cmd
 	in   io.WriteCloser
 	out  *bufio.Reader
 	idle *time.Timer
@@ -152,7 +153,7 @@ func (f *Finder) start() error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(exe, "meaning-worker", "-dir", f.Dir)
+	cmd := child.Command(exe, "meaning-worker", "-dir", f.Dir)
 	cmd.Stderr = os.Stderr
 	cmd.Env = append(os.Environ(), "ORT_DISABLE_TELEMETRY=1")
 	in, err := cmd.StdinPipe()

@@ -14,13 +14,14 @@ import (
 	"io/fs"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"atrilo/internal/child"
 )
 
 // DefaultCacheBytes holds roughly 180 hours of speech.
@@ -113,7 +114,7 @@ func (p *Player) keep(ctx context.Context, base string, pcm []int16, words [][2]
 			return err
 		}
 		args := append([]string{"-v", "error", "-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "-i", "pipe:0"}, c.args...)
-		cmd := exec.CommandContext(ctx, p.ffmpeg, append(args, "pipe:1")...)
+		cmd := child.CommandContext(ctx, p.ffmpeg, append(args, "pipe:1")...)
 		cmd.Stdin = bytes.NewReader(raw.Bytes())
 		cmd.Stdout = tmp
 		err = cmd.Run()
@@ -136,7 +137,7 @@ func (p *Player) keep(ctx context.Context, base string, pcm []int16, words [][2]
 }
 
 func (p *Player) unpack(ctx context.Context, path string) ([]int16, error) {
-	out, err := exec.CommandContext(ctx, p.ffmpeg, "-v", "error", "-i", path,
+	out, err := child.CommandContext(ctx, p.ffmpeg, "-v", "error", "-i", path,
 		"-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "pipe:1").Output()
 	if err != nil || len(out) == 0 {
 		return nil, errors.New("saved speech cannot be read")
