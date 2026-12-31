@@ -85,7 +85,7 @@
   const sound = async (n) => press(await find(`.picks button:nth-child(${n})`))
   const moving = async () => {
     const waves = await find('.dock .sounds svg')
-    if (!waves.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) fail('the soundscape button stands still')
+    if (!waves.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) fail('the soundscape button stands still', matchMedia('(prefers-reduced-motion: reduce)').matches, waves.getAnimations({ subtree: true }).map((a) => [a.animationName, a.playState]), waves.parentElement.outerHTML.slice(0, 500))
   }
   const done = () => say('DONE', bad ? 'WRONG' : 'RIGHT')
 
