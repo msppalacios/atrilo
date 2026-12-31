@@ -32,6 +32,11 @@ const step = async (name, button) => {
   for (const a of __audios) a.pause()
 }
 await step('listen', '[aria-label="Listen"]')
+// The voices open out of the bar, over a page that is still there.
+;(await find('.dock button.voice')).click()
+await sleep(1)
+report.push('voices: ' + (/Bella/.test(document.querySelector('.dock').innerText) && /ferry/.test(document.body.innerText) ? 'open' : 'SILENT ' + document.body.innerText.slice(0, 400)))
+;(await find('button.away')).click()
 history.pushState({ inApp: true }, '', '/sounds'); dispatchEvent(new PopStateEvent('popstate'))
 await sleep(1)
 await step('soundscape under the voice', '.picks button:nth-child(3)')

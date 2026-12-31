@@ -14,7 +14,7 @@
   // On a phone everything comes up from the bottom. In a window a menu opens at
   // the button that asked for it, a form sits in the middle and a side panel
   // slides in from the left.
-  let { close, title, kind = 'menu', children }: { close: () => void; title?: string; kind?: 'menu' | 'form' | 'side'; children: Snippet } = $props()
+  let { close, title, label, kind = 'menu', children }: { close: () => void; title?: string; label?: string; kind?: 'menu' | 'form' | 'side'; children: Snippet } = $props()
 
   const wide = matchMedia('(min-width: 900px)').matches
   const from = wide && kind === 'menu' && pressed?.isConnected ? pressed.getBoundingClientRect() : null
@@ -36,7 +36,7 @@
   }
 </script>
 
-<dialog class={wide ? (from ? 'anchored' : kind === 'side' ? 'aside' : 'middle') : ''} use:open oncancel={(e) => { e.preventDefault(); close() }} aria-label={title ?? 'Options'}>
+<dialog class={wide ? (from ? 'anchored' : kind === 'side' ? 'aside' : 'middle') : ''} use:open oncancel={(e) => { e.preventDefault(); close() }} aria-label={title ?? label ?? 'Options'}>
   <button class="shade" transition:fade|global={{ duration: 200 }} onclick={close} aria-label="Close" tabindex="-1"></button>
   <div class="gl sheet" style={at} transition:fly|global={wide && kind === 'side' ? { x: -360, duration: 260, easing: cubicOut, opacity: 1 } : { y: from ? -6 : 40, duration: from ? 160 : 280, easing: cubicOut }}>
     {#if title}<h2 class="disp">{title}</h2>{/if}
@@ -106,6 +106,13 @@
   }
   .anchored .sheet :global(.row:last-child) {
     border-bottom: 0;
+  }
+  /* Below the window's own buttons, never under them. */
+  :global(.desktop-app) dialog.aside {
+    padding-top: var(--top);
+  }
+  :global(.desktop-app) .aside .sheet {
+    padding-top: 22px;
   }
   .aside {
     justify-content: flex-start;

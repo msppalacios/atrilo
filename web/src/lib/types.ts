@@ -7,25 +7,31 @@ export type Book = {
   recording?: number; of?: number; added: number; finished?: number
 }
 export type Chapter = { n: number; title: string; first: number; count: number; words: number }
-export type FullBook = Book & { chapters: Chapter[]; tracks?: { file: string; start: number }[] }
+export type FullBook = Book & { chapters: Chapter[]; tracks?: { file: string; start: number }[]; short?: boolean }
+/** A paragraph of a chapter in short, and the block of the book it stands for. */
+export type Short = { n: number; kind: string; text: string; at: number }
+export type Bookmark = { id: number; block: number; text: string; chapter: string; created: number }
 export type Block = { n: number; kind: 'p' | 'h' | 'quote' | 'li' | 'img'; text: string; src?: string }
 export type Kept = {
-  id: number; kind: 'underline' | 'echo'; book: number; title: string; author: string; block: number; text: string; note: string; question?: string; created: number
+  id: number; kind: 'underline' | 'echo'; book: number; title: string; author: string; block: number; text: string; note: string; question?: string; created: number; short?: boolean
 }
-export type Sent = { id: number; from: string; kind: 'underline' | 'echo'; title: string; author: string; text: string; created: number }
+export type Sent = { id: number; from: string; kind: 'underline' | 'echo'; title: string; author: string; text: string; created: number; short?: boolean }
 export type Message = { id: number; role: 'user' | 'assistant'; content: string }
 export type ChatRow = { book: number; title: string; last: string; created: number }
 export type Sound = { id: string; name: string; line: string }
 export type Voice = { id: string; name: string; about: string }
-export type Named = { id: string; name: string }
+export type Named = { id: string; name: string; plan?: 'free' | 'paid'; pick?: boolean }
+/** How a model would run on the computer that holds the library. Only the owner is told what that has. */
+export type Suits = 'well' | 'slowly' | 'not'
+export type Storage = { kept: number; needed: number; voice: Suits; chat: Suits; host?: { cpus: number; memory: number; free: number } }
 export type Service = { kind: 'chat' | 'voice'; provider: string; url: string; model: string; hasKey: boolean; shared: boolean; mine: boolean }
 export type Provider = { id: string; name: string; chat: boolean; voice: boolean; url: string; keyPage?: string; model?: string; voiceModel?: string; note?: string }
 export type Voices = {
   sounds: Sound[]; builtin: Voice[]; audioProblem: string; builtinProblem: string; installed: Record<string, boolean>
   service?: Service; serviceVoices?: Named[]; serviceProblem?: string; expressive?: boolean
 }
-export type Mark = { b: number; f: number; t: number; s: number; e: number }
-export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'soundLevel' | 'size' | 'theme' | 'speed' | 'streaks' | 'short' | 'onboarded' | 'spacing' | 'brightness' | 'warnNear' | 'stopAtLimit' | 'turn', string>>
+export type Mark = { b: number; a?: number; f: number; t: number; s: number; e: number }
+export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'soundLevel' | 'size' | 'theme' | 'speed' | 'streaks' | 'short' | 'onboarded' | 'spacing' | 'brightness' | 'warnNear' | 'stopAtLimit' | 'turn' | 'goal', string>>
 /** Characters sent this month, and what each of the person's keys reports it has left. */
 export type Usage = {
   sent: { name: string; kind: string; amount: number }[]
@@ -34,4 +40,4 @@ export type Usage = {
 export type Person = { id: number; name: string; about: string; voice: string }
 export type Line = { q: number; text: string; who: number }
 
-export type Phone = { step: 'off' | 'starting' | 'signin' | 'allow' | 'ready' | 'error'; link?: string; address?: string; error?: string }
+export type Phone = { step: 'off' | 'starting' | 'signin' | 'allow' | 'opening' | 'ready' | 'error'; link?: string; address?: string; error?: string }

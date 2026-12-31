@@ -12,8 +12,8 @@ import (
 // borrow takes a file of the voice from the Hugging Face cache, where other
 // programs keep the same model, instead of downloading it again. Only an exact
 // copy is taken: the checksum must match. A link costs no extra space.
-func borrow(f file, dest string) {
-	at, ok := strings.CutPrefix(f.url, modelRepo)
+func borrow(f File, dest string) {
+	at, ok := strings.CutPrefix(f.URL, modelRepo)
 	if !ok {
 		return
 	}
@@ -22,7 +22,7 @@ func borrow(f file, dest string) {
 	}
 	for _, found := range cached(at) {
 		real, err := filepath.EvalSymlinks(found)
-		if err != nil || !matches(real, f.sum) {
+		if err != nil || !matches(real, f.Sum) {
 			continue
 		}
 		if os.Link(real, dest) == nil || copyFile(real, dest) == nil {

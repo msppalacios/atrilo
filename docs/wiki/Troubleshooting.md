@@ -28,7 +28,11 @@ The code is gone once the first account exists.
 
 ## Nothing plays
 
-The first play downloads the voice, about 100 MB. If you installed from a tarball, check that FFmpeg and espeak-ng are installed.
+The built-in voice has to be downloaded once, about 130 MB: open **Voices** and choose **Download**. If you installed from a tarball, check that FFmpeg and espeak-ng are installed.
+
+## The phone shows a page that does not load
+
+A new Tailscale address takes a few minutes to work everywhere. Atrilo shows the code once the address answers. If your phone tried it earlier, close the page and scan the code again.
 
 ## A service says its limit is used up
 
@@ -38,7 +42,7 @@ Wait for it to reset, or turn off **Stop paid services at the limit** ([Models](
 
 Atrilo takes EPUB and PDF books without copy protection, up to 200 MB, and MP3, M4B or zipped audiobooks, up to 2 GB.
 
-## There is no "Save for offline"
+## There is no "Listen offline"
 
 Open Atrilo at an [HTTPS address](Reverse-proxy). Over plain `http://` it only appears on the computer that runs Atrilo.
 

@@ -7,5 +7,8 @@ import { mount } from 'svelte'
 import App from './App.svelte'
 import { start } from './lib/offline.svelte'
 
+const root = document.getElementById('app')!
 start()
-mount(App, { target: document.getElementById('app')! })
+// Takes the place of what index.html shows while this loads.
+root.replaceChildren()
+mount(App, { target: root })

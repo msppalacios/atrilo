@@ -1,13 +1,13 @@
 // One audio element for the whole app, fed by a stream the server makes.
 import Hls from 'hls.js/light'
 import { quiet } from './ambient'
-import { ApiError, get, post, put } from './api'
+import { ApiError, get, patience, post, put } from './api'
 import { holding, load, signature } from './offline.svelte'
 import { app, coverURL } from './app.svelte'
 import { finish } from './finish'
 import { at } from './base'
 import { oops } from './toast.svelte'
-import type { Block, FullBook, Mark } from './types'
+import type { Chapter, FullBook, Mark } from './types'
 
 export const player = $state({
   book: null as FullBook | null,
@@ -15,6 +15,9 @@ export const player = $state({
   loading: false,
   /** Block and words being spoken. */
   block: -1,
+  /** The paragraph being spoken as the page numbers it: the block, or in short
+   * the shortened paragraph that stands for it. */
+  line: -1,
   from: -1,
   to: -1,
   /** Sleep timer end, in ms since the epoch, or 0. */
@@ -32,6 +35,8 @@ let done = false
 let start = 0
 let turn = 0
 let saved = -1
+/** Whether what plays is the book in short. */
+let short = false
 /** The file of one's own recording now loaded, or ''. */
 let file = ''
 let timer: ReturnType<typeof setInterval> | undefined
@@ -71,7 +76,7 @@ function playRecording(book: FullBook, second: number) {
     file = track.file
     audio.src = at(`/api/books/${book.id}/audio/${n}`)
   }
-  player.block = second
+  player.block = player.line = second
   player.from = player.to = -1
   audio.currentTime = offset
   audio.playbackRate = Number(app.settings.speed ?? 1)
@@ -103,18 +108,27 @@ export async function play(book: FullBook, block: number) {
   player.book = book
   player.loading = true
   player.block = block
-  player.from = player.to = -1
+  player.line = player.from = player.to = -1
   start = block
+  idle = 0
+  clearTimeout(primer)
   watchStart()
   // Unlock audio while still inside the tap.
   audio.play().catch(() => {})
-  const here = holding(book.id, block)
+  // What is saved on this device is the full text: in short it is only for
+  // when there is no connection.
+  let here = holding(book.id, block)
+  if (here && book.short) {
+    if (navigator.onLine) here = undefined
+    else book.short = false
+  }
+  short = !!book.short
   try {
     const own = here ? await get<Record<string, string>>(`/books/${book.id}/reading`).catch(() => ({})) : {}
     if (mine !== turn) return
     // A saved chapter is used when it sounds as chosen, or nothing else can.
     if (here && (!navigator.onLine || here.sig === signature({ ...app.settings, ...own }))) return await playSaved(here.key, block, mine)
-    const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: app.settings.sound ?? '' })
+    const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: app.settings.sound ?? '', short }, patience.long)
     if (mine !== turn) return
     session = id
     const url = at(`/api/play/${id}/index.m3u8`)
@@ -147,6 +161,7 @@ async function playSaved(key: string, block: number, mine: number) {
   const chapter = await load(key)
   if (mine !== turn) return
   if (!chapter) throw new Error('That chapter is no longer on this device.')
+  short = false
   marks = chapter.marks
   done = true
   start = chapter.first
@@ -174,7 +189,7 @@ export function stop() {
   audio.removeAttribute('src')
   audio.load()
   player.playing = player.loading = false
-  player.block = player.from = player.to = -1
+  player.block = player.line = player.from = player.to = -1
   player.sleep = 0
   player.until = 0
 }
@@ -192,6 +207,9 @@ async function poll() {
     // The next tick tries again.
   }
 }
+
+/** Where in the book a mark is. */
+const place = (m: Mark) => (short ? (m.a ?? 0) : m.b)
 
 function follow() {
   if (player.sleep && Date.now() > player.sleep) {
@@ -214,13 +232,15 @@ function follow() {
   }
   const m = marks[lo - 1]
   if (m) {
-    player.block = m.b
+    const b = place(m)
+    player.block = b
+    player.line = m.b
     player.from = m.f
     player.to = m.t
-    if (m.b !== saved && player.book) {
-      saved = m.b
-      player.book.position = m.b
-      save(m.b, !audio.paused)
+    if (b !== saved && player.book) {
+      saved = b
+      player.book.position = b
+      save(b, !audio.paused)
     }
   }
 }
@@ -228,7 +248,7 @@ function follow() {
 // Saves the place. A library on this computer may answer that its menu asked
 // for a pause.
 function save(block: number, playing: boolean) {
-  put<{ pause?: boolean }>(`/books/${player.book!.id}/position`, { block, playing }).then(
+  put<{ pause?: boolean }>(`/books/${player.book!.id}/position`, { block, playing }, patience.short).then(
     (r) => r?.pause && audio.pause(),
     () => {},
   )
@@ -258,7 +278,7 @@ audio.addEventListener('playing', () => clearTimeout(stall))
 export function watchStart() {
   clearTimeout(stall)
   const mine = turn
-  stall = setTimeout(() => mine === turn && player.loading && fail(new Error('No sound arrived after two minutes. Try again.')), 120_000)
+  stall = setTimeout(() => mine === turn && player.loading && fail(new Error('No sound arrived. Try again.')), 90_000)
 }
 // Frames stop when the screen is off; this keeps the place and the timer going.
 audio.addEventListener('timeupdate', () => document.hidden && follow())
@@ -276,24 +296,46 @@ audio.addEventListener('ended', () => {
     }
     return
   }
-  if (player.until && last && last.b + 1 >= player.until) {
+  const next = book && last ? following(book, place(last)) : 0
+  if (player.until && last && next >= player.until) {
     stop()
     return
   }
-  if (book && last && last.b + 1 < book.blocks && last.b >= start) play(book, last.b + 1)
+  if (book && last && next < book.blocks && place(last) >= start) play(book, next)
   else {
     stop()
-    if (book && last && last.b + 1 >= book.blocks) finish(book.of || book.id)
+    if (book && last && next >= book.blocks) finish(book.of || book.id)
   }
 })
+
+/** The block to go on from after one. In short a stream ends with a chapter. */
+function following(book: FullBook, block: number) {
+  if (!short) return block + 1
+  const c = book.chapters.findLast((c) => c.first <= block)
+  return c ? c.first + c.count : book.blocks
+}
+
+// The voice is made ready before anyone asks for it, so play is answered at
+// once. After a few places nobody listened from, it is left alone.
+let primer: ReturnType<typeof setTimeout>
+let idle = 0
+export function prepare(book: FullBook | { id: number; format: string; short?: boolean }, block: number, wait = 0) {
+  clearTimeout(primer)
+  if (book.format === 'audio' || player.playing || player.loading || idle >= 4 || !navigator.onLine) return
+  primer = setTimeout(() => {
+    if (player.playing || player.loading) return
+    idle++
+    post(`/books/${book.id}/ready`, { block, short: !!book.short }).catch(() => {})
+  }, wait)
+}
 
 /** Minutes left on the sleep timer, or 0. */
 export const sleepLeft = () => (player.sleep ? Math.max(1, Math.round((player.sleep - Date.now()) / 60000)) : 0)
 
 /** Sets the sleep timer: minutes from now, the end of this chapter, or off (0). */
-export function sleepFor(choice: number | 'chapter') {
+export function sleepFor(choice: number | 'chapter', c?: Chapter) {
   player.sleep = typeof choice === 'number' && choice ? Date.now() + choice * 60000 : 0
-  const c = choice === 'chapter' ? player.book?.chapters.findLast((c) => c.first <= player.block) : null
+  if (choice !== 'chapter') c = undefined
   player.until = c ? c.first + c.count : 0
 }
 

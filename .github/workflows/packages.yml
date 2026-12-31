@@ -63,6 +63,9 @@ jobs:
           ! curl -fs http://127.0.0.1:8499 >/dev/null
           echo "took over the leftover copy"
           sleep 5
+          # The voice must speak from the server the app itself starts, too.
+          SMOKE_SERVICE=127.0.0.1 SMOKE_CODE="$(cat "$data/setup-code")" SMOKE_THEN=$PWD/bin/mac/play scripts/smoke ||
+            { tail -80 "$data/atrilo.log"; screencapture -x mac-app.png || true; exit 1; }
           screencapture -x mac-app.png || true
           # Quitting, as Cmd+Q does, leaves nothing running.
           osascript -e 'tell application "Atrilo" to quit'

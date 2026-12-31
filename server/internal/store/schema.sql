@@ -185,3 +185,19 @@ CREATE TABLE IF NOT EXISTS recordings (
   audio_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
   book_id INTEGER NOT NULL UNIQUE REFERENCES books(id) ON DELETE CASCADE
 );
+-- A page someone wants to find again.
+CREATE TABLE IF NOT EXISTS bookmarks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  block INTEGER NOT NULL,
+  created INTEGER NOT NULL DEFAULT (unixepoch()),
+  UNIQUE (user_id, book_id, block)
+);
+-- Where each passage of a book lies among meanings. Made again when missing.
+CREATE TABLE IF NOT EXISTS passages (
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  first INTEGER NOT NULL,
+  vector BLOB NOT NULL,
+  PRIMARY KEY (book_id, first)
+);

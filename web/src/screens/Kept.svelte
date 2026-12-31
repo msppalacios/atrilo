@@ -31,7 +31,7 @@
       {#each sent as s (s.id)}
         <article class="in">
           <p class="lit">{s.text}</p>
-          <p class="mut from">{s.from}: {s.title}{s.author ? `, ${s.author}` : ''}{s.kind === 'echo' ? ', answered by AI' : ''}</p>
+          <p class="mut from">{s.from}: {s.title}{s.author ? `, ${s.author}` : ''}{s.kind === 'echo' ? ', answered by AI' : s.short ? ', shortened by AI' : ''}</p>
           <div>
             <button class="btn g s" onclick={() => want(s)}>Want to read</button>
             <button class="mut" onclick={() => drop(s)}>Remove</button>

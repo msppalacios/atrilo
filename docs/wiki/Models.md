@@ -2,7 +2,7 @@
 
 The built-in voice is free and runs on your machine. Chat and "In short" summaries need a model.
 
-In Atrilo, open **Settings**, then **Services and usage** (on a computer, **Settings > Chat** or **Voice**). Pick a service, follow its button to the key page, paste the key and check it. Cloudflare asks for your **Account ID** and an **API token**.
+In Atrilo, open **Settings**, then **Services and usage** (on a computer, **Settings > Chat** or **Voice**). Pick a service, follow its button to the key page, paste the key and choose **Check**. The list that appears marks which models are free and which are paid. **Save** works once a check has passed. Cloudflare asks for your **Account ID** and an **API token**.
 
 | Service | For | Cost | Get a key |
 | --- | --- | --- | --- |
@@ -18,7 +18,7 @@ In Atrilo, open **Settings**, then **Services and usage** (on a computer, **Sett
 
 Other compatible services work too: enter their address.
 
-Free tiers and limits can change. Ollama needs a strong computer.
+Free tiers and limits can change. Ollama needs a computer with at least 16 GB of memory; Atrilo tells you how yours would do.
 
 ## What you have used
 

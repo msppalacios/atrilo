@@ -66,7 +66,9 @@ type Voice interface {
 
 // Block is a piece of text to read.
 type Block struct {
-	N    int
+	N int
+	// At is the place in the book this stands for, where that is not N.
+	At   int
 	Text string
 	// Speaker gives the voice for the q-th quotation, or nil for the narrator's.
 	// Nil when character voices are off.
@@ -77,6 +79,7 @@ type Block struct {
 // space-separated words of the block.
 type Mark struct {
 	Block    int     `json:"b"`
+	At       int     `json:"-"`
 	From, To int     `json:"-"`
 	Start    float64 `json:"s"`
 	End      float64 `json:"e"`
@@ -86,11 +89,12 @@ type Mark struct {
 func (m Mark) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
 		B    int     `json:"b"`
+		At   int     `json:"a,omitempty"`
 		From int     `json:"f"`
 		To   int     `json:"t"`
 		S    float64 `json:"s"`
 		E    float64 `json:"e"`
-	}{m.Block, m.From, m.To, m.Start, m.End})
+	}{m.Block, m.At, m.From, m.To, m.Start, m.End})
 }
 
 // Player owns the running streams and the speech cache.
@@ -99,6 +103,8 @@ type Player struct {
 	ffmpeg string
 	mu     sync.Mutex
 	jobs   map[string]*Job
+	early  map[int64]context.CancelFunc
+	ending sync.WaitGroup // streams dropped and not yet gone
 
 	// Limit is the most the kept speech may take, in bytes.
 	Limit atomic.Int64
@@ -153,7 +159,7 @@ func NewPlayer(dir string) (*Player, error) {
 			return nil, err
 		}
 	}
-	p := &Player{dir: dir, jobs: map[string]*Job{}}
+	p := &Player{dir: dir, jobs: map[string]*Job{}, early: map[int64]context.CancelFunc{}}
 	p.ffmpeg = find("ffmpeg")
 	p.Limit.Store(DefaultCacheBytes)
 	go p.sweep()
@@ -203,34 +209,54 @@ func (p *Player) sweep() {
 	}
 }
 
-// drop stops a job and removes its files. p.mu is held.
+// drop stops a job and removes its files. p.mu is held, so it does not wait:
+// whatever a stream is stuck on must never hold up everyone else's.
 func (p *Player) drop(id string) {
 	if j := p.jobs[id]; j != nil {
-		j.cancel()
-		<-j.stopped
 		delete(p.jobs, id)
-		os.RemoveAll(j.dir)
+		j.cancel()
+		p.ending.Add(1)
+		go func() {
+			defer p.ending.Done()
+			<-j.stopped
+			os.RemoveAll(j.dir)
+		}()
 	}
 }
 
-// Close stops everything.
+// Close stops everything, and waits a moment for it to have ended.
 func (p *Player) Close() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	for id := range p.jobs {
 		p.drop(id)
+	}
+	for owner := range p.early {
+		p.unready(owner)
+	}
+	p.mu.Unlock()
+	ended := make(chan struct{})
+	go func() { p.ending.Wait(); close(ended) }()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
 	}
 }
 
 // Start begins a stream of blocks. A listener has one stream at a time.
 func (p *Player) Start(owner int64, id string, blocks []Block, v Voice, sound string) (*Job, error) {
-	return p.start(owner, id, blocks, v, sound, false)
+	return p.start(owner, id, blocks, nil, v, sound, false)
+}
+
+// StartOn is Start for text that is still being written: more gives what comes
+// after blocks, when the listener is close to it, and nothing at the end.
+func (p *Player) StartOn(owner int64, id string, blocks []Block, more func(context.Context) ([]Block, error), v Voice, sound string) (*Job, error) {
+	return p.start(owner, id, blocks, more, v, sound, false)
 }
 
 // Save makes one file of the blocks, as fast as the voice can. A listener has
 // one of these at a time, beside their stream.
 func (p *Player) Save(owner int64, id string, blocks []Block, v Voice, sound string) (*Job, error) {
-	return p.start(owner, id, blocks, v, sound, true)
+	return p.start(owner, id, blocks, nil, v, sound, true)
 }
 
 // Saved is the finished file of a Save.
@@ -243,14 +269,18 @@ func (j *Job) Saved() (string, bool) {
 
 const savedName = "save.m4a"
 
-func (p *Player) start(owner int64, id string, blocks []Block, v Voice, sound string, whole bool) (*Job, error) {
+func (p *Player) start(owner int64, id string, blocks []Block, more func(context.Context) ([]Block, error), v Voice, sound string, whole bool) (*Job, error) {
 	if err := p.Ready(); err != nil {
 		return nil, err
 	}
 	if name, _ := mixAt(sound); name != "" && !isSound(name) {
 		return nil, errors.New("unknown soundscape")
 	}
-	dir := filepath.Join(p.dir, "play", id)
+	// A folder of its own: the last stream may still be clearing its up.
+	dir, err := os.MkdirTemp(filepath.Join(p.dir, "play"), "")
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	j := &Job{ID: id, Owner: owner, dir: dir, touched: time.Now(), cancel: cancel, stopped: make(chan struct{}), whole: whole}
 	if whole {
@@ -262,16 +292,12 @@ func (p *Player) start(owner int64, id string, blocks []Block, v Voice, sound st
 			p.drop(other)
 		}
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		p.mu.Unlock()
-		cancel()
-		return nil, err
-	}
+	p.unready(owner)
 	p.jobs[id] = j
 	p.mu.Unlock()
 	go func() {
 		defer close(j.stopped)
-		err := p.run(ctx, j, blocks, v, sound)
+		err := p.run(ctx, j, blocks, more, v, sound)
 		j.mu.Lock()
 		defer j.mu.Unlock()
 		j.done = true
@@ -356,7 +382,7 @@ func (j *Job) Segment(name string) (string, bool) {
 	return filepath.Join(j.dir, name), true
 }
 
-func (p *Player) run(ctx context.Context, j *Job, blocks []Block, v Voice, sound string) error {
+func (p *Player) run(ctx context.Context, j *Job, blocks []Block, more func(context.Context) ([]Block, error), v Voice, sound string) error {
 	args := []string{"-v", "error", "-probesize", "32", "-analyzeduration", "0", "-f", "s16le", "-ar", strconv.Itoa(rate), "-ac", "1", "-i", "pipe:0"}
 	// A voice alone needs one channel and half the data of a voice over a soundscape.
 	filter, bitrate := "[0:a]loudnorm=I=-18:TP=-2,aresample=44100", "64k"
@@ -384,7 +410,7 @@ func (p *Player) run(ctx context.Context, j *Job, blocks []Block, v Voice, sound
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	feedErr := p.feed(ctx, j, in, blocks, v)
+	feedErr := p.feed(ctx, j, in, blocks, more, v)
 	in.Close()
 	if err := cmd.Wait(); err != nil && ctx.Err() == nil {
 		return errors.Join(feedErr, fmt.Errorf("ffmpeg: %w: %s", err, strings.TrimSpace(errOut.String())))
@@ -392,39 +418,111 @@ func (p *Player) run(ctx context.Context, j *Job, blocks []Block, v Voice, sound
 	return feedErr
 }
 
-func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block, v Voice) error {
+// pieces splits a block into what is spoken in one go.
+func pieces(b Block) []piece {
+	var quotes []int
+	if b.Speaker != nil {
+		quotes = Quotes(b.Text)
+	}
+	var out []piece
+	for _, s := range Sentences(b.Text) {
+		if quotes == nil {
+			out = append(out, piece{Sentence: s})
+		} else {
+			out = append(out, parts(s, quotes)...)
+		}
+	}
+	return out
+}
+
+// opening is how many seconds of speech Prepare makes: enough that a stream
+// begins at once, and its next sentences are made while these are heard.
+const opening = 20.0
+
+// Prepare makes the first sentences of blocks and keeps them, so that pressing
+// play is answered at once. It also has the voice loaded by then. A listener
+// has one of these at a time; starting a stream ends it.
+func (p *Player) Prepare(owner int64, blocks []Block, v Voice) {
+	if p.Ready() != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	p.mu.Lock()
+	p.unready(owner)
+	p.early[owner] = cancel
+	p.mu.Unlock()
+	go func() {
+		defer cancel()
+		var made float64
+		for _, b := range blocks {
+			for _, s := range pieces(b) {
+				if s.Quote > 0 { // who says it is worked out when it is played
+					return
+				}
+				pcm, _, err := p.speak(ctx, owner, v, s.Text)
+				if err != nil {
+					if ctx.Err() == nil {
+						log.Printf("audio: getting ready: %v", err)
+					}
+					return
+				}
+				if made += float64(len(pcm)) / rate; made >= opening {
+					return
+				}
+			}
+		}
+	}()
+}
+
+// unready ends a Prepare. p.mu is held.
+func (p *Player) unready(owner int64) {
+	if cancel := p.early[owner]; cancel != nil {
+		cancel()
+		delete(p.early, owner)
+	}
+}
+
+func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block, more func(context.Context) ([]Block, error), v Voice) error {
 	var made float64
 	write := func(pcm []int16) error {
 		made += float64(len(pcm)) / rate
 		return binary.Write(out, binary.LittleEndian, pcm)
 	}
-	for _, b := range blocks {
-		var quotes []int
-		if b.Speaker != nil {
-			quotes = Quotes(b.Text)
-		}
-		var pieces []piece
-		for _, s := range Sentences(b.Text) {
-			if quotes == nil {
-				pieces = append(pieces, piece{Sentence: s})
-			} else {
-				pieces = append(pieces, parts(s, quotes)...)
+	// Waits until the listener is close enough to need more.
+	near := func(ahead float64) error {
+		for {
+			j.mu.Lock()
+			wanted := j.wanted
+			j.mu.Unlock()
+			if made < float64(wanted*segment)+ahead {
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Second):
 			}
 		}
-		for _, s := range pieces {
-			// Wait until the listener is close enough to need more.
-			for {
-				j.mu.Lock()
-				wanted := j.wanted
-				j.mu.Unlock()
-				if made < float64(wanted*segment)+max(p.Ahead, ahead) {
-					break
-				}
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(time.Second):
-				}
+	}
+	for i := 0; ; i++ {
+		if i == len(blocks) {
+			if more == nil {
+				return nil
+			}
+			// A model is paid to write what comes next, so not long before it is due.
+			if err := near(ahead); err != nil {
+				return err
+			}
+			next, err := more(ctx)
+			if err != nil || len(next) == 0 {
+				return err
+			}
+			blocks, i = next, 0
+		}
+		b := blocks[i]
+		for _, s := range pieces(b) {
+			if err := near(max(p.Ahead, ahead)); err != nil {
+				return err
 			}
 			reader := v
 			if s.Quote > 0 {
@@ -440,10 +538,10 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 			j.mu.Lock()
 			if len(words) == s.To-s.From {
 				for i, w := range words {
-					j.marks = append(j.marks, Mark{b.N, s.From + i, s.From + i + 1, made + w[0], made + w[1]})
+					j.marks = append(j.marks, Mark{b.N, b.At, s.From + i, s.From + i + 1, made + w[0], made + w[1]})
 				}
 			} else {
-				j.marks = append(j.marks, Mark{b.N, s.From, s.To, made, made + dur})
+				j.marks = append(j.marks, Mark{b.N, b.At, s.From, s.To, made, made + dur})
 			}
 			j.mu.Unlock()
 			if err := write(pcm); err != nil {
@@ -454,7 +552,6 @@ func (p *Player) feed(ctx context.Context, j *Job, out io.Writer, blocks []Block
 			return err
 		}
 	}
-	return nil
 }
 
 // Decode turns any audio a service sends into cached-speech samples.

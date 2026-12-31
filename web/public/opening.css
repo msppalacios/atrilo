@@ -1,0 +1,7 @@
+/* Shown until the app has arrived, which can take a while away from home. */
+html{background:#000}
+.opening{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#99968f;font:15px/1.4 system-ui,sans-serif;animation:opening .4s .35s backwards}
+.opening i{width:120px;height:2px;border-radius:1px;background:linear-gradient(90deg,transparent,#f1efeb,transparent) 0/60% 100% no-repeat rgba(255,255,255,.12);animation:passing 1.4s ease-in-out infinite}
+@keyframes opening{from{opacity:0}}
+@keyframes passing{from{background-position:-150% 0}to{background-position:250% 0}}
+@media (prefers-reduced-motion:reduce){.opening i{animation:none}}

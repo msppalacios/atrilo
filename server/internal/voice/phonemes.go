@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // espeak finds espeak-ng, which works out pronunciation: the one next to the
@@ -53,8 +54,22 @@ func beside(dir string) string {
 	return p
 }
 
-// runEspeak turns each line (which must hold no punctuation) into one line of IPA.
-func runEspeak(ctx context.Context, lines []string, lang string) ([]string, error) {
+// runEspeak turns each line (which must hold no punctuation) into one line of
+// IPA. It takes milliseconds: one that has not answered in seconds is replaced.
+func runEspeak(ctx context.Context, lines []string, lang string) (got []string, err error) {
+	for range 2 {
+		once, cancel := context.WithTimeout(ctx, 6*time.Second)
+		got, err = askEspeak(once, lines, lang)
+		late := once.Err() != nil
+		cancel()
+		if err == nil || !late || ctx.Err() != nil {
+			break
+		}
+	}
+	return got, err
+}
+
+func askEspeak(ctx context.Context, lines []string, lang string) ([]string, error) {
 	bin, err := espeak()
 	if err != nil {
 		return nil, err
@@ -64,6 +79,8 @@ func runEspeak(ctx context.Context, lines []string, lang string) ([]string, erro
 	if bin == shipped() {
 		cmd.Env = append(os.Environ(), "ESPEAK_DATA_PATH="+filepath.Dir(bin))
 	}
+	// A pipe held open by something else does not hold this up.
+	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError

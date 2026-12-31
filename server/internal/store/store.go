@@ -90,7 +90,10 @@ func Open(dir string) (*Store, error) {
 		"reading_days ADD COLUMN book_id INTEGER NOT NULL DEFAULT 0",
 		"users ADD COLUMN photo BLOB",
 		"users ADD COLUMN photo_at INTEGER NOT NULL DEFAULT 0",
-		"books ADD COLUMN was TEXT NOT NULL DEFAULT ''", // title and author before the first change
+		"books ADD COLUMN was TEXT NOT NULL DEFAULT ''",          // title and author before the first change
+		"underlines ADD COLUMN short INTEGER NOT NULL DEFAULT 0", // words of the book in short
+		"sent ADD COLUMN short INTEGER NOT NULL DEFAULT 0",
+		"reading_days ADD COLUMN goal INTEGER NOT NULL DEFAULT 0", // minutes aimed for that day
 		"echoes ADD COLUMN note TEXT NOT NULL DEFAULT ''",
 	} {
 		if _, err := db.Exec("ALTER TABLE " + c); err != nil && !strings.Contains(err.Error(), "duplicate column") {

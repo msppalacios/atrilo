@@ -34,4 +34,17 @@
     align-items: center;
     gap: 10px;
   }
+  /* On a phone, wide controls go under their words. */
+  @media (max-width: 560px) {
+    .setting {
+      flex-wrap: wrap;
+      gap: 12px 24px;
+    }
+    .setting > div:first-child {
+      flex: 1 1 200px;
+    }
+    .control {
+      max-width: 100%;
+    }
+  }
 </style>

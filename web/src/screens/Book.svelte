@@ -2,14 +2,14 @@
   import { looks, spacing, spacings } from '../lib/looks'
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, RotateCcw, List, MessageCircle, PenLine, PanelRight, Share2, StickyNote, Sun, SunDim } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, Highlighter, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim, X } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
-  import { play, player, restart } from '../lib/player.svelte'
+  import { play, player, prepare, restart } from '../lib/player.svelte'
   import { back, go, route } from '../lib/router.svelte'
   import { oops, say } from '../lib/toast.svelte'
-  import type { Block, FullBook, Kept, Line, Person } from '../lib/types'
+  import type { Block, Bookmark as Mark, FullBook, Kept, Line, Person, Short } from '../lib/types'
   import Chat from '../ui/Chat.svelte'
   import KeptList from '../ui/KeptList.svelte'
   import Passage from '../ui/Passage.svelte'
@@ -28,14 +28,16 @@
   let sheet = $state<'' | 'look' | 'chapters' | 'more' | 'note' | 'who'>('')
   let cast = $state(false) // character voices are on for this book
   let speakers = $state<{ block: number; lines: Line[]; people: Person[] } | null>(null)
-  let selection = $state<{ block: number; text: string; y: number; u?: number } | null>(null)
+  let selection = $state<{ block: number; line: number; text: string; y: number; u?: number } | null>(null)
   let note = $state('')
   let noteFor = $state(0)
-  let draft = $state('')
+  let draft = $state({ text: '' }) // a new object each time, so the same words can be asked twice
   let sharing = $state<Kept | null>(null)
-  let short = $state(false)
-  let summary = $state('')
-  let shortening = $state(false)
+  let short = $state(false) // the whole book is read in short
+  let brief = $state<Short[] | null>(null) // this chapter in short
+  let marks = $state<Mark[]>([])
+  let view = $state({ first: 0, last: 0 }) // blocks on the screen
+  let panel = $state<'chapters' | 'marks'>('chapters')
   let split = $state(matchMedia('(min-width: 1100px)').matches)
   let wide = $state(matchMedia('(min-width: 1100px)').matches)
   let article = $state<HTMLElement>()
@@ -52,9 +54,19 @@
   async function load() {
     try {
       const b = await get<FullBook>(`/books/${id}`)
-      const wanted = route.hash ? Number(route.hash.slice(1)) : b.position
-      at = wanted
+      // #120 is a block of the book, #s3002 a paragraph of a chapter in short.
+      const kept = /^#s(\d+)$/.exec(route.hash)
+      if (kept) b.short = !b.fiction
+      short = !!b.short && wants.chat && app.settings.short !== 'no'
+      b.short = short
       book = b
+      if (kept && short) {
+        await open(Math.floor(Number(kept[1]) / 1000), undefined, Number(kept[1]))
+        return
+      }
+      const wanted = route.hash && !kept ? Number(route.hash.slice(1)) : b.position
+      at = wanted
+      prepare(b, wanted)
       await open((b.chapters.findLast((c) => c.first <= wanted) ?? b.chapters[0]).n, wanted)
       // Opening a book puts it first in the library.
       put(`/books/${id}/position`, { block: wanted }).catch(() => {})
@@ -87,11 +99,39 @@
     restart()
   }
 
-  async function open(chapter: number, block?: number) {
+  // Chapters in short already asked for, so each is asked for once.
+  const briefs = new Map<number, Promise<Short[]>>()
+  function inShort(chapter: number) {
+    let b = briefs.get(chapter)
+    if (!b) {
+      b = post<{ blocks: Short[] }>(`/books/${id}/chapters/${chapter}/summary`).then((r) => r.blocks)
+      b.catch(() => briefs.delete(chapter))
+      briefs.set(chapter, b)
+    }
+    return b
+  }
+
+  // Shows a chapter at a block, or at a paragraph of it in short.
+  async function open(chapter: number, block?: number, line?: number) {
     n = chapter
-    short = false
-    summary = ''
+    brief = null
+    selection = null
     blocks = await get<Block[]>(`/books/${id}/chapters/${chapter}`)
+    if (n !== chapter) return
+    if (short) {
+      scrollTo(0, 0)
+      try {
+        const b = await inShort(chapter)
+        if (n !== chapter) return
+        brief = b
+        if (line !== undefined) block = b.find((p) => p.n === line)?.at
+        else if (block !== undefined && block !== Infinity) block = b.findLast((p) => p.at <= block!)?.at
+      } catch (e) {
+        if (n !== chapter) return
+        oops(e)
+        if (book!.short) shorten(false, false)
+      }
+    }
     await tick()
     const first = book!.chapters[chapter]?.first
     if (paged) {
@@ -109,17 +149,22 @@
       }
     } else if (block !== undefined && block > first) article?.querySelector(`[data-n="${block}"]`)?.scrollIntoView({ block: 'start' })
     else scrollTo(0, 0)
+    if (block === undefined) remember(first ?? 0)
+    survey()
   }
 
   let chapter = $derived(book?.chapters.find((c) => c.n === n))
   // A heading that only repeats the chapter's title is shown once, as the title.
   let titled = $derived(blocks[0]?.kind === 'h' && blocks[0].text === chapter?.title ? blocks[0] : null)
-  let underlines = $derived(kept.filter((k) => k.book === id && k.kind === 'underline'))
+  let underlines = $derived(kept.filter((k) => k.book === id && k.kind === 'underline' && !!k.short === short))
   let speaking = $derived(player.book?.id === id && player.block >= 0 && player.to >= 0 ? player.block : -1)
+  let line = $derived(speaking >= 0 ? player.line : -1)
+  let said = $derived(line >= 0 ? { from: player.from, to: player.to } : null)
 
   // Follow the voice: turn to its chapter and keep its paragraph in view.
   $effect(() => {
     const b = speaking
+    const l = line
     if (b < 0) return
     untrack(() => {
       const c = book?.chapters.findLast((c) => c.first <= b)
@@ -129,7 +174,10 @@
         open(c.n, b).catch(oops)
         return
       }
-      const el = article?.querySelector(`[data-n="${b}"]`)
+      // Halfway through a chapter in short, the next one is made ready.
+      if (short && c && c.n < book!.chapters.length - 1 && b > c.first + c.count / 2) inShort(c.n + 1).catch(() => {})
+      const el = article?.querySelector(`[data-line="${l}"]`)
+      survey()
       if (!el) return
       if (paged) return void (page = pageOf(el as HTMLElement))
       const r = el.getBoundingClientRect()
@@ -142,6 +190,7 @@
   function scrolled() {
     selection = null
     if (paged || (tab !== 'read' && !wide)) return
+    survey()
     clearTimeout(timer)
     timer = setTimeout(() => {
       if (player.playing || !article) return
@@ -149,23 +198,63 @@
       if (!top || !book) return
       const block = Number(top.dataset.n)
       if (block === at) return
-      at = block
-      book.position = block
-      put(`/books/${id}/position`, { block }).catch(() => {})
+      remember(block)
     }, 600)
   }
+
+  // Which blocks are on the screen, for the bookmark.
+  function survey() {
+    if (!article) return
+    const on = [...article.querySelectorAll<HTMLElement>('[data-n]')].filter((e) => {
+      const r = e.getBoundingClientRect()
+      return paged ? pageOf(e) === page : r.bottom > 110 && r.top < innerHeight - 150
+    })
+    const first = Number(on[0]?.dataset.n ?? at)
+    const last = Number(on.at(-1)?.dataset.n ?? first)
+    if (first !== view.first || last !== view.last) view = { first, last }
+  }
+
+  // Time on a page counts as reading while the reader is there.
+  let stirred = Date.now()
+  $effect(() => {
+    const stir = () => (stirred = Date.now())
+    const kinds = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll'] as const
+    for (const k of kinds) addEventListener(k, stir, { passive: true })
+    const beat = setInterval(() => {
+      if (document.hidden || player.playing || !book || Date.now() - stirred > 180_000) return
+      put(`/books/${id}/position`, { block: at }).catch(() => {})
+    }, 60_000)
+    return () => {
+      clearInterval(beat)
+      for (const k of kinds) removeEventListener(k, stir)
+    }
+  })
+
+  const loadMarks = () => get<Mark[]>(`/books/${id}/bookmarks`).then((m) => (marks = m)).catch(() => {})
+  untrack(loadMarks)
+  let here = $derived(marks.filter((m) => m.block >= view.first && m.block <= view.last))
+  async function bookmark() {
+    try {
+      if (here.length) await Promise.all(here.map((m) => del(`/bookmarks/${m.id}`)))
+      else await post(`/books/${id}/bookmarks`, { block: view.first })
+      await loadMarks()
+    } catch (e) {
+      oops(e)
+    }
+  }
+  const unmark = (m: Mark) => del(`/bookmarks/${m.id}`).then(loadMarks, oops)
 
   function selected() {
     const s = getSelection()
     const text = s?.toString().replace(/\s+/g, ' ').trim()
     if (!s || !text || s.rangeCount === 0) return void (selection = null)
-    const of = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-n]')
+    const of = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-line]')
     const a = of(s.anchorNode)
-    if (!a || a !== of(s.focusNode) || !article?.contains(a) || short) return void (selection = null)
+    if (!a || a !== of(s.focusNode) || !article?.contains(a)) return void (selection = null)
     const rect = s.getRangeAt(0).getBoundingClientRect()
     const words = wholeWords(a.textContent ?? '', text)
-    const block = Number(a.dataset.n)
-    selection = { block, text: words, y: rect.bottom, u: underlines.find((u) => u.block === block && u.text.includes(words))?.id }
+    const line = Number(a.dataset.line)
+    selection = { block: Number(a.dataset.n), line, text: words, y: rect.bottom, u: underlines.find((u) => u.block === line && u.text.includes(words))?.id }
   }
 
   // Pages: the chapter laid out in columns as tall as the screen, one screenful
@@ -186,7 +275,7 @@
 
   // Lay the pages out again when what is on them, or their shape, changes.
   $effect(() => {
-    void [paged, flow, blocks, short, summary, size, lines.id, look, split, wide, underlines.length]
+    void [paged, flow, blocks, short, brief, size, lines.id, look, split, wide, underlines.length]
     untrack(() => tick().then(() => document.fonts.ready).then(measure))
   })
 
@@ -204,6 +293,7 @@
     }
     page = to
     keepPlace()
+    survey()
   }
 
   // The place kept is the first paragraph that starts on this page.
@@ -218,6 +308,16 @@
     at = block
     book.position = block
     put(`/books/${id}/position`, { block }).catch(() => {})
+    prepare(book, block, 1500)
+  }
+
+  // Goes to a place in the book, whichever chapter it is in.
+  const visit = (block: number) => {
+    at = block
+    if (book) book.position = block
+    put(`/books/${id}/position`, { block }).catch(() => {})
+    if (book) prepare(book, block, 800)
+    return open((book!.chapters.findLast((c) => c.first <= block) ?? book!.chapters[0]).n, block).catch(oops)
   }
 
   const turning = () => paged && tab === 'read' && !sheet && !sharing
@@ -252,7 +352,7 @@
     if ((e.target as HTMLElement).closest('button, a')) return
     const word = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')
     const k = word && underlines.find((u) => u.id === Number(word.dataset.u))
-    if (word && k) selection = { block: k.block, text: k.text, y: word.getBoundingClientRect().bottom, u: k.id }
+    if (word && k) selection = { block: Number(word.closest<HTMLElement>('[data-n]')?.dataset.n), line: k.block, text: k.text, y: word.getBoundingClientRect().bottom, u: k.id }
     else if (selection || marked) selection = null
     else if (paged && e.clientX < article!.getBoundingClientRect().left + article!.clientWidth * 0.25) turn(-1)
     else if (paged && e.clientX > article!.getBoundingClientRect().right - article!.clientWidth * 0.25) turn(1)
@@ -303,7 +403,7 @@
     if (!s || !book) return
     try {
       // Words already underlined keep their underline and its note.
-      const made = s.u ? { id: s.u } : await post<{ id: number }>('/underlines', { book: id, block: s.block, text: s.text })
+      const made = s.u ? { id: s.u } : await post<{ id: number }>('/underlines', { book: id, block: s.line, text: s.text, short })
       getSelection()?.removeAllRanges()
       selection = null
       await reloadKept()
@@ -319,7 +419,7 @@
 
   function askAbout() {
     if (!selection) return
-    draft = `What does this mean: “${selection.text}”`
+    draft = { text: `What does this mean: “${selection.text}”` }
     getSelection()?.removeAllRanges()
     selection = null
     if (wide) split = true
@@ -332,20 +432,17 @@
     reloadKept()
   }
 
-  async function shorten(on: boolean) {
+  // Reads the whole book in short from here on, or in full again. A voice
+  // reading along goes on from the same place.
+  async function shorten(on: boolean, load = true) {
     short = on
-    scrollTo(0, 0)
-    if (!on || summary || shortening) return
-    shortening = true
-    const asked = n
-    try {
-      const out = await post<{ text: string }>(`/books/${id}/chapters/${asked}/summary`)
-      if (n === asked) summary = out.text
-    } catch (e) {
-      oops(e)
-      short = false
-    } finally {
-      shortening = false
+    if (!book) return
+    book.short = on
+    put(`/books/${id}/reading`, { short: on ? 'yes' : '' }).catch(oops)
+    if (load) await open(n, Math.max(at, chapter?.first ?? 0)).catch(oops)
+    if (player.book?.id === id) {
+      player.book.short = short
+      restart()
     }
   }
 
@@ -383,9 +480,10 @@
         {/if}
         <div class="right">
           {#if (wide && tab !== 'kept') || tab === 'read'}
-            <button class="rnd gl" aria-label="Chapters" onclick={() => (sheet = 'chapters')}><List size={20} /></button>
+            <button class="rnd gl" aria-label="Chapters and bookmarks" title="Chapters" onclick={() => ((panel = 'chapters'), (sheet = 'chapters'))}><List size={20} /></button>
             <button class="rnd gl" aria-label="How the page looks" onclick={() => (sheet = 'look')}><ALargeSmall size={20} /></button>
-            {#if wide}<button class="rnd gl" aria-label="Kept in this book" onclick={() => show('kept')}><Bookmark size={20} /></button>{/if}
+            <button class="rnd gl" aria-label={here.length ? 'Remove the bookmark' : 'Bookmark this page'} title="Bookmark" aria-pressed={!!here.length} onclick={bookmark}><Bookmark size={20} fill={here.length ? 'currentColor' : 'none'} /></button>
+            {#if wide}<button class="rnd gl" aria-label="Kept in this book" title="Kept" onclick={() => show('kept')}><Quote size={20} /></button>{/if}
             {#if wide && wants.chat}<button class="rnd gl" aria-label={split ? 'Hide chat' : 'Show chat'} onclick={() => (split = !split)}><PanelRight size={20} /></button>{/if}
           {:else if tab === 'chat'}
             <button class="rnd gl" aria-label="More" onclick={() => (sheet = 'more')}><Ellipsis size={20} /></button>
@@ -402,7 +500,7 @@
           <div class="flow" bind:this={flow} onloadcapture={measure} style={paged ? `transform:translateX(calc(${-page} * (100% + var(--gap))))` : ''}>
           {#if chapter}
             {#if !short && titled}
-              <h1 class="disp" data-n={titled.n}><Passage text={titled.text} underlines={[]} spoken={speaking === titled.n ? { from: player.from, to: player.to } : null} /></h1>
+              <h1 class="disp" data-n={titled.n} data-line={titled.n}><Passage text={titled.text} underlines={[]} spoken={line === titled.n ? said : null} /></h1>
             {:else}
               <h1 class="disp">{chapter.title || book.title}</h1>
             {/if}
@@ -411,22 +509,26 @@
             {/if}
           {/if}
           {#if short}
-            {#if summary}
-              {#each summary.split(/\n{2,}/) as p, i (i)}<p>{p}</p>{/each}
+            {#if brief}
+              {#each brief as p (p.n)}
+                <p class="in" data-n={p.at} data-line={p.n}><Passage text={p.text} underlines={underlines.filter((u) => u.block === p.n)} spoken={line === p.n ? said : null} /></p>
+              {/each}
               <p class="mut lossy">Shortened by a model. Details are lost, and it can be wrong.</p>
             {:else}
-              <p class="mut lossy">Shortening this chapter…</p>
+              <p class="mut lossy waiting" role="status">Shortening this chapter…</p>
             {/if}
           {:else}
             {#each titled ? blocks.slice(1) : blocks as b (b.n)}
               {#if b.kind === 'img'}
                 <img src={under(`/api/books/${id}/img/${b.src}`)} alt={b.text} />
               {:else}
-                <svelte:element this={b.kind === 'h' ? 'h2' : b.kind === 'quote' ? 'blockquote' : 'p'} data-n={b.n} class={b.kind}>
-                  <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n)} spoken={speaking === b.n ? { from: player.from, to: player.to } : null} />
+                <svelte:element this={b.kind === 'h' ? 'h2' : b.kind === 'quote' ? 'blockquote' : 'p'} data-n={b.n} data-line={b.n} class={b.kind}>
+                  <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n)} spoken={line === b.n ? said : null} />
                 </svelte:element>
               {/if}
             {/each}
+          {/if}
+          {#if !short || brief}
             <div class="turn">
               {#if n > 0}<button class="btn g s" onclick={() => open(n - 1).catch(oops)}>Previous chapter</button>{/if}
               {#if n < book.chapters.length - 1}<button class="btn g s" onclick={() => open(n + 1).catch(oops)}>Next chapter</button>
@@ -439,8 +541,8 @@
           <span class="left" aria-live="polite">{pages - page - 1 === 0 ? 'Last page of this chapter' : `${pages - page - 1} ${pages - page - 1 === 1 ? 'page' : 'pages'} left in this chapter`}</span>
         {/if}
         <div class="bottomfade"></div>
-        {#if chapter && wants.voice && !short}
-          <div class="docked"><Player {book} {chapter} block={at} /></div>
+        {#if chapter && wants.voice}
+          <div class="docked"><Player {book} {chapter} block={at} words={short ? brief?.reduce((n, p) => n + p.text.split(' ').length, 0) : undefined} turn={visit} /></div>
         {/if}
       {:else if tab === 'chat'}
         <div class="pad in"><Chat {book} {kept} {draft} changed={reloadKept} /></div>
@@ -459,7 +561,7 @@
       {#if selection.u}
         <button onpointerdown={(e) => e.preventDefault()} onclick={erase}><Eraser size={20} />Remove</button>
       {:else}
-        <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><PenLine size={20} />Underline</button>
+        <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><Highlighter size={20} />Highlight</button>
       {/if}
       <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('note')}><StickyNote size={20} />Note</button>
       {#if wants.chat}<button onpointerdown={(e) => e.preventDefault()} onclick={askAbout}><MessageCircle size={20} />Ask</button>{/if}
@@ -507,13 +609,28 @@
       </label>
     </Sheet>
   {:else if sheet === 'chapters'}
-    <Sheet close={() => (sheet = '')} title="Chapters" kind="side">
-      {#each book.chapters as c (c.n)}
-        <button class="row" onclick={() => ((sheet = ''), show('read'), (at = c.first), open(c.n).catch(oops), player.playing && play(book!, c.first))}>
-          <span class="grow">{c.title || `Chapter ${c.n + 1}`}</span>
-          {#if c.n === n}<span class="tag">Here</span>{/if}
-        </button>
-      {/each}
+    <Sheet close={() => (sheet = '')} kind="side" label="Chapters and bookmarks">
+      <div class="lists" role="tablist">
+        <button role="tab" class="disp" class:on={panel === 'chapters'} aria-selected={panel === 'chapters'} onclick={() => (panel = 'chapters')}>Chapters</button>
+        <button role="tab" class="disp" class:on={panel === 'marks'} aria-selected={panel === 'marks'} onclick={() => (panel = 'marks')}>Bookmarks</button>
+      </div>
+      {#if panel === 'chapters'}
+        {#each book.chapters as c (c.n)}
+          <button class="row" onclick={() => ((sheet = ''), show('read'), visit(c.first), player.playing && play(book!, c.first))}>
+            <span class="grow">{c.title || `Chapter ${c.n + 1}`}</span>
+            {#if c.n === n}<span class="tag">Here</span>{/if}
+          </button>
+        {/each}
+      {:else}
+        {#each marks as m (m.id)}
+          <div class="row">
+            <button class="grow place" onclick={() => ((sheet = ''), show('read'), visit(m.block))}><span class="lit">{m.text}</span><small class="mut">{m.chapter}</small></button>
+            <button class="mut off" aria-label="Remove this bookmark" onclick={() => unmark(m)}><X size={18} /></button>
+          </div>
+        {:else}
+          <p class="mut none">Press the bookmark at the top of a page to find it here.</p>
+        {/each}
+      {/if}
     </Sheet>
   {:else if sheet === 'more'}
     <Sheet close={() => (sheet = '')}>
@@ -573,8 +690,16 @@
     top: 0;
     left: 0;
     right: 0;
-    height: calc(var(--top) + 70px);
-    background: linear-gradient(var(--page) 60%, transparent);
+    height: calc(var(--top) + 96px);
+    /* Eased, so that it has no edge where it ends, over pictures too. */
+    background: linear-gradient(
+      var(--page),
+      color-mix(in srgb, var(--page) 88%, transparent) 38%,
+      color-mix(in srgb, var(--page) 62%, transparent) 58%,
+      color-mix(in srgb, var(--page) 30%, transparent) 76%,
+      color-mix(in srgb, var(--page) 9%, transparent) 90%,
+      transparent
+    );
     z-index: 3;
     pointer-events: none;
   }
@@ -610,6 +735,24 @@
   .right {
     display: flex;
     gap: 8px;
+  }
+  /* A phone's width holds the way back, the three pages and three tools. */
+  @media (max-width: 599px) {
+    header,
+    .right {
+      gap: clamp(3px, 1.6vw, 6px);
+    }
+    header .rnd {
+      width: 40px;
+      height: 40px;
+    }
+    header .seg {
+      font-size: clamp(13px, 3.75vw, 14.5px);
+      padding: 3px;
+    }
+    header .seg > button {
+      padding: 7.5px clamp(6px, 2.6vw, 11px);
+    }
   }
   article,
   .pad {
@@ -669,6 +812,50 @@
   .lossy {
     font-family: 'Inter Variable';
     font-size: 14.5px;
+  }
+  .waiting {
+    animation: wait 1.8s ease-in-out infinite;
+  }
+  @keyframes wait {
+    50% {
+      opacity: 0.5;
+    }
+  }
+  .lists {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 8px;
+  }
+  .lists button {
+    font-size: 23px;
+    color: var(--mut);
+    padding: 6px 0;
+    transition: color 0.2s;
+  }
+  .lists button.on {
+    color: var(--fg);
+  }
+  .place {
+    text-align: left;
+  }
+  .place span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .place small {
+    font-size: 13.5px;
+  }
+  .off {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+  }
+  .none {
+    padding: 14px 0;
   }
   .turn {
     display: flex;
@@ -822,18 +1009,6 @@
   }
   .look-strong .lit {
     font-weight: 750;
-  }
-  .sizes .now {
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    font-size: 15px;
-    font-variant-numeric: tabular-nums;
-    opacity: 1;
-  }
-  .sizes .now small {
-    font-size: 12px;
-    color: var(--mut);
   }
   .book.look-strong article {
     font-weight: 650;

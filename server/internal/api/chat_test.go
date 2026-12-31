@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -30,7 +31,7 @@ func TestChatStopsAtTheReadersPlace(t *testing.T) {
 		}
 	}
 	ask := func(position int, shelf string) string {
-		got, err := s.passages(bookRow{ID: id, Blocks: 40, Position: position, Shelf: shelf}, "lighthouse", contextRunes("cloudflare"))
+		got, err := s.passages(context.Background(), bookRow{ID: id, Blocks: 40, Position: position, Shelf: shelf}, "lighthouse", "lighthouse", false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -44,5 +45,23 @@ func TestChatStopsAtTheReadersPlace(t *testing.T) {
 		if !strings.Contains(got, "burned down") {
 			t.Errorf("passages that should reach the end: %s", got)
 		}
+	}
+}
+
+func TestShortKeepsItsPlace(t *testing.T) {
+	blocks := []blockRow{{N: 10, Kind: "h", Text: "One"}, {N: 11, Kind: "img", Src: "1.jpg"}, {N: 12, Kind: "p", Text: strings.Repeat("a ", 200)},
+		{N: 13, Kind: "p", Text: strings.Repeat("b ", 200)}}
+	rows := shortRows(2, strings.Repeat("a ", 100)+"\n\n"+strings.Repeat("b ", 50)+"\n\n"+strings.Repeat("b ", 50), blocks)
+	if len(rows) != 3 || rows[0].N != 2000 || rows[2].N != 2002 {
+		t.Fatalf("%+v", rows)
+	}
+	if rows[0].At != 10 || rows[1].At < 12 || rows[2].At != 13 {
+		t.Errorf("places: %d %d %d", rows[0].At, rows[1].At, rows[2].At)
+	}
+	if got := shortFrom(rows, 13); len(got) == 0 || got[len(got)-1].N != 2002 {
+		t.Errorf("from the end: %+v", got)
+	}
+	if got := shortFrom(rows, 10); len(got) != 3 {
+		t.Errorf("from the start: %+v", got)
 	}
 }

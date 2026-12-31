@@ -42,10 +42,11 @@ type sentRow struct {
 	Title   string `json:"title"`
 	Author  string `json:"author"`
 	Text    string `json:"text"`
+	Short   bool   `json:"short,omitempty"`
 	Created int64  `json:"created"`
 }
 
-// send gives someone a copy of one underline or echo: the words and the book's
+// send gives someone a copy of one highlight or echo: the words and the book's
 // name, never the book.
 func (s *Server) sendKept(w http.ResponseWriter, r *http.Request, u *User) error {
 	var in struct {
@@ -55,6 +56,10 @@ func (s *Server) sendKept(w http.ResponseWriter, r *http.Request, u *User) error
 	}
 	if err := read(w, r, &in); err != nil {
 		return err
+	}
+	short := "0"
+	if in.Kind == "underline" {
+		short = "k.short"
 	}
 	table := map[string]string{"underline": "underlines", "echo": "echoes"}[in.Kind]
 	if table == "" || in.To == u.ID {
@@ -72,8 +77,8 @@ func (s *Server) sendKept(w http.ResponseWriter, r *http.Request, u *User) error
 	if n >= maxSent {
 		return bad("they have too many lines waiting")
 	}
-	res, err := s.Store.DB.Exec(`INSERT INTO sent(from_id, to_id, kind, title, author, text)
-		SELECT ?1, ?2, ?3, b.title, b.author, k.text FROM `+table+` k JOIN books b ON b.id = k.book_id WHERE k.id = ?4 AND k.user_id = ?1`, u.ID, to, in.Kind, in.ID)
+	res, err := s.Store.DB.Exec(`INSERT INTO sent(from_id, to_id, kind, title, author, text, short)
+		SELECT ?1, ?2, ?3, b.title, b.author, k.text, `+short+` FROM `+table+` k JOIN books b ON b.id = k.book_id WHERE k.id = ?4 AND k.user_id = ?1`, u.ID, to, in.Kind, in.ID)
 	if err != nil {
 		return err
 	}
@@ -84,7 +89,7 @@ func (s *Server) sendKept(w http.ResponseWriter, r *http.Request, u *User) error
 }
 
 func (s *Server) received(w http.ResponseWriter, _ *http.Request, u *User) error {
-	rows, err := s.Store.DB.Query(`SELECT x.id, p.name, x.kind, x.title, x.author, x.text, x.created
+	rows, err := s.Store.DB.Query(`SELECT x.id, p.name, x.kind, x.title, x.author, x.text, x.short, x.created
 		FROM sent x JOIN users p ON p.id = x.from_id WHERE x.to_id = ? ORDER BY x.id DESC`, u.ID)
 	if err != nil {
 		return err
@@ -93,7 +98,7 @@ func (s *Server) received(w http.ResponseWriter, _ *http.Request, u *User) error
 	list := []sentRow{}
 	for rows.Next() {
 		var x sentRow
-		if err := rows.Scan(&x.ID, &x.From, &x.Kind, &x.Title, &x.Author, &x.Text, &x.Created); err != nil {
+		if err := rows.Scan(&x.ID, &x.From, &x.Kind, &x.Title, &x.Author, &x.Text, &x.Short, &x.Created); err != nil {
 			return err
 		}
 		list = append(list, x)
@@ -126,7 +131,7 @@ func (s *Server) wantSent(w http.ResponseWriter, r *http.Request, u *User) error
 	} else if err != nil {
 		return err
 	}
-	source := "From " + from + "’s " + map[string]string{"underline": "Underline", "echo": "Echo"}[kind]
+	source := "From " + from + "’s " + map[string]string{"underline": "Highlight", "echo": "Echo"}[kind]
 	// lower() covers ASCII only, which is enough to not list a book twice.
 	if _, err := s.Store.DB.Exec(`INSERT INTO wants(user_id, title, author, source) SELECT ?1, ?2, ?3, ?4
 		WHERE NOT EXISTS (SELECT 1 FROM wants WHERE user_id = ?1 AND lower(title) = lower(?2))

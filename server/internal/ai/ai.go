@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -255,13 +256,68 @@ func (s Service) Chat(ctx context.Context, msgs []Message, emit func(string)) (s
 type Option struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Plan is "free" where the provider lets anyone use it without paying,
+	// "paid" where it does not, and empty where that is not known.
+	Plan string `json:"plan,omitempty"`
+	Pick bool   `json:"pick,omitempty"` // the one to start with
+}
+
+// What the providers' own pages said at the end of 2026. A model in neither
+// list is shown without a mark.
+var (
+	free = map[string][]string{
+		"google": {"gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash-lite"},
+		"groq":   {"openai/gpt-oss-120b", "qwen/qwen3.8-27b"},
+	}
+	paid = map[string][]string{
+		"google": {"gemini-4-carbon", "gemini-4-neon", "gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools"},
+	}
+	// The one to start with: free where there is one.
+	first = map[string]string{"google": "gemini-3.8-flash", "groq": "openai/gpt-oss-120b", "cloudflare": CloudflareModel}
+)
+
+func (s Service) plan(id, prompt, completion string) string {
+	switch s.Provider {
+	case "ollama", "lmstudio":
+		return "free"
+	case "openai", "anthropic":
+		return "paid"
+	case "openrouter":
+		if prompt == "" {
+			return ""
+		}
+		// Its routers say -1: what they cost depends on where they lead.
+		if in, err := strconv.ParseFloat(prompt, 64); err != nil || in != 0 {
+			return "paid"
+		}
+		if out, err := strconv.ParseFloat(completion, 64); err != nil || out != 0 {
+			return "paid"
+		}
+		return "free"
+	case "cloudflare":
+		if cloudflarePaid[id] {
+			return "paid"
+		}
+		return "free"
+	}
+	switch {
+	case slices.Contains(free[s.Provider], id):
+		return "free"
+	case slices.Contains(paid[s.Provider], id):
+		return "paid"
+	}
+	return ""
 }
 
 // OpenAIVoices ships with Atrilo because OpenAI has no endpoint that lists them.
 var OpenAIVoices = []string{"alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse", "marin", "cedar"}
 
-// Models lists what the service offers, where it can say.
-func (s Service) Models(ctx context.Context) ([]Option, error) {
+// Names of models that speak, where a service lists all of its models together.
+var speaks = regexp.MustCompile(`(?i)tts|speech|aura-|kokoro|orpheus`)
+
+// Models lists what the service offers for a job, "chat" or "voice", where it
+// can say: free ones first.
+func (s Service) Models(ctx context.Context, kind string) ([]Option, error) {
 	var path string
 	switch s.Provider {
 	case "elevenlabs":
@@ -284,9 +340,14 @@ func (s Service) Models(ctx context.Context) ([]Option, error) {
 		ID      string `json:"id"`
 		Name    string `json:"name"`
 		ModelID string `json:"model_id"`
+		Speaks  *bool  `json:"can_do_text_to_speech"`
 		Task    struct {
 			Name string `json:"name"`
 		} `json:"task"`
+		Pricing struct {
+			Prompt     string `json:"prompt"`
+			Completion string `json:"completion"`
+		} `json:"pricing"`
 	}
 	var wrapped struct {
 		Data   []item `json:"data"`
@@ -300,43 +361,48 @@ func (s Service) Models(ctx context.Context) ([]Option, error) {
 	}
 	out := []Option{}
 	for _, m := range list {
-		o := Option{m.ID, m.Name}
+		o := Option{ID: m.ID, Name: m.Name}
 		if m.ModelID != "" {
 			o.ID = m.ModelID
 		}
-		if s.Provider == "cloudflare" {
-			o.ID = m.Name
-			if m.Task.Name != "" && m.Task.Name != "Text Generation" {
+		switch s.Provider {
+		case "cloudflare":
+			o.ID, o.Name = m.Name, strings.TrimPrefix(m.Name, "@cf/")
+			if kind == "chat" && m.Task.Name != "" && m.Task.Name != "Text Generation" {
 				continue
 			}
+		case "google":
+			o.ID = strings.TrimPrefix(o.ID, "models/")
 		}
 		if o.Name == "" {
 			o.Name = o.ID
 		}
-		if o.ID == "" || notChat.MatchString(o.ID) {
+		switch {
+		case o.ID == "":
+			continue
+		case kind == "chat" && notChat.MatchString(o.ID):
+			continue
+		case kind == "voice" && m.Speaks != nil && !*m.Speaks, kind == "voice" && m.Speaks == nil && !speaks.MatchString(o.ID):
 			continue
 		}
-		if s.Provider == "cloudflare" {
-			o.Name = strings.TrimPrefix(o.ID, "@cf/")
-			switch {
-			case o.ID == CloudflareModel:
-				o.Name += " (suggested, free plan)"
-			case cloudflarePaid[o.ID]:
-				o.Name += " (paid plan)"
-			}
+		if kind == "chat" {
+			o.Plan = s.plan(o.ID, m.Pricing.Prompt, m.Pricing.Completion)
+			o.Pick = o.ID == first[s.Provider]
 		}
 		out = append(out, o)
 	}
-	// The suggested one first.
-	slices.SortStableFunc(out, func(a, b Option) int {
+	rank := func(o Option) int {
 		switch {
-		case a.ID == CloudflareModel:
-			return -1
-		case b.ID == CloudflareModel:
+		case o.Pick:
+			return 0
+		case o.Plan == "free":
 			return 1
+		case o.Plan == "":
+			return 2
 		}
-		return 0
-	})
+		return 3
+	}
+	slices.SortStableFunc(out, func(a, b Option) int { return rank(a) - rank(b) })
 	return out, nil
 }
 
@@ -365,13 +431,13 @@ func (s Service) Voices(ctx context.Context) ([]Option, error) {
 		}
 		out := []Option{}
 		for _, v := range list.Voices {
-			out = append(out, Option{v.ID, v.Name})
+			out = append(out, Option{ID: v.ID, Name: v.Name})
 		}
 		return out, nil
 	}
 	out := []Option{}
 	for _, n := range names {
-		out = append(out, Option{n, strings.ToUpper(n[:1]) + n[1:]})
+		out = append(out, Option{ID: n, Name: strings.ToUpper(n[:1]) + n[1:]})
 	}
 	return out, nil
 }

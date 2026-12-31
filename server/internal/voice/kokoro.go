@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 
 	ort "github.com/shota3506/onnxruntime-purego/onnxruntime"
 )
@@ -30,6 +32,7 @@ type engine struct {
 	session *ort.Session
 	vocab   map[rune]int64
 	styles  map[string][]float32
+	at      atomic.Value // what the sentence under way waits for, for the log
 }
 
 func open(dir string) (*engine, error) {
@@ -62,6 +65,9 @@ func open(dir string) (*engine, error) {
 	threads := min(max(1, runtime.NumCPU()-1), 16)
 	if os.Getenv("ATRILO_VOICE_EASY") != "" {
 		threads = max(1, runtime.NumCPU()/4)
+	}
+	if n, err := strconv.Atoi(os.Getenv("ATRILO_VOICE_THREADS")); err == nil && n > 0 {
+		threads = n
 	}
 	e.session, err = e.rt.NewSession(e.env, filepath.Join(dir, "model.onnx"), &ort.SessionOptions{IntraOpNumThreads: threads})
 	return e, err
@@ -96,6 +102,7 @@ func (e *engine) say(ctx context.Context, text, id string, speed float64) ([]flo
 		lang = "en-gb"
 	}
 	fields := strings.Fields(text)
+	e.at.Store("espeak-ng")
 	ipa, err := phonemize(ctx, text, lang)
 	if err != nil {
 		return nil, nil, err
@@ -136,6 +143,14 @@ func (e *engine) say(ctx context.Context, text, id string, speed float64) ([]flo
 	at := min(len(ids), len(style)/256-1) * 256
 
 	tokens := append(append([]int64{0}, ids...), 0)
+	speeds := []float32{float32(speed)}
+	// The engine reads these where they lie, and Go cannot see that it does.
+	// Unpinned, their memory can be reused in the middle of a sentence.
+	var pins runtime.Pinner
+	defer pins.Unpin()
+	pins.Pin(&tokens[0])
+	pins.Pin(&style[at])
+	pins.Pin(&speeds[0])
 	inputs := map[string]*ort.Value{}
 	defer func() {
 		for _, v := range inputs {
@@ -150,9 +165,10 @@ func (e *engine) say(ctx context.Context, text, id string, speed float64) ([]flo
 	if inputs["style"], err = ort.NewTensorValue(e.rt, style[at:at+256], []int64{1, 256}); err != nil {
 		return nil, nil, err
 	}
-	if inputs["speed"], err = ort.NewTensorValue(e.rt, []float32{float32(speed)}, []int64{1}); err != nil {
+	if inputs["speed"], err = ort.NewTensorValue(e.rt, speeds, []int64{1}); err != nil {
 		return nil, nil, err
 	}
+	e.at.Store("the model")
 	out, err := e.session.Run(ctx, inputs)
 	if err != nil {
 		return nil, nil, err
@@ -181,6 +197,7 @@ func (e *engine) say(ctx context.Context, text, id string, speed float64) ([]flo
 	for i, d := range durations {
 		edges[i+1] = edges[i] + d*600/SampleRate
 	}
+	e.at.Store("espeak-ng, for the words")
 	solo, err := runEspeak(ctx, soloLines(fields), lang)
 	if err != nil {
 		return nil, nil, err
