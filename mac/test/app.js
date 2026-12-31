@@ -11,6 +11,7 @@
   let beat = performance.now()
   setInterval(() => {
     const now = performance.now()
+    webkit.messageHandlers.app.postMessage('beat')
     if (now - beat > 1000) say('stood still', Math.round(now - beat), 'ms')
     if (now - beat > 3000) fail('the page froze')
     beat = now
