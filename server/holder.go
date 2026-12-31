@@ -6,7 +6,6 @@ package main
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"atrilo/internal/child"
 	"atrilo/internal/store"
 )
 
@@ -55,7 +55,7 @@ func appServers(file string) []int {
 func holders(file string) []int {
 	var out []int
 	if runtime.GOOS == "darwin" {
-		list, _ := exec.Command("/usr/sbin/lsof", "-t", "--", file).Output()
+		list, _ := child.Command("/usr/sbin/lsof", "-t", "--", file).Output()
 		for _, f := range strings.Fields(string(list)) {
 			if pid, err := strconv.Atoi(f); err == nil {
 				out = append(out, pid)
@@ -80,7 +80,7 @@ func holders(file string) []int {
 
 func arguments(pid int) []string {
 	if runtime.GOOS == "darwin" {
-		line, _ := exec.Command("/bin/ps", "-ww", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
+		line, _ := child.Command("/bin/ps", "-ww", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
 		return strings.Fields(string(line))
 	}
 	line, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")

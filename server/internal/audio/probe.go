@@ -7,11 +7,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"atrilo/internal/child"
 )
 
 // Info is the metadata of an audio file.
@@ -41,7 +42,7 @@ func (p *Player) Probe(ctx context.Context, path, format string) (Info, error) {
 	defer cancel()
 	in := []string{"-hide_banner", "-protocol_whitelist", "file", "-f", format, "-i", path}
 	var meta, said bytes.Buffer
-	cmd := exec.CommandContext(ctx, p.ffmpeg, append(in, "-f", "ffmetadata", "pipe:1")...)
+	cmd := child.CommandContext(ctx, p.ffmpeg, append(in, "-f", "ffmetadata", "pipe:1")...)
 	cmd.Stdout, cmd.Stderr = &meta, &said
 	if err := cmd.Run(); err != nil {
 		return info, errors.New("that audio file cannot be read")
@@ -56,7 +57,7 @@ func (p *Player) Probe(ctx context.Context, path, format string) (Info, error) {
 	info.Seconds = float64(h*3600+min*60) + sec
 	parseMetadata(meta.Bytes(), &info)
 	// Most files have no picture, and then this fails.
-	cover, err := exec.CommandContext(ctx, p.ffmpeg, append(append([]string{"-v", "error"}, in...),
+	cover, err := child.CommandContext(ctx, p.ffmpeg, append(append([]string{"-v", "error"}, in...),
 		"-an", "-frames:v", "1", "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1")...).Output()
 	if err == nil {
 		info.Cover = cover
