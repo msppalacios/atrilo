@@ -10,6 +10,7 @@
 <script lang="ts">
   import { Library, MessageCircle, Quote, Search, Waves, X as Shut } from '@lucide/svelte'
   import { go } from '../lib/router.svelte'
+  import { tabsIn, tabsOut } from '../lib/motion'
   import { wants } from '../lib/app.svelte'
 
   import { flushSync, untrack } from 'svelte'
@@ -58,8 +59,8 @@
   })
 </script>
 
-<div class="fade"></div>
-<nav class:searching>
+<div class="fade" in:tabsIn|global out:tabsOut|global></div>
+<nav class:searching in:tabsIn|global out:tabsOut|global>
   <div class="gl bar">
     <div class="tabs" inert={searching}>
       {#if shown >= 0}<i style="width:calc(100% / {tabs.length});transform:translateX({shown * 100}%)"></i>{/if}
@@ -142,7 +143,7 @@
     inset: 0 auto 0 0;
     border-radius: 27px;
     background: var(--sel);
-    transition: transform 0.28s var(--ease-drawer);
+    transition: transform 0.42s cubic-bezier(0.3, 1.25, 0.4, 1);
   }
   a {
     position: relative;
@@ -152,7 +153,10 @@
     align-items: center;
     justify-content: center;
     color: #c4c1bb;
-    transition: color 0.25s;
+    transition: color 0.25s, transform 0.16s var(--ease-out);
+  }
+  a:active {
+    transform: scale(0.88);
   }
   a.on {
     color: var(--fg);
@@ -166,7 +170,7 @@
     flex: 1;
     min-width: 0;
     height: 100%;
-    font-size: 18px;
+    font-size: var(--t-large);
   }
   .context {
     position: relative;

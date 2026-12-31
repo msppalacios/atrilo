@@ -1,6 +1,9 @@
 import type { Book } from './types'
 
 // A narrator reads about this many words a minute.
+/** A file's size, as people say it. */
+export const size = (n: number) => (n < 1e6 ? 'Under 1 MB' : n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`)
+
 export const WPM = 165
 
 export function duration(words: number) {

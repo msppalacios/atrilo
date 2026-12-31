@@ -32,7 +32,7 @@ func (s *Server) plan(ctx context.Context, svc ai.Service) (*ai.Plan, error) {
 	return p, nil
 }
 
-var errSpent = fail{http.StatusPaymentRequired, "this service's limit is used up. To keep using it, turn off Stop at the limit in Settings, Spending"}
+var errSpent = fail{http.StatusPaymentRequired, "this service's limit is used up. To keep using it, turn off Stop at the limit in Settings, Models"}
 
 // use is serviceFor, for work that costs.
 func (s *Server) use(ctx context.Context, u *User, kind string) (ai.Service, error) {

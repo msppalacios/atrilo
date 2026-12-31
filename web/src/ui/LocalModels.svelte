@@ -53,7 +53,7 @@
 <style>
   .which {
     display: block;
-    font-size: 13.5px;
+    font-size: var(--t-small);
     color: var(--mut);
   }
 </style>

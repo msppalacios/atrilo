@@ -170,14 +170,14 @@
     flex: none;
   }
   h3 {
-    font-size: 13px;
+    font-size: var(--t-note);
     font-weight: 500;
     color: var(--mut);
     margin: 14px 8px 4px;
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: var(--t-note);
     color: var(--mut);
     line-height: 1.35;
   }
@@ -188,7 +188,7 @@
   }
   .speeds {
     display: flex;
-    background: rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
     border-radius: 20px;
     padding: 3px;
     margin-bottom: 8px;
@@ -197,7 +197,7 @@
     flex: 1;
     height: 36px;
     border-radius: 17px;
-    font-size: 14.5px;
+    font-size: var(--t-small);
     font-variant-numeric: tabular-nums;
     color: var(--mut);
     transition: background 0.2s, color 0.2s;
@@ -223,7 +223,7 @@
   }
   .voice b {
     display: block;
-    font-size: 19px;
+    font-size: var(--t-large);
     line-height: 1.2;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -245,13 +245,13 @@
     min-height: 50px;
     padding: 6px 10px;
     border-radius: 14px;
-    font-size: 15.5px;
+    font-size: var(--t-label);
   }
   .gap {
     width: 19px;
   }
   .val {
-    font-size: 14.5px;
+    font-size: var(--t-small);
     white-space: nowrap;
   }
   .back {
@@ -264,7 +264,7 @@
   }
   p {
     padding: 4px 8px;
-    font-size: 14.5px;
+    font-size: var(--t-small);
   }
   .hint {
     margin-top: 6px;
@@ -272,7 +272,7 @@
   @media (hover: hover) {
     button.voice:not(.on):hover,
     button.line:hover {
-      background: rgba(255, 255, 255, 0.05);
+      background: color-mix(in srgb, var(--fg) 5%, transparent);
     }
   }
 </style>

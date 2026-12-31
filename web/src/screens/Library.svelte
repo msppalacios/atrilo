@@ -7,6 +7,9 @@
   import { play, prepare } from '../lib/player.svelte'
   import { go, swap } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
+  import { flip } from 'svelte/animate'
+  import { cubicOut } from 'svelte/easing'
+  import { enter, leave } from '../lib/motion'
   import type { Block, Book, FullBook } from '../lib/types'
   import AddBook from '../ui/AddBook.svelte'
   import Avatar from '../ui/Avatar.svelte'
@@ -249,7 +252,7 @@
 {/snippet}
 
 {#if (wide || alone) && app.books && books.length && current}
-  <main class="desk" class:alone>
+  <main class="desk" class:alone in:enter|global out:leave|global>
     <header>
       <!-- One book: the light is the whole screen, on a phone too. More: it is a card. -->
       {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} {tall} />{/key}
@@ -319,7 +322,7 @@
         {/if}
         <ul>
           {#each grid as b (b.id)}
-            <li class="in">
+            <li class="in" animate:flip={{ duration: 420, easing: cubicOut }}>
               <button use:hold={b}>
                 <span class="slot"><Cover book={b} width={148} /></span>
                 <span class="name">{b.title}</span>
@@ -334,7 +337,7 @@
     {/if}
   </main>
 {:else}
-<main>
+<main in:enter|global out:leave|global>
   <header class:empty={!current}>
     {#if current}<Gradient pal={paletteOf(current)} seed={current.id} book={current} {tall} />{/if}
     <div class="inner">
@@ -389,7 +392,7 @@
       {/if}
       <ul>
         {#each shown as b (b.id)}
-          <li class="in">
+          <li class="in" animate:flip={{ duration: 420, easing: cubicOut }}>
             <button use:hold={b}>
               <span class="slot"><Cover book={b} width={107} /></span>
               <span class="name">{b.title}</span>
@@ -499,15 +502,15 @@
     min-width: 0;
   }
   .about h2 {
-    font-size: 34px;
+    font-size: var(--t-title);
     line-height: 1.05;
     overflow-wrap: anywhere;
   }
   .about h2.long {
-    font-size: 28px;
+    font-size: var(--t-sub);
   }
   .about h2.longer {
-    font-size: 23px;
+    font-size: var(--t-head);
   }
   .about p {
     margin-top: 8px;
@@ -527,6 +530,7 @@
   }
   .read {
     height: 48px;
+    font-size: var(--t-text);
     padding: 0 22px;
     border-radius: 24px;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.42);
@@ -536,7 +540,7 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    font-size: 14px;
+    font-size: var(--t-small);
     color: rgba(255, 255, 255, 0.86);
     margin-top: 20px;
   }
@@ -560,7 +564,7 @@
     gap: 18px;
     margin-bottom: 14px;
     overflow-x: auto;
-    font-size: 15px;
+    font-size: var(--t-label);
     font-weight: 500;
   }
   .shelves button {
@@ -568,6 +572,15 @@
     white-space: nowrap;
     padding: 6px 0;
     transition: color 0.2s;
+  }
+  @media (pointer: coarse) {
+    .shelves {
+      gap: 0;
+      margin: -6px -9px 8px;
+    }
+    .shelves button {
+      padding: 12px 9px;
+    }
   }
   .shelves button.on {
     color: var(--fg);
@@ -597,7 +610,7 @@
     max-width: 100%;
   }
   .name {
-    font-size: 14.5px;
+    font-size: var(--t-small);
     font-weight: 500;
     line-height: 1.28;
     margin-top: 11px;
@@ -608,7 +621,7 @@
     overflow: hidden;
   }
   .by {
-    font-size: 13.5px;
+    font-size: var(--t-small);
     margin-top: 3px;
     overflow: hidden;
     white-space: nowrap;
@@ -630,7 +643,7 @@
     justify-content: space-between;
     align-items: center;
     margin-top: 34px;
-    font-size: 14px;
+    font-size: var(--t-small);
   }
   .days div {
     display: flex;
@@ -652,7 +665,7 @@
     max-width: 380px;
   }
   .first h2 {
-    font-size: 36px;
+    font-size: var(--t-title);
   }
   .edit {
     display: grid;
@@ -689,7 +702,7 @@
       grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
     }
     .about h2 {
-      font-size: 52px;
+      font-size: var(--t-hero);
     }
     .at {
       max-width: 520px;
@@ -715,16 +728,16 @@
     flex: 1;
   }
   .hero h2 {
-    font-size: 72px;
+    font-size: var(--t-hero);
     line-height: 1;
     /* Lifts the title off a bright cover's light without dimming it. */
     text-shadow: 0 1px 18px rgba(0, 0, 0, 0.35);
   }
   .hero h2.long {
-    font-size: 48px;
+    font-size: var(--t-long);
   }
   .hero p {
-    font-size: 20px;
+    font-size: var(--t-head);
   }
   .hero .actions {
     gap: 22px;
@@ -732,16 +745,9 @@
     margin-top: 34px;
   }
   .hero .play {
-    width: 60px;
-    height: 60px;
-    border-radius: 30px;
     flex: none;
   }
   .hero .read {
-    height: 60px;
-    padding: 0 32px;
-    border-radius: 30px;
-    font-size: 18px;
     white-space: nowrap;
   }
   .hero .at {
@@ -750,7 +756,7 @@
     flex: 1;
     max-width: 340px;
     margin: 0;
-    font-size: 15.5px;
+    font-size: var(--t-label);
   }
   .hero .bar {
     flex: none;
@@ -768,7 +774,7 @@
     display: flex;
     gap: 34px;
     align-self: stretch;
-    font-size: 19px;
+    font-size: var(--t-large);
     font-weight: 600;
   }
   .tabsrow button {
@@ -781,7 +787,7 @@
     border-color: var(--fg);
   }
   .tabsrow small {
-    font-size: 14px;
+    font-size: var(--t-small);
     font-weight: 500;
     margin-left: 8px;
   }
@@ -795,7 +801,7 @@
   }
   .streak > span:first-child {
     display: grid;
-    font-size: 15px;
+    font-size: var(--t-label);
   }
   .ticks {
     display: flex;
@@ -856,10 +862,10 @@
     flex: 0 1 760px;
   }
   .desk.alone .hero h2 {
-    font-size: clamp(44px, 7vw, 96px);
+    font-size: var(--t-hero);
   }
   .desk.alone .hero h2.long {
-    font-size: clamp(34px, 4vw, 56px);
+    font-size: var(--t-long);
   }
   /* The cover gives way in a low window, so that everything stays in sight. */
   .desk.alone .hero .art :global(:is(img, span)) {
@@ -927,7 +933,7 @@
       margin-bottom: 12px;
     }
     .desk.alone .hero p {
-      font-size: 18px;
+      font-size: var(--t-large);
       margin-top: 6px;
     }
     .desk.alone .hero .quote {
@@ -944,17 +950,8 @@
       margin-top: 22px;
       gap: 12px;
     }
-    .hero .play {
-      width: 54px;
-      height: 54px;
-    }
-    .hero .read {
-      height: 54px;
-      padding: 0 24px;
-      font-size: 17px;
-    }
     .hero .at {
-      font-size: 14px;
+      font-size: var(--t-small);
       gap: 9px;
     }
     .foot {
@@ -966,7 +963,7 @@
     }
     .foot .another {
       gap: 12px;
-      font-size: 15px;
+      font-size: var(--t-label);
     }
     .foot .another small {
       display: none;
@@ -1007,10 +1004,10 @@
       width: clamp(96px, (100dvh - 560px) / 1.65, 230px) !important;
     }
     .desk.alone .hero h2 {
-      font-size: clamp(40px, 12vw, 54px);
+      font-size: var(--t-hero);
     }
     .desk.alone .hero h2.long {
-      font-size: clamp(30px, 8.6vw, 38px);
+      font-size: var(--t-long);
     }
   }
   /* A low screen: the quoted line goes before anything that can be pressed. */

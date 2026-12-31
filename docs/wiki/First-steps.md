@@ -20,7 +20,7 @@ The built-in English voice downloads once (about 130 MB) and needs no account. B
 
 ## 5. Add a chat model
 
-Under **Settings**, then **Services and usage** (on a computer, **Settings > Chat**), pick a service, follow its button to the key page, paste the key and choose **Check**. Then pick a model from the list, where the free ones come first, and save. During setup the services you can use for free are shown first; **More services** shows the rest. See [which are free](Models).
+Under **Settings > Models**, choose **Add**, pick a service, follow its button to the key page, paste the key and choose **Check**. Then pick a model from the list, where the free ones come first, and save. During setup the services you can use for free are shown first; **More services** shows the rest. See [which are free](Models).
 
 ## Your shelf
 

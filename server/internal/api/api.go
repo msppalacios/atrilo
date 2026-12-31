@@ -141,6 +141,7 @@ func (s *Server) Handler() http.Handler {
 	in("GET /api/days", s.days)
 	in("GET /api/reading-days", s.readingDays)
 	owner("GET /api/backup", s.backup)
+	owner("GET /api/backup/about", s.aboutBackup)
 	owner("POST /api/move", s.move)
 	owner("GET /api/move", s.moveProgress)
 	in("GET /api/updates", s.updates)

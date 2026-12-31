@@ -12,6 +12,15 @@ const sample = new Audio()
 /** A name as people write it: services send "luna", or "aura-2-luna-en". */
 export const title = (name: string) => (name === name.toLowerCase() ? name.replace(/(^|[\s_-])\p{L}/gu, (c) => c.toUpperCase()) : name)
 
+/** Voices put out of sight: left out of every list, and never given to a character. */
+export function hidden(set: Record<string, string | undefined>): string[] {
+  try {
+    return JSON.parse(set.hiddenVoices ?? '[]')
+  } catch {
+    return []
+  }
+}
+
 /** The voice these settings choose, and whether it is one of the service's. */
 export function chosenVoice(set: Record<string, string | undefined>, data?: Voices | null) {
   const service = set.useService === 'yes' && !!set.serviceVoice && (!data || !!data.service)
@@ -34,6 +43,10 @@ export function hush() {
   voices.heard = voices.waiting = ''
 }
 sample.addEventListener('ended', hush)
+/** How long the sentence being heard takes, in seconds. */
+export const lasts = () => (sample.duration || 5) / (sample.playbackRate || 1)
+/** What the built-in voices say. */
+export const SENTENCE = 'Call me Ishmael. Some years ago, never mind how long precisely.'
 
 /** Plays a voice's sentence. The built-in ones come with Atrilo, so nothing is
  * downloaded; a service makes its own once. quietly leaves a book that is being

@@ -100,6 +100,16 @@ func TestCharacterVoices(t *testing.T) {
 	if len(cast.People) != 2 || cast.People[0].Name != "Mira" || cast.People[0].Voice != mira {
 		t.Fatalf("cast: %+v", cast.People)
 	}
+	// A hidden voice is given to nobody, and each reader hides their own.
+	hide, _ := json.Marshal([]string{mira})
+	ana.do("PUT", "/api/settings", map[string]string{"hiddenVoices": string(hide)}, 204)
+	json.Unmarshal(ana.do("GET", at+"/cast", nil, 200), &cast)
+	if cast.People[0].Voice == mira || cast.People[1].Voice == mira || cast.People[0].Voice == "" {
+		t.Fatalf("a hidden voice is used: %+v", cast.People)
+	}
+	ana.do("PUT", "/api/settings", map[string]string{"hiddenVoices": strings.Repeat("x", 20_001)}, 400)
+	ana.do("PUT", "/api/settings", map[string]string{"hiddenVoices": "[]"}, 204)
+	json.Unmarshal(ana.do("GET", at+"/cast", nil, 200), &cast)
 	who := json.Number(strconv.FormatInt(cast.People[1].ID, 10))
 	ana.do("PATCH", at+"/cast/"+string(who), map[string]string{"voice": "coral"}, 204)
 	// The reader says the first line is Tom's.

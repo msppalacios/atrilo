@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { at } from '../lib/base'
+  import { colorOf, photoOf } from '../lib/face'
 
   let { name, size = 44, person }: { name: string; size?: number; person?: { id: number; photo?: number } } = $props()
-  const colors = ['#ff8a63', '#7fc4b4', '#d4ee69', '#a9d5f4', '#feb2c4', '#ffcf6b']
-  let color = $derived(colors[[...name].reduce((a, c) => a + c.codePointAt(0)!, 0) % colors.length])
+  let color = $derived(colorOf(name))
 </script>
 
 {#if person?.photo}
-  <img src={at(`/api/people/${person.id}/photo?v=${person.photo}`)} alt="" width={size} height={size} />
+  <img src={photoOf({ id: person.id, photo: person.photo })} alt="" width={size} height={size} />
 {:else}
   <span class="disp" style="width:{size}px;height:{size}px;border-radius:{size / 2}px;background:{color};font-size:{size * 0.44}px">{[...name][0]?.toUpperCase()}</span>
 {/if}
@@ -16,6 +15,7 @@
   img {
     border-radius: 50%;
     flex: none;
+    object-fit: cover;
   }
   span {
     display: flex;

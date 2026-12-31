@@ -2,7 +2,9 @@ package api
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -94,5 +96,46 @@ func TestSamePlace(t *testing.T) {
 	}
 	if got := samePlace(text, audio[:1], 40, 100, 20); got != 50 {
 		t.Errorf("different chapters: %d", got)
+	}
+}
+
+func TestAboutBackup(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Server{Store: st}
+	for _, q := range []string{
+		"INSERT INTO users(id, name, pass, owner) VALUES (1, 'ana', 'x', 1)",
+		"INSERT INTO books(id, user_id, title, author, format, hash, blocks, words, added) VALUES (7, 1, 'T', 'A', 'epub', 'h', 1, 2, 100)",
+		"INSERT INTO underlines(user_id, book_id, block, text, created) VALUES (1, 7, 0, 'old', 100)",
+	} {
+		if _, err := st.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	about := func() (out struct {
+		Bytes, Last int64
+		All, New    struct{ Books, Kept, Chats, Accounts int }
+	}) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		if err := s.aboutBackup(w, nil, &User{ID: 1, Owner: true}); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if a := about(); a.Last != 0 || a.Bytes == 0 || a.All.Books != 1 || a.All.Kept != 1 || a.New != a.All {
+		t.Fatalf("before a backup: %+v", a)
+	}
+	if err := s.backup(httptest.NewRecorder(), nil, &User{ID: 1, Owner: true}); err != nil {
+		t.Fatal(err)
+	}
+	if a := about(); a.Last == 0 || a.New.Books != 0 || a.New.Kept != 0 || a.All.Books != 1 {
+		t.Fatalf("after a backup: %+v", a)
 	}
 }

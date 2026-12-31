@@ -31,10 +31,12 @@ export type Voices = {
   service?: Service; serviceVoices?: Named[]; serviceProblem?: string; expressive?: boolean
 }
 export type Mark = { b: number; a?: number; f: number; t: number; s: number; e: number }
-export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'soundLevel' | 'size' | 'theme' | 'speed' | 'streaks' | 'short' | 'onboarded' | 'spacing' | 'brightness' | 'warnNear' | 'stopAtLimit' | 'turn' | 'goal' | 'mark', string>>
+export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'soundLevel' | 'size' | 'theme' | 'speed' | 'streaks' | 'short' | 'onboarded' | 'spacing' | 'brightness' | 'warnNear' | 'stopAtLimit' | 'turn' | 'goal' | 'mark' | 'hiddenVoices', string>>
 /** Characters sent this month, and what each of the person's keys reports it has left. */
 export type Usage = {
   sent: { name: string; kind: string; amount: number }[]
+  /** The same by day of the month. */
+  days?: { day: number; kind: string; amount: number }[]
   plans: { kind: string; provider: string; used: number; limit: number; unit: 'characters' | 'usd'; resets?: number }[]
 }
 export type Person = { id: number; name: string; about: string; voice: string }

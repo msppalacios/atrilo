@@ -12,7 +12,7 @@
   import Sheet from './Sheet.svelte'
 
   // With query, the words looked for are typed elsewhere.
-  let { kept, books, changed, all = false, query = undefined, narrow = false, went }: { kept: Kept[]; books: Book[]; changed: () => void; all?: boolean; query?: string; /** Beside a page, in a panel. */ narrow?: boolean; went?: (k: Kept) => void } = $props()
+  let { kept, books, changed, all = false, query = undefined, narrow = false, wide = false, went }: { kept: Kept[]; books: Book[]; changed: () => void; all?: boolean; query?: string; /** Beside a page, in a panel. */ narrow?: boolean; /** On a screen of its own: chapters at the side, lines large. */ wide?: boolean; went?: (k: Kept) => void } = $props()
 
   const KINDS = {
     underline: { path: 'underlines', one: 'Highlight', many: 'Highlights', Icon: Highlighter },
@@ -87,15 +87,16 @@
 {/if}
 
 {#each groups as [name, list] (name)}
-  <section class:narrow>
+  <section class:narrow class:full={wide}>
     <h2>{name}</h2>
+    <div class="lines">
     {#each list as k (k.kind + k.id)}
       {@const { Icon, one } = KINDS[k.kind]}
       <article>
         <span class="icon" title={one} style:color={k.kind === 'underline' ? markOf(k.color) : undefined}><Icon size={17} aria-label={one} /></span>
         <div class="what">
           <button class="text" onclick={() => visit(k)} aria-label="{k.kind === 'echo' ? 'Go to the chat' : 'Go to the page'}: {k.text.slice(0, 80)}">
-            <span class="lit" class:mark={k.kind === 'bookmark'}>{k.text}</span>
+            <span data-line-kept="{k.kind}{k.id}" class="lit" class:mark={k.kind === 'bookmark'}>{k.text}</span>
           </button>
           {#if k.note}<p class="note">{k.note}</p>{/if}
           {#if k.short}<span class="tag brief"><FoldVertical size={12} />From the short version</span>{/if}
@@ -103,6 +104,7 @@
         <button class="rnd more" aria-label="Options" aria-haspopup="dialog" onclick={() => (open = k)}><Ellipsis size={19} /></button>
       </article>
     {/each}
+    </div>
   </section>
 {:else}
   <p class="empty">{kept.length ? 'Nothing here says that.' : 'Lines you highlight, pages you bookmark and answers you keep show up here.'}</p>
@@ -127,7 +129,7 @@
   </Sheet>
 {/if}
 {#if sharing}
-  <ShareCard kept={sharing} book={bookOf(sharing)} close={() => (sharing = null)} />
+  <ShareCard kept={sharing} from={[...document.querySelectorAll<HTMLElement>(`[data-line-kept="${sharing.kind}${sharing.id}"]`)]} book={bookOf(sharing)} close={() => (sharing = null)} />
 {/if}
 
 <style>
@@ -155,7 +157,7 @@
   .find input {
     flex: 1;
     min-width: 0;
-    font-size: 16px;
+    font-size: var(--t-text);
     color: var(--fg);
     appearance: none;
   }
@@ -166,14 +168,14 @@
     min-width: 0;
     max-width: 220px;
     padding: 0 14px;
-    font-size: 15px;
+    font-size: var(--t-label);
   }
   section {
     padding-top: 14px;
   }
   h2 {
     padding: 8px 0;
-    font-size: 14.5px;
+    font-size: var(--t-small);
     font-weight: 500;
     color: var(--mut);
   }
@@ -204,7 +206,7 @@
     user-select: text;
   }
   .text span {
-    font-size: 18.5px;
+    font-size: var(--t-large);
     line-height: 30px;
   }
   .mark {
@@ -217,7 +219,7 @@
   }
   .note {
     margin-top: 6px;
-    font-size: 15px;
+    font-size: var(--t-label);
     color: #d8d5cf;
   }
   .brief {
@@ -245,11 +247,47 @@
       flex-wrap: nowrap;
     }
     section:not(.narrow) .text span {
-      font-size: 20px;
+      font-size: var(--t-head);
       line-height: 32px;
     }
     section:not(.narrow) .icon {
       height: 32px;
+    }
+  }
+  @media (min-width: 900px) {
+    /* The chapter stays in view beside its lines. */
+    section.full {
+      display: grid;
+      grid-template-columns: minmax(180px, 0.28fr) 1fr;
+      gap: 56px;
+      padding: 0 0 56px;
+    }
+    .full h2 {
+      position: sticky;
+      top: 28px;
+      align-self: start;
+      padding: 8px 0;
+      font-size: var(--t-text);
+      line-height: 1.4;
+    }
+    section.full article {
+      padding: 0 0 26px;
+      border: 0;
+      contain-intrinsic-size: auto 150px;
+    }
+    section.full .text span {
+      font-size: var(--t-head);
+      line-height: 32px;
+    }
+    section.full .icon {
+      height: 32px;
+    }
+    .full .what {
+      max-width: 1100px;
+    }
+    .full .note {
+      font-size: var(--t-text);
+      margin-top: 12px;
     }
   }
 </style>
