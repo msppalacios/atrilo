@@ -54,6 +54,7 @@
         const input = document.querySelector('input[type=file][multiple]'); const d = new DataTransfer()
         d.items.add(new File([Uint8Array.from(atob(window.__epub), (c) => c.charCodeAt(0))], 'book.epub', { type: 'application/epub+zip' }))
         input.files = d.files; input.dispatchEvent(new Event('change', { bubbles: true })); say('book given'); continue }
+      if ((b = button(/^(Turn on|Set up|Use on your phone|Connect)/)) && !window.__on) { window.__on = 1; press(b); await sleep(8); continue }
       if (button(/^Sign in to Tailscale/) && !window.__link) { window.__link = 1; say('phone', document.querySelector('.phone').innerText.replace(/\n/g, ' ')) }
       if ((b = button(/^(Not now|Skip|Continue)$/))) { press(b); continue }
       if (i % 40 === 39) say('at', document.body.innerText.slice(0, 200).replace(/\n/g, ' | '))
