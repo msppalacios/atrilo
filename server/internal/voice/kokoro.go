@@ -143,6 +143,14 @@ func (e *engine) say(ctx context.Context, text, id string, speed float64) ([]flo
 	at := min(len(ids), len(style)/256-1) * 256
 
 	tokens := append(append([]int64{0}, ids...), 0)
+	speeds := []float32{float32(speed)}
+	// The engine reads these where they lie, and Go cannot see that it does.
+	// Unpinned, their memory can be reused in the middle of a sentence.
+	var pins runtime.Pinner
+	defer pins.Unpin()
+	pins.Pin(&tokens[0])
+	pins.Pin(&style[at])
+	pins.Pin(&speeds[0])
 	inputs := map[string]*ort.Value{}
 	defer func() {
 		for _, v := range inputs {
@@ -157,7 +165,7 @@ func (e *engine) say(ctx context.Context, text, id string, speed float64) ([]flo
 	if inputs["style"], err = ort.NewTensorValue(e.rt, style[at:at+256], []int64{1, 256}); err != nil {
 		return nil, nil, err
 	}
-	if inputs["speed"], err = ort.NewTensorValue(e.rt, []float32{float32(speed)}, []int64{1}); err != nil {
+	if inputs["speed"], err = ort.NewTensorValue(e.rt, speeds, []int64{1}); err != nil {
 		return nil, nil, err
 	}
 	e.at.Store("the model")
