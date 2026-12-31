@@ -95,6 +95,7 @@ func Open(dir string) (*Store, error) {
 		"sent ADD COLUMN short INTEGER NOT NULL DEFAULT 0",
 		"reading_days ADD COLUMN goal INTEGER NOT NULL DEFAULT 0", // minutes aimed for that day
 		"echoes ADD COLUMN note TEXT NOT NULL DEFAULT ''",
+		"underlines ADD COLUMN color TEXT NOT NULL DEFAULT 'yellow'",
 	} {
 		if _, err := db.Exec("ALTER TABLE " + c); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return nil, fmt.Errorf("updating database: %w", err)

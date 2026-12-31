@@ -13,7 +13,7 @@ export type Short = { n: number; kind: string; text: string; at: number }
 export type Bookmark = { id: number; block: number; text: string; chapter: string; created: number }
 export type Block = { n: number; kind: 'p' | 'h' | 'quote' | 'li' | 'img'; text: string; src?: string }
 export type Kept = {
-  id: number; kind: 'underline' | 'echo' | 'bookmark'; book: number; title: string; author: string; block: number; chapter: string; place: number; text: string; note: string; question?: string; created: number; short?: boolean
+  id: number; kind: 'underline' | 'echo' | 'bookmark'; book: number; title: string; author: string; block: number; chapter: string; place: number; text: string; note: string; color?: string; question?: string; created: number; short?: boolean
 }
 export type Sent = { id: number; from: string; kind: 'underline' | 'echo'; title: string; author: string; text: string; created: number; short?: boolean }
 export type Message = { id: number; role: 'user' | 'assistant'; content: string }
@@ -31,7 +31,7 @@ export type Voices = {
   service?: Service; serviceVoices?: Named[]; serviceProblem?: string; expressive?: boolean
 }
 export type Mark = { b: number; a?: number; f: number; t: number; s: number; e: number }
-export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'soundLevel' | 'size' | 'theme' | 'speed' | 'streaks' | 'short' | 'onboarded' | 'spacing' | 'brightness' | 'warnNear' | 'stopAtLimit' | 'turn' | 'goal', string>>
+export type Settings = Partial<Record<'talking' | 'voice' | 'serviceVoice' | 'useService' | 'sound' | 'soundLevel' | 'size' | 'theme' | 'speed' | 'streaks' | 'short' | 'onboarded' | 'spacing' | 'brightness' | 'warnNear' | 'stopAtLimit' | 'turn' | 'goal' | 'mark', string>>
 /** Characters sent this month, and what each of the person's keys reports it has left. */
 export type Usage = {
   sent: { name: string; kind: string; amount: number }[]

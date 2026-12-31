@@ -2,9 +2,10 @@
   import { looks, spacing, spacings } from '../lib/looks'
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, Highlighter, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim, Trash2, X } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim, Trash2, X } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { fade } from 'svelte/transition'
+  import { inks, lastMark } from '../lib/marks'
   import { grow } from '../lib/motion'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
@@ -345,7 +346,7 @@
   const POP = 232
   const spotOn = (row: DOMRect, x: number) => ({ left: x - 14, top: row.top, width: 28, height: row.height })
   function popAt(s: Selected) {
-    const tall = 12 + 46 * (3 + (wants.chat ? 1 : 0) + (cast ? 1 : 0)) + (s.u ? 11 : 0)
+    const tall = 12 + 48 + 46 * (2 + (wants.chat ? 1 : 0) + (cast ? 1 : 0)) + (s.u ? 11 : 0)
     // A phone hangs a handle from the end of the words, which must stay in reach.
     const gap = finger && !s.tapped ? 16 : 2
     const under = s.box.top + s.box.height + gap
@@ -600,12 +601,23 @@
     return text.slice(a, b)
   }
 
-  async function underline(then?: 'note' | 'share') {
+  // The color picked is the one the next highlight gets, whatever makes it.
+  async function paint(color: string) {
+    const u = selection?.u
+    if (color !== lastMark()) set({ mark: color }).catch(oops)
+    if (!u) return underline(undefined, color)
+    selection = null
+    getSelection()?.removeAllRanges()
+    await patch(`/underlines/${u}`, { color }).catch(oops)
+    await reloadKept()
+  }
+
+  async function underline(then?: 'note' | 'share', color = lastMark()) {
     const s = selection
     if (!s || !book) return
     try {
       // Words already underlined keep their underline and its note.
-      const made = s.u ? { id: s.u } : await post<{ id: number }>('/underlines', { book: id, block: s.line, text: s.text, short })
+      const made = s.u ? { id: s.u } : await post<{ id: number }>('/underlines', { book: id, block: s.line, text: s.text, short, color })
       getSelection()?.removeAllRanges()
       selection = null
       await reloadKept()
@@ -786,7 +798,12 @@
       <div class="hang" style="left:{at.left}px;top:{at.top}px;width:{POP}px">
         <div class="pop" role="toolbar" aria-label="Selected words" transition:unfold={selection}>
           <!-- Pressed without taking the words' selection away. -->
-          {#if !selection.u}<button onpointerdown={(e) => e.preventDefault()} onclick={() => underline()}><Highlighter size={20} />Highlight</button>{/if}
+          <div class="marks" role="group" aria-label="Highlight">
+            {#each inks as m (m.id)}
+              {@const on = !!selection.u && m.id === (underlines.find((u) => u.id === selection!.u)?.color ?? 'yellow')}
+              <button class:on aria-pressed={on} aria-label={m.name} title={m.name} style="--c:{m.color}" onpointerdown={(e) => e.preventDefault()} onclick={() => paint(m.id)}></button>
+            {/each}
+          </div>
           <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('note')}><StickyNote size={20} />Note</button>
           {#if wants.chat}<button onpointerdown={(e) => e.preventDefault()} onclick={askAbout}><MessageCircle size={20} />Ask</button>{/if}
           {#if cast}<button onpointerdown={(e) => e.preventDefault()} onclick={who}><AudioLines size={20} />Voice</button>{/if}
@@ -1150,6 +1167,41 @@
   @media (hover: hover) {
     .pop button:hover {
       background: rgba(255, 255, 255, 0.1);
+    }
+  }
+  .pop .marks {
+    display: flex;
+    height: 48px;
+    padding: 0 3px 2px;
+  }
+  .pop .marks button {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 0;
+    background: none;
+  }
+  .marks button::before {
+    content: '';
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: var(--c);
+    transition: transform 0.16s var(--ease-out), box-shadow 0.16s;
+  }
+  .marks .on::before {
+    box-shadow: 0 0 0 3px #262629, 0 0 0 5px #f1efeb;
+  }
+  .marks button:focus-visible::before {
+    box-shadow: 0 0 0 3px #262629, 0 0 0 5px rgba(255, 255, 255, 0.5);
+  }
+  .marks button:active::before {
+    transform: scale(0.88);
+  }
+  @media (hover: hover) {
+    .marks button:hover::before {
+      transform: scale(1.12);
     }
   }
   .pop .bad {

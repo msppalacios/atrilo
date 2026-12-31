@@ -135,7 +135,7 @@
       <div class="s-k2 item"><div class="t lit"><span class="u">driving off the spleen</span></div><div class="from"><img src={moby} alt="">Moby-Dick<span class="k">Highlight</span></div></div></div></div>
     <div class="s-short abs"><div class="s-shead abs"></div><canvas class="s-weave"></canvas><canvas class="s-words"></canvas><div class="s-long lit"></div><div class="s-brief lit"></div></div>
     <div class="s-toast abs gl">Kept as an Echo<b>Add a note</b></div>
-    <div class="s-pop abs gl"></div>
+    <div class="s-pop abs"></div>
     <div class="s-tap abs"></div>
    </div>
    <canvas class="s-big"></canvas><canvas class="s-sharp"></canvas>
@@ -489,20 +489,31 @@
     border-radius: 20px;
   }
   :global(.story .s-pop) {
-    display: flex;
+    width: 232px;
     padding: 6px;
-    border-radius: 26px;
+    border-radius: 20px;
+    background: #262629;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 18px 36px rgba(0,0,0,.6);
+  }
+  :global(.story .s-pop p) {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    height: 48px;
+    margin: 0;
+  }
+  :global(.story .s-pop i) {
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
   }
   :global(.story .s-pop div) {
-    width: 78px;
-    height: 58px;
-    border-radius: 21px;
+    height: 46px;
+    padding: 0 14px;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 5px;
-    font-size: 12.5px;
+    gap: 13px;
+    font-size: 16px;
   }
   :global(.story .s-kept) {
     inset: 0;
