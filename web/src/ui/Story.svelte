@@ -197,6 +197,9 @@
     right: 8px;
     top: calc(var(--top) - 12px);
   }
+  :global(:is(.desktop-app, [data-first])) .m .top {
+    top: var(--top);
+  }
   .top button {
     min-width: 44px;
     height: 44px;

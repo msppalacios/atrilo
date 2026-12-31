@@ -45,6 +45,16 @@ __attribute__((constructor)) static void begin(void) {
       [v.configuration.userContentController addScriptMessageHandler:[Ear new] name:@"app"];
       [v.configuration.userContentController addUserScript:[[WKUserScript alloc] initWithSource:js injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
       fprintf(stderr, "APP hooked\n");
+      // Where the window's buttons stand, from its top left corner.
+      [NSTimer scheduledTimerWithTimeInterval:3 repeats:NO block:^(NSTimer *t) {
+        for (NSWindowButton b = NSWindowCloseButton; b <= NSWindowZoomButton; b++) {
+          NSButton *one = [w standardWindowButton:b];
+          NSRect r = [one convertRect:one.bounds toView:nil];
+          fprintf(stderr, "APP window button %ld: %.0f from the left, %.0f from the top, %.0f wide\n", (long)b, r.origin.x, w.frame.size.height - NSMaxY(r), r.size.width);
+        }
+        NSView *under = [w.contentView.superview hitTest:NSMakePoint(200, w.frame.size.height - 58)];
+        fprintf(stderr, "APP a press 58 below the top reaches %s, the page may start at %.0f\n", under.className.UTF8String, w.frame.size.height - NSMaxY(w.contentLayoutRect));
+      }];
       watch();
       return;
     }

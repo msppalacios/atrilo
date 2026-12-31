@@ -52,6 +52,7 @@ type Provider struct {
 	KeyPage string `json:"keyPage,omitempty"`
 	Model   string `json:"model,omitempty"`      // suggested chat model
 	TTS     string `json:"voiceModel,omitempty"` // suggested voice model
+	Plan    string `json:"plan"`                 // "free", "paid", "here" (runs on this machine) or ""
 	Note    string `json:"note,omitempty"`
 }
 
@@ -72,16 +73,16 @@ var notChat = regexp.MustCompile(`(?i)embed|whisper|tts|transcri|moderat|rerank|
 
 // Providers lists the presets. "other" takes any OpenAI-compatible address.
 var Providers = []Provider{
-	{ID: "google", Name: "Google AI Studio", Chat: true, URL: "https://generativelanguage.googleapis.com/v1beta/openai", KeyPage: "https://aistudio.google.com/apikey", Note: "Has a free tier. Free requests may be used to train Google's models."},
-	{ID: "cloudflare", Name: "Cloudflare Workers AI", Chat: true, Voice: true, URL: "https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1", KeyPage: "https://dash.cloudflare.com/?to=/:account/ai/workers-ai", Model: CloudflareModel, TTS: "@cf/deepgram/aura-2-en", Note: "Has a free daily allowance."},
-	{ID: "groq", Name: "Groq", Chat: true, URL: "https://api.groq.com/openai/v1", KeyPage: "https://console.groq.com/keys", Note: "Has a free tier."},
-	{ID: "openrouter", Name: "OpenRouter", Chat: true, URL: "https://openrouter.ai/api/v1", KeyPage: "https://openrouter.ai/settings/keys", Note: "Some models are free, and free models may train on what you send."},
-	{ID: "openai", Name: "OpenAI", Chat: true, Voice: true, URL: "https://api.openai.com/v1", KeyPage: "https://platform.openai.com/api-keys", TTS: "gpt-4o-mini-tts", Note: "Paid."},
-	{ID: "anthropic", Name: "Anthropic", Chat: true, URL: "https://api.anthropic.com/v1", KeyPage: "https://platform.claude.com/settings/keys", Note: "Paid."},
-	{ID: "elevenlabs", Name: "ElevenLabs", Voice: true, URL: "https://api.elevenlabs.io", KeyPage: "https://elevenlabs.io/app/settings/api-keys", TTS: "eleven_flash_v2_5", Note: "Has a small free allowance."},
-	{ID: "ollama", Name: "Ollama", Chat: true, URL: "http://127.0.0.1:11434/v1", KeyPage: "https://ollama.com/download", Note: "Free and private. Runs on the same computer as your books, and needs a fairly strong one."},
-	{ID: "lmstudio", Name: "LM Studio", Chat: true, URL: "http://127.0.0.1:1234/v1", KeyPage: "https://lmstudio.ai", Note: "Free and private. Runs on the same computer as your books. Start its server first."},
-	{ID: "other", Name: "Another service", Chat: true, Voice: true, Note: "Any service with an OpenAI-style address."},
+	{ID: "google", Name: "Google AI Studio", Chat: true, URL: "https://generativelanguage.googleapis.com/v1beta/openai", KeyPage: "https://aistudio.google.com/apikey", Plan: "free", Note: "Free tier. May train on what you send."},
+	{ID: "cloudflare", Name: "Cloudflare Workers AI", Chat: true, Voice: true, URL: "https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1", KeyPage: "https://dash.cloudflare.com/?to=/:account/ai/workers-ai", Model: CloudflareModel, TTS: "@cf/deepgram/aura-2-en", Plan: "free", Note: "Free every day, for chat and voices."},
+	{ID: "groq", Name: "Groq", Chat: true, URL: "https://api.groq.com/openai/v1", KeyPage: "https://console.groq.com/keys", Plan: "free", Note: "Free tier. Fast."},
+	{ID: "openrouter", Name: "OpenRouter", Chat: true, URL: "https://openrouter.ai/api/v1", KeyPage: "https://openrouter.ai/settings/keys", Plan: "free", Note: "Some free models. Those may train on what you send."},
+	{ID: "openai", Name: "OpenAI", Chat: true, Voice: true, URL: "https://api.openai.com/v1", KeyPage: "https://platform.openai.com/api-keys", TTS: "gpt-4o-mini-tts", Plan: "paid", Note: "Paid."},
+	{ID: "anthropic", Name: "Anthropic", Chat: true, URL: "https://api.anthropic.com/v1", KeyPage: "https://platform.claude.com/settings/keys", Plan: "paid", Note: "Paid."},
+	{ID: "elevenlabs", Name: "ElevenLabs", Voice: true, URL: "https://api.elevenlabs.io", KeyPage: "https://elevenlabs.io/app/settings/api-keys", TTS: "eleven_flash_v2_5", Plan: "free", Note: "Small free allowance, voices only."},
+	{ID: "ollama", Name: "Ollama", Chat: true, URL: "http://127.0.0.1:11434/v1", KeyPage: "https://ollama.com/download", Plan: "here", Note: "Free and private. Needs a strong computer."},
+	{ID: "lmstudio", Name: "LM Studio", Chat: true, URL: "http://127.0.0.1:1234/v1", KeyPage: "https://lmstudio.ai", Plan: "here", Note: "Free and private. Needs a strong computer."},
+	{ID: "other", Name: "Another service", Chat: true, Voice: true, Plan: "", Note: "Any OpenAI-style address."},
 }
 
 // client refuses local addresses unless the service is allowed them, checked at

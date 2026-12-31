@@ -9,23 +9,60 @@
   import { alone } from '../lib/ambient.svelte'
   import { app, set } from '../lib/app.svelte'
   import { clock, WPM } from '../lib/format'
-  import { play, player, setSpeed, skip, sleepFor, sleepLeft, toggle } from '../lib/player.svelte'
+  import { play, player, setSpeed, skip, sleepFor, sleepLeft, toggle, type Spot } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Chapter, FullBook, Voices } from '../lib/types'
   import { chosenVoice } from '../lib/voices.svelte'
+  import { sentence, words } from '../lib/words'
   import Listening from './Listening.svelte'
+  import Peek from './Peek.svelte'
   import WavesIcon from './WavesIcon.svelte'
 
-  // words is how long the chapter is as shown, where that is not its own length.
-  let { book, chapter, block, words, turn }: { book: FullBook; chapter: Chapter; block: number; words?: number; turn: (block: number) => void } = $props()
+  // texts are the paragraphs of the chapter as shown: at is their place in the
+  // book, line how the page numbers them.
+  let { book, chapter, block, texts = [], turn }: { book: FullBook; chapter: Chapter; block: number; texts?: { at: number; line: number; text: string }[]; turn: (block: number, spot?: Spot) => void } = $props()
 
   let mine = $derived(player.book?.id === book.id && (player.playing || player.loading || player.block >= 0))
-  let at = $derived(mine && player.block >= 0 ? player.block : block)
+  let aim = $derived(player.aim?.book === book.id ? player.aim : null)
+  let at = $derived(aim ? aim.block : mine && player.block >= 0 ? player.block : block)
   let inside = $derived(Math.max(0, Math.min(chapter.count - 1, at - chapter.first)))
   let recording = $derived(book.format === 'audio')
-  let total = $derived(recording ? chapter.count : ((words ?? chapter.words) / WPM) * 60)
-  let passed = $derived((inside / Math.max(1, chapter.count)) * total)
+  // The bar of a recording counts seconds, and a book's its words.
+  let parts = $derived.by(() => {
+    let start = 0
+    return texts.map((t) => {
+      const list = words(t.text)
+      const part = { ...t, list, start }
+      start += list.length
+      return part
+    })
+  })
+  let length = $derived(recording ? chapter.count : parts.reduce((n, p) => n + p.list.length, 0))
+  let place = $derived.by(() => {
+    if (recording) return inside
+    const line = aim ? aim.line : mine ? player.line : -1
+    const p = parts.find((p) => p.line === line) ?? parts.findLast((p) => p.at <= at)
+    if (!p) return 0
+    return p.start + (p.line === line ? Math.max(0, aim ? aim.from : player.from) : 0)
+  })
+  // Where a finger holds the bar, until it is let go.
+  let held = $state<number | null>(null)
+  let shown = $derived(held ?? place)
+  let seconds = (n: number) => (recording ? n : (n / WPM) * 60)
+  let total = $derived(length ? seconds(length) : (chapter.words / WPM) * 60)
+  let spot = $derived.by(() => {
+    if (held === null || recording) return null
+    const i = parts.findLastIndex((p) => p.start <= held!)
+    const p = parts[i]
+    return p ? { p, i, ...sentence(p.list, held - p.start) } : null
+  })
+  // What was held stays in the drop while it sinks back into the dot.
+  let seen = $state<{ spot: typeof spot; time: string }>({ spot: null, time: '' })
+  $effect.pre(() => {
+    if (held !== null) seen = { spot, time: clock(seconds(held)) }
+  })
+  let long = $state(0)
   // The minutes shown count down while it plays.
   let minutes = $derived((player.block, sleepLeft()))
 
@@ -55,8 +92,41 @@
   }
 
   function seek(n: number) {
-    if (mine) play(book, n)
+    if (mine && recording) play(book, n)
     else turn(n)
+  }
+  function drop() {
+    if (held === null || gliding) return
+    if (recording) seek(chapter.first + held)
+    else if (spot) {
+      turn(spot.p.at, { line: spot.p.line, from: spot.from, to: spot.to })
+      return glide(held, spot.p.start + spot.from)
+    }
+    held = null
+  }
+  // Let go inside a sentence, the dot runs back to where that begins.
+  let gliding = $state(0)
+  function glide(from: number, to: number) {
+    const began = performance.now()
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, now - began) / 200)
+      held = t < 1 ? from + (to - from) * cubicOut(t) : null
+      gliding = t < 1 ? requestAnimationFrame(step) : 0
+    }
+    gliding = requestAnimationFrame(step)
+  }
+  function hold(at: number) {
+    cancelAnimationFrame(gliding)
+    gliding = 0
+    held = at
+  }
+  // The arrows go from paragraph to paragraph: a word at a time leads nowhere.
+  function arrows(e: KeyboardEvent) {
+    const by = ['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowDown'].includes(e.key) ? -1 : 0
+    if (recording || !by) return
+    e.preventDefault()
+    const p = parts[parts.findLastIndex((p) => p.start <= place) + by]
+    if (p) turn(p.at, { line: p.line, ...sentence(p.list, 0) })
   }
   const step = (by: 1 | -1) => (mine ? skip(by * 15) : seek(Math.max(0, Math.min(book.blocks - 1, at + by))))
   const press = () => (mine ? toggle() : play(book, at))
@@ -87,8 +157,31 @@
     </div>
   {/if}
   <div class="track">
-    <span>{clock(passed)}</span>
-    <input type="range" min="0" max={Math.max(0, chapter.count - 1)} value={inside} onchange={(e) => seek(chapter.first + Number(e.currentTarget.value))} aria-label="Place in the chapter" style="--at:{(inside / Math.max(1, chapter.count - 1)) * 100}%" />
+    <span>{clock(seconds(shown))}</span>
+    <div class="bar" bind:clientWidth={long} style="--at:{(shown / Math.max(1, length - 1)) * 100}%">
+      <Peek on={held !== null && !gliding} part={shown / Math.max(1, length - 1)} bar={long}>
+        {#if seen.spot}
+          <p class="lit">{seen.spot.p.list.slice(seen.spot.from, seen.spot.to).join(' ')}</p>
+          <small>Paragraph {seen.spot.i + 1} of {parts.length}</small>
+        {:else}
+          <b>{seen.time}</b>
+        {/if}
+      </Peek>
+      <input
+        type="range"
+        class:held={held !== null && !gliding}
+        min="0"
+        max={Math.max(0, length - 1)}
+        value={shown}
+        oninput={(e) => hold(Number(e.currentTarget.value))}
+        onchange={drop}
+        onpointerup={() => setTimeout(drop)}
+        onpointercancel={() => (held = null)}
+        onkeydown={arrows}
+        aria-label="Place in the chapter"
+        aria-valuetext="{clock(seconds(shown))} of {clock(total)}"
+      />
+    </div>
     <span>{clock(total)}</span>
   </div>
   <div class="keys">
@@ -179,6 +272,30 @@
     color: var(--mut);
     white-space: nowrap;
   }
+  .bar {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+  }
+  .bar p {
+    font-size: 17px;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+  .bar small {
+    display: block;
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: #6b6862;
+  }
+  .bar b {
+    font-size: 17px;
+  }
   input {
     flex: 1;
     min-width: 0;
@@ -192,6 +309,10 @@
     height: 12px;
     border-radius: 6px;
     background: var(--fg);
+    transition: transform 0.16s var(--ease-out);
+  }
+  input.held::-webkit-slider-thumb {
+    transform: scale(1.5);
   }
   input::-moz-range-thumb {
     width: 12px;

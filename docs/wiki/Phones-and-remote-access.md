@@ -3,6 +3,7 @@
 Open your library's address in your phone's browser, sign in, and add it to the home screen.
 
 - **iPhone:** open the address in Safari, tap Share, then **Add to Home Screen**.
+  If you added it before version 0.6.0, remove the icon and add it again. That is how the new full-screen layout reaches your phone.
 - **Android:** open it in Chrome, open the menu, then **Add to Home screen**.
 
 ## Which address
@@ -14,7 +15,7 @@ Open your library's address in your phone's browser, sign in, and add it to the 
 
 Tailscale gives Atrilo a secure address, with no app needed on your phone. The address is public ([Tailscale Funnel](https://tailscale.com/kb/1223/funnel)): anyone who has it sees the sign-in screen, so use a strong password.
 
-**Mac or Linux app:** open **Settings > Phone**, choose **Set up my phone** and sign in to Tailscale in the page that opens. Come back to Atrilo when the page says you are connected. The first time, the address takes a few minutes to start working. Then a code appears: scan it with your phone's camera and sign in.
+**Mac or Linux app:** open **Settings > Phone**, choose **Set up my phone** and sign in to Tailscale in the page that opens. Come back to Atrilo when the page says you are connected. The first time, opening the address can take up to 10 minutes. Atrilo shows each step as it happens: making it secure, telling the internet your address, and checking that a phone gets through. Then the code appears: scan it with your phone's camera and sign in.
 
 **Server:** add this to `/etc/atrilo.env`, restart, and open the sign-in link from the log:
 

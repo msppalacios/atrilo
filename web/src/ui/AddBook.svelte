@@ -1,58 +1,39 @@
 <script lang="ts">
+  // Chooses files and puts them in the queue. See lib/adding.
   import type { Snippet } from 'svelte'
-  import { put } from '../lib/api'
-  import { percent, upload } from '../lib/download'
-  import { loadBooks } from '../lib/app.svelte'
+  import { add, join, queue } from '../lib/adding.svelte'
   import Sheet from './Sheet.svelte'
-  import { oops, say } from '../lib/toast.svelte'
   import type { Book } from '../lib/types'
 
+  // done is told of each book. busy and status say how the first is going.
   let { done, children }: { done: (b: Book) => void; children: Snippet<[() => void, boolean, string]> } = $props()
   let input: HTMLInputElement
-  let busy = $state(false)
-  let status = $state('')
-  let match = $state<{ audio: number; id: number; title: string } | null>(null)
+  let first = $state(0) // the key of the one waited for
+  let item = $derived(queue.items.find((i) => i.key === first))
+  let busy = $derived(!!item && ['waiting', 'sending', 'adding'].includes(item.state))
+  let status = $derived(item?.state === 'adding' ? 'Adding…' : `Uploading ${item?.how ?? ''}`)
+  // One recording of a book that is here is asked about at once; of many, in the list.
+  let match = $state(false)
 
-  async function join() {
-    if (!match) return
-    await put(`/books/${match.id}/recording`, { audio: match.audio }).catch(oops)
-    match = null
-    await loadBooks().catch(oops)
-  }
-
-  async function add() {
+  function chosen() {
     const files = [...(input.files ?? [])]
     input.value = ''
-    let last: Book | undefined
-    busy = true
-    for (const file of files) {
-      if (!/\.(epub|pdf|mp3|m4a|m4b|zip)$/i.test(file.name)) {
-        say('Atrilo reads EPUB and PDF books, and MP3 or M4B audiobooks.')
-        continue
-      }
-      try {
-        status = 'Uploading…'
-        const added = await upload<Book & { match?: { id: number; title: string } }>('/books?name=' + encodeURIComponent(file.name), file, (a) => {
-          status = a.done < a.total ? `Uploading ${percent(a)}` : 'Adding…'
-        })
-        last = added
-        if (added.match) match = { audio: added.id, ...added.match }
-      } catch (e) {
-        oops(e)
-      }
-    }
-    busy = false
-    if (last) done(last)
+    if (!files.length) return
+    add(files, (b, m) => {
+      done(b)
+      if (m && files.length === 1) match = true
+    })
+    first = queue.items.at(-files.length)!.key
   }
 </script>
 
-<input bind:this={input} type="file" accept=".epub,.pdf,.mp3,.m4a,.m4b,.zip,application/epub+zip,application/pdf,audio/mpeg,audio/mp4" multiple hidden onchange={add} />
+<input bind:this={input} type="file" accept=".epub,.pdf,.mp3,.m4a,.m4b,.zip,application/epub+zip,application/pdf,audio/mpeg,audio/mp4" multiple hidden onchange={chosen} />
 {@render children(() => input.click(), busy, status)}
 
-{#if match}
-  <Sheet close={() => (match = null)} title="This is the audiobook of {match.title}" kind="form">
+{#if match && item?.match}
+  <Sheet close={() => ((match = false), (item!.match = undefined))} title="This is the audiobook of {item.match.title}" kind="form">
     <p class="mut" style="margin-bottom:18px">Put them together to find the recording with the book.</p>
-    <button class="btn" style="width:100%" onclick={join}>Put them together</button>
-    <button class="btn g" style="width:100%;margin-top:10px" onclick={() => (match = null)}>Keep them separate</button>
+    <button class="btn" style="width:100%" onclick={() => join(item!)}>Put them together</button>
+    <button class="btn g" style="width:100%;margin-top:10px" onclick={() => (item!.match = undefined)}>Keep them separate</button>
   </Sheet>
 {/if}

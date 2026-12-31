@@ -27,8 +27,10 @@ function draw(seconds: number) {
 }
 
 function size() {
-  canvas.width = canvas.clientWidth
-  canvas.height = canvas.clientHeight
+  // As sharp as the screen, within reason: see Gradient.svelte.
+  const r = Math.max(1, Math.min(devicePixelRatio, 2, Math.sqrt(3e6 / (canvas.clientWidth * canvas.clientHeight || 1))))
+  canvas.width = canvas.clientWidth * r
+  canvas.height = canvas.clientHeight * r
   draw(0)
 }
 addEventListener('resize', size)
@@ -77,19 +79,21 @@ const here = document.querySelector<HTMLButtonElement>('#here')!
 here.addEventListener('click', () => {
   here.disabled = true
   here.querySelector('.sub')!.textContent = 'Starting…'
-  location.href = 'atrilo://local?phone=0'
+  location.href = 'atrilo://local?phone=0' + (told ? '&told=1' : '')
 })
 
 // What Atrilo does comes first, once: the app says when this is its first start.
+let told = false
 const opening = document.querySelector<HTMLElement>('#opening')!
 if (document.body.hasAttribute('data-first')) {
-  const told = mount(Story, {
+  const story = mount(Story, {
     target: opening,
     props: {
       done: () => {
+        told = true
         opening.classList.add('leaving')
         setTimeout(() => {
-          unmount(told)
+          unmount(story)
           opening.remove()
         }, 450)
       },

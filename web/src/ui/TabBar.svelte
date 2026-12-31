@@ -1,14 +1,19 @@
 <script lang="ts" module>
+  import type { X } from '@lucide/svelte'
+
   // Where the highlight was, so it slides from there on the next screen.
   let last = -1
+  // What the round button showed, so it turns from that into what it shows here.
+  let lastFace: typeof X | undefined
 </script>
 
 <script lang="ts">
-  import { Library, MessageCircle, Quote, Search, Waves, X } from '@lucide/svelte'
+  import { Library, MessageCircle, Quote, Search, Waves, X as Shut } from '@lucide/svelte'
   import { go } from '../lib/router.svelte'
   import { wants } from '../lib/app.svelte'
 
   import { flushSync, untrack } from 'svelte'
+  import { cubicOut } from 'svelte/easing'
 
   // With query, the round button turns the tabs into a search field. With
   // act, it does that.
@@ -34,6 +39,9 @@
       { path: '/sounds', name: 'Soundscapes', Icon: Waves, show: true },
     ].filter((t) => t.show),
   )
+  let face = $derived(act ? act.Icon : query === undefined ? undefined : searching ? Shut : Search)
+  let shownFace = $state.raw(untrack(() => lastFace ?? face))
+  const turn = (_: Element) => ({ duration: 240, easing: cubicOut, css: (t: number) => `opacity:${t};transform:scale(${0.5 + t / 2}) rotate(${(1 - t) * -40}deg)` })
   let now = $derived(tabs.findIndex((t) => t.path === on))
   let shown = $state(untrack(() => (last < 0 ? now : last)))
   $effect(() => {
@@ -41,6 +49,12 @@
     // A frame at the old place first, or there is nothing to slide from.
     requestAnimationFrame(() => requestAnimationFrame(() => (shown = to)))
     last = to
+  })
+  $effect(() => {
+    const to = face
+    if (lastFace === undefined || searching) shownFace = to
+    else requestAnimationFrame(() => requestAnimationFrame(() => (shownFace = to)))
+    lastFace = to
   })
 </script>
 
@@ -62,11 +76,9 @@
       </label>
     {/if}
   </div>
-  {#if act}
-    <button class="rnd gl context" aria-label={act.name} onclick={act.run}><act.Icon size={24} /></button>
-  {:else if query !== undefined}
-    <button class="rnd gl context" aria-label={searching ? 'Close search' : 'Search'} onclick={() => (searching ? close() : open())}>
-      <span class="look"><Search size={24} /></span><span class="shut"><X size={24} /></span>
+  {#if face}
+    <button class="rnd gl context" aria-label={act?.name ?? (searching ? 'Close search' : 'Search')} onclick={() => (act ? act.run() : searching ? close() : open())}>
+      {#key shownFace}{@const Icon = shownFace}<span in:turn out:turn>{#if Icon}<Icon size={24} />{/if}</span>{/key}
     </button>
   {/if}
 </nav>
@@ -86,13 +98,17 @@
     position: fixed;
     left: 16px;
     right: 16px;
-    bottom: var(--bot);
+    bottom: var(--rest);
     display: flex;
     gap: 10px;
     z-index: 10;
     max-width: 460px;
     margin: 0 auto;
-    transition: max-width 0.32s var(--ease-drawer);
+    transition: max-width 0.32s var(--ease-drawer), bottom 0.25s var(--ease-out);
+  }
+  nav.searching {
+    bottom: var(--bot);
+    touch-action: none;
   }
   .bar {
     --pad: 5px;
@@ -101,22 +117,25 @@
     min-width: 0;
     height: 64px;
     border-radius: 32px;
-    transition: height 0.32s var(--ease-drawer);
+    overflow: hidden;
   }
-  /* One fades into the other while the bar grows or shrinks around them. */
+  /* One fades into the other while the bar grows around them. The tabs keep their
+     size and place meanwhile, or they would be seen to stretch. */
   .tabs,
   .find {
     position: absolute;
     inset: var(--pad);
     display: flex;
-    transition: opacity 0.22s var(--ease-out);
+    transition: opacity 0.2s var(--ease-out) 0.1s;
   }
   .find,
   .searching .tabs {
     opacity: 0;
+    transition: opacity 0.12s var(--ease-out);
   }
   .searching .find {
     opacity: 1;
+    transition: opacity 0.22s var(--ease-out) 0.12s;
   }
   i {
     position: absolute;
@@ -154,21 +173,10 @@
     width: 64px;
     height: 64px;
     border-radius: 32px;
-    transition: width 0.32s var(--ease-drawer), height 0.32s var(--ease-drawer);
   }
   .context span {
     position: absolute;
     display: flex;
-    transition: opacity 0.22s var(--ease-out), transform 0.32s var(--ease-drawer);
-  }
-  .shut,
-  .searching .look {
-    opacity: 0;
-    transform: rotate(-45deg) scale(0.7);
-  }
-  .searching .shut {
-    opacity: 1;
-    transform: none;
   }
   @media (min-width: 900px) {
     .fade {
@@ -189,15 +197,14 @@
       width: 48px;
       height: 48px;
     }
+    .tabs {
+      left: 50%;
+      right: auto;
+      width: calc(320px - 48px - 10px - 2 * var(--pad));
+      translate: -50% 0;
+    }
     nav.searching {
       max-width: 640px;
-    }
-    .searching .bar,
-    .searching .context {
-      height: 60px;
-    }
-    .searching .context {
-      width: 60px;
     }
   }
 </style>

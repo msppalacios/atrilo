@@ -1,16 +1,17 @@
 <script lang="ts">
   // What was kept, in the order of the book: one book by its chapters, or
   // several, each under its own name.
-  import { Bookmark, Ellipsis, FoldVertical, Highlighter, Quote, Search, Share2, StickyNote, Trash2 } from '@lucide/svelte'
+  import { Bookmark, BookOpen, Copy, Ellipsis, FoldVertical, Highlighter, MessageCircle, Quote, Search, Share2, StickyNote, Trash2 } from '@lucide/svelte'
   import { del, patch } from '../lib/api'
   import { go } from '../lib/router.svelte'
-  import { oops } from '../lib/toast.svelte'
+  import { oops, say } from '../lib/toast.svelte'
   import type { Book, Kept } from '../lib/types'
   import ShareCard from './ShareCard.svelte'
+  import Pick from './Pick.svelte'
   import Sheet from './Sheet.svelte'
 
   // With query, the words looked for are typed elsewhere.
-  let { kept, books, changed, all = false, query = undefined }: { kept: Kept[]; books: Book[]; changed: () => void; all?: boolean; query?: string } = $props()
+  let { kept, books, changed, all = false, query = undefined, narrow = false, went }: { kept: Kept[]; books: Book[]; changed: () => void; all?: boolean; query?: string; /** Beside a page, in a panel. */ narrow?: boolean; went?: (k: Kept) => void } = $props()
 
   const KINDS = {
     underline: { path: 'underlines', one: 'Highlight', many: 'Highlights', Icon: Highlighter },
@@ -51,13 +52,16 @@
   let open = $state<Kept | null>(null)
   let sharing = $state<Kept | null>(null)
   let note = $state('')
+  let noting = $state<Kept | null>(null)
   const bookOf = (k: Kept) => books.find((b) => b.id === k.book)
-  const options = (k: Kept) => ((open = k), (note = k.note))
-  const visit = (k: Kept) => (k.kind === 'echo' ? go(`/book/${k.book}/chat`) : go(`/book/${k.book}#${k.short ? 's' : ''}${k.block}`))
+  // A phone away from its server over plain http has no clipboard to write to.
+  const copies = !!navigator.clipboard
+  const copy = (k: Kept) => ((open = null), navigator.clipboard.writeText(k.text).then(() => say('Copied'), oops))
+  const visit = (k: Kept) => (went?.(k), (open = null), k.kind === 'echo' ? go(`/book/${k.book}/chat`) : go(`/book/${k.book}#${k.short ? 's' : ''}${k.block}`))
 
   async function saveNote() {
-    if (open) await patch(`/${KINDS[open.kind].path}/${open.id}`, { note }).catch(oops)
-    open = null
+    if (noting) await patch(`/${KINDS[noting.kind].path}/${noting.id}`, { note }).catch(oops)
+    noting = null
     changed()
   }
   async function remove() {
@@ -68,27 +72,21 @@
 </script>
 
 {#if !all && kept.length > 12}
-  <div class="tools">
+  <div class="tools" class:narrow>
     {#if query === undefined}
       <label class="find"><Search size={17} /><input type="search" bind:value={typed} placeholder="Search {kept.length} lines" aria-label="Search what you kept" /></label>
     {/if}
     {#if chapters.length > 1}
-      <select bind:value={chapter} aria-label="Chapter">
-        <option value="">Every chapter</option>
-        {#each chapters as c (c)}<option value={c}>{c}</option>{/each}
-      </select>
+      <span class="by"><Pick value={chapter} label="Chapter" options={[{ value: '', label: 'Every chapter' }, ...chapters.map((c) => ({ value: c, label: c }))]} change={(v) => (chapter = v)} /></span>
     {/if}
     {#if kinds.length > 1}
-      <select bind:value={kind} aria-label="Kind">
-        <option value="">Everything</option>
-        {#each kinds as k (k)}<option value={k}>{KINDS[k].many}</option>{/each}
-      </select>
+      <span class="by"><Pick value={kind} label="Show" options={[{ value: '', label: 'Everything' }, ...kinds.map((k) => ({ value: k, label: KINDS[k].many }))]} change={(v) => (kind = v as typeof kind)} /></span>
     {/if}
   </div>
 {/if}
 
 {#each groups as [name, list] (name)}
-  <section>
+  <section class:narrow>
     <h2>{name}</h2>
     {#each list as k (k.kind + k.id)}
       {@const { Icon, one } = KINDS[k.kind]}
@@ -101,7 +99,7 @@
           {#if k.note}<p class="note">{k.note}</p>{/if}
           {#if k.short}<span class="tag brief"><FoldVertical size={12} />From the short version</span>{/if}
         </div>
-        <button class="rnd more" aria-label="Options" onclick={() => options(k)}><Ellipsis size={19} /></button>
+        <button class="rnd more" aria-label="Options" aria-haspopup="dialog" onclick={() => (open = k)}><Ellipsis size={19} /></button>
       </article>
     {/each}
   </section>
@@ -111,14 +109,20 @@
 {#if found.length > room}<div use:near class="end"></div>{/if}
 
 {#if open}
-  <Sheet close={() => (open = null)}>
-    <button class="row" onclick={() => visit(open!)}><span class="grow">{open.kind === 'echo' ? 'Go to the chat' : 'Go to the page'}</span></button>
+  <Sheet close={() => (open = null)} title={open.text}>
+    <button class="row" onclick={() => visit(open!)}>{#if open.kind === 'echo'}<MessageCircle size={20} />{:else}<BookOpen size={20} />{/if}<span class="grow">{open.kind === 'echo' ? 'Go to the chat' : 'Go to the page'}</span></button>
+    {#if copies}<button class="row" onclick={() => copy(open!)}><Copy size={20} /><span class="grow">Copy</span></button>{/if}
     {#if open.kind !== 'bookmark'}
       <button class="row" onclick={() => ((sharing = open), (open = null))}><Share2 size={20} /><span class="grow">Share</span></button>
-      <label class="field"><span><StickyNote size={14} /> Note</span><textarea bind:value={note} rows="2" maxlength="4000"></textarea></label>
-      <button class="row" onclick={saveNote}><span class="grow">Save the note</span></button>
+      <button class="row" onclick={() => ((note = open!.note), (noting = open), (open = null))}><StickyNote size={20} /><span class="grow">{open.note ? 'Change the note' : 'Add a note'}</span></button>
     {/if}
-    <button class="row" onclick={remove}><Trash2 size={20} /><span class="grow">Remove</span></button>
+    <button class="row bad" onclick={remove}><Trash2 size={20} /><span class="grow">Remove</span></button>
+  </Sheet>
+{/if}
+{#if noting}
+  <Sheet close={() => (noting = null)} title="Note" kind="form">
+    <label class="field"><span>Only you can see it</span><textarea bind:value={note} rows="3" maxlength="4000"></textarea></label>
+    <button class="btn" style="width:100%;margin-top:16px" onclick={saveNote}>Save</button>
   </Sheet>
 {/if}
 {#if sharing}
@@ -134,7 +138,7 @@
     margin-bottom: 12px;
   }
   .find,
-  select {
+  .by {
     height: 44px;
     border-radius: 22px;
     background: rgba(255, 255, 255, 0.06);
@@ -154,16 +158,14 @@
     color: var(--fg);
     appearance: none;
   }
-  select {
+  .by {
+    display: flex;
+    align-items: center;
     flex: 0 1 auto;
     min-width: 0;
     max-width: 220px;
     padding: 0 14px;
     font-size: 15px;
-    text-overflow: ellipsis;
-  }
-  select option {
-    background: #111112;
   }
   section {
     padding-top: 14px;
@@ -238,14 +240,14 @@
     }
   }
   @media (min-width: 900px) {
-    .tools {
+    .tools:not(.narrow) {
       flex-wrap: nowrap;
     }
-    .text span {
+    section:not(.narrow) .text span {
       font-size: 20px;
       line-height: 32px;
     }
-    .icon {
+    section:not(.narrow) .icon {
       height: 32px;
     }
   }

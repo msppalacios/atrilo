@@ -27,12 +27,17 @@ function fade(which: string, from: number, to: number, ms: number) {
 async function change(move: () => void) {
   if (place(route.path) === place(here())) return move()
   const within = inSettings() && here().startsWith('/settings') && document.querySelector(PART)
-  const which = within ? PART : SCREEN
+  return swap(within ? PART : SCREEN, move)
+}
+
+/** Fades part of the page out, changes it, and fades it in. The last change asked for wins. */
+export async function swap(which: string, move: () => void, moved?: () => void) {
   const gone = fade(which, 1, 0, 90)
   // A page out of sight does not animate, so this does not wait for the animation.
   await new Promise((done) => setTimeout(done, 90))
   move()
   await tick()
+  moved?.()
   gone.forEach((a) => a.cancel())
   fade(which, 0, 1, 220)
 }

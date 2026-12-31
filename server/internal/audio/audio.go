@@ -50,13 +50,19 @@ const ahead = 120.0
 
 const segment = 4
 
-// SoundFile is the recording of a soundscape.
-func SoundFile(id string) (io.ReadSeeker, error) {
+// SoundFile is a soundscape to play on its own for a night, at a level of 100.
+func SoundFile(id string, level int) (io.ReadSeeker, error) {
 	if !isSound(id) {
 		return nil, errors.New("unknown soundscape")
 	}
 	b, err := soundFiles.ReadFile("sounds/" + id + ".mp3")
-	return bytes.NewReader(b), err
+	if err != nil {
+		return nil, err
+	}
+	if level != 100 {
+		b = quieter(b, level)
+	}
+	return &loop{one: b, len: night / int64(len(b)) * int64(len(b))}, nil
 }
 
 // Voice speaks one sentence as 24 kHz mono samples, with word times if known.
@@ -72,6 +78,8 @@ type Block struct {
 	// At is the place in the book this stands for, where that is not N.
 	At   int
 	Text string
+	// From is the word to begin at, counted as a Mark counts them.
+	From int
 	// Speaker gives the voice for the q-th quotation, or nil for the narrator's.
 	// Nil when character voices are off.
 	Speaker func(ctx context.Context, q int) Voice
@@ -445,7 +453,21 @@ func pieces(b Block) []piece {
 			out = append(out, parts(s, quotes)...)
 		}
 	}
-	return out
+	if b.From <= 0 {
+		return out
+	}
+	var rest []piece
+	for _, s := range out {
+		if s.To <= b.From {
+			continue
+		}
+		if s.From < b.From {
+			s.Text = strings.Join(strings.Fields(s.Text)[b.From-s.From:], " ")
+			s.From = b.From
+		}
+		rest = append(rest, s)
+	}
+	return rest
 }
 
 // opening is how many seconds of speech Prepare makes: enough that a stream

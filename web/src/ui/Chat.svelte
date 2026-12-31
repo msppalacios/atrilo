@@ -171,17 +171,17 @@
 </form>
 
 {#if noting}
-  <Sheet close={() => (noting = 0)} title="Note">
+  <Sheet close={() => (noting = 0)} title="Note" kind="form">
     <label class="field"><span>Only you can see it</span><textarea bind:value={note} rows="3" maxlength="4000"></textarea></label>
-    <button class="row" onclick={saveNote}><span class="grow">Save the note</span></button>
+    <button class="btn" style="width:100%;margin-top:16px" onclick={saveNote}>Save</button>
   </Sheet>
 {/if}
 
 {#if attaching}
-  <Sheet close={() => (attaching = false)} title="Kept">
+  <Sheet close={() => (attaching = false)} title="Attach from Kept">
     {#each mine as k (k.kind + k.id)}
       <button class="row" onclick={() => flip(k)}>
-        <span class="grow"><span class="lit">{k.text}</span><small class="mut">{k.kind === 'echo' ? 'Echo' : 'Highlight'}</small></span>
+        <span class="grow"><span class="lit two">{k.text}</span><small class="mut">{k.kind === 'echo' ? 'Echo' : 'Highlight'}</small></span>
         <span class="pick" class:on={attached.includes(k)}>{#if attached.includes(k)}<Check size={16} />{/if}</span>
       </button>
     {:else}
@@ -191,6 +191,14 @@
 {/if}
 
 <style>
+  /* Enough of each to know which it is. */
+  .two {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
   .chat {
     display: flex;
     flex-direction: column;
@@ -241,7 +249,8 @@
     color: var(--mut);
   }
   .end {
-    height: 130px;
+    flex: none;
+    height: calc(130px + var(--kb));
     margin-top: -24px;
   }
   .composer {
@@ -254,6 +263,8 @@
     border-radius: 32px;
     padding: 10px;
     z-index: 6;
+    touch-action: none;
+    transition: bottom 0.25s var(--ease-out);
   }
   .composer.inset {
     position: sticky;

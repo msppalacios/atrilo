@@ -13,7 +13,9 @@
 
   const invite = route.path === '/join' ? route.hash.slice(1) : ''
   // The desktop apps pass the setup code along, so nobody has to copy it.
-  const given = /^#code=([A-Z0-9-]+)$/.exec(route.hash)?.[1] ?? ''
+  const given = /^#code=([A-Z0-9-]+)(?:&told)?$/.exec(route.hash)?.[1] ?? ''
+  // One that has just shown what Atrilo does says so.
+  const told = route.hash.endsWith('&told')
   // The desktop app sends the person at this computer here to choose a new password.
   const reset = route.path === '/reset' ? route.hash.slice(1) : ''
   // Ways out that only the desktop app can offer.
@@ -21,9 +23,9 @@
   // Plain HTTP works, as on any self-hosted server. Say what it means, once.
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
-  // Someone invited, or sent here by a desktop app that has greeted them, goes straight on.
+  // Someone invited, or greeted by a desktop app a moment ago, goes straight on.
   // Everyone else first sees what Atrilo does, before the account is asked for.
-  let started = $state(!!invite || !!given || !!reset)
+  let started = $state(!!invite || told || !!reset)
   let name = $state('')
   let password = $state('')
   let code = $state(given)
@@ -86,7 +88,7 @@
 {:else}
   <div class="form">
     <Gradient pal={MOBY} setup />
-    <form class="in split" onsubmit={submit}>
+    <form class="in halves" onsubmit={submit}>
       <header>
       {#if app.setup}
         <button type="button" class="rnd gl" aria-label="Back" onclick={() => (started = false)}><ChevronLeft size={22} /></button>
