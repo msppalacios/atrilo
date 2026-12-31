@@ -33,7 +33,7 @@ for part in 1 2; do
   osascript -e 'tell application "Atrilo" to quit' || true
   sleep 6
   if ! grep -q "^APP.*DONE RIGHT" "$work/said"; then
-    grep "^STILL" "$work/said" || true
+    grep -v "^APP" "$work/said" | head -300 || true
     tail -60 "$data/atrilo.log"
     exit 1
   fi
