@@ -106,7 +106,7 @@
       }
       let b = button(/^Read to me/)
       if (b) return press(b)
-      if ((b = button(/^Listen and ask/) ?? button(/^15\b/))) press(b)
+      if ((b = button(/^Listen and ask/) ?? button(/^Set my goal/))) press(b)
       else if (!got && (b = button(/^Download$/))) (got = true), press(b)
       else if (/Downloading/.test(document.body.innerText)) continue
       else if (!given && button(/^Choose a file/)) {

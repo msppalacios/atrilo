@@ -2,11 +2,12 @@
   import { looks, spacing, spacings } from '../lib/looks'
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, Highlighter, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, Highlighter, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim, X } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
+  import { fade } from 'svelte/transition'
   import { del, get, patch, post, put } from '../lib/api'
   import { app, set, wants } from '../lib/app.svelte'
-  import { play, player, prepare, restart } from '../lib/player.svelte'
+  import { goTo, player, prepare, restart } from '../lib/player.svelte'
   import { back, go, route } from '../lib/router.svelte'
   import { read, take, untake } from '../lib/spent'
   import { oops, say } from '../lib/toast.svelte'
@@ -39,6 +40,8 @@
   let marks = $state<Mark[]>([])
   let view = $state({ first: 0, last: 0 }) // blocks on the screen
   let split = $state(matchMedia('(min-width: 1100px)').matches)
+  // What was kept opens beside the page, or over it on a phone, never in its place.
+  let keeping = $state(false)
   let wide = $state(matchMedia('(min-width: 1100px)').matches)
   let article = $state<HTMLElement>()
 
@@ -55,26 +58,38 @@
     try {
       const b = await get<FullBook>(`/books/${id}`)
       // #120 is a block of the book, #s3002 a paragraph of a chapter in short.
-      const kept = /^#s(\d+)$/.exec(route.hash)
+      const sent = route.hash
+      const kept = /^#s(\d+)$/.exec(sent)
       if (kept) b.short = !b.fiction
       short = !!b.short && wants.chat && app.settings.short !== 'no'
       b.short = short
       book = b
       if (kept && short) {
         await open(Math.floor(Number(kept[1]) / 1000), undefined, Number(kept[1]))
+        arrived()
+        goTo(b, at)
         return
       }
-      const wanted = route.hash && !kept ? Number(route.hash.slice(1)) : b.position
+      const wanted = sent && !kept ? Number(sent.slice(1)) : b.position
       at = wanted
       prepare(b, wanted)
       await open((b.chapters.findLast((c) => c.first <= wanted) ?? b.chapters[0]).n, wanted)
       // Opening a book puts it first in the library.
       place(wanted)
+      if (!sent) return
+      arrived()
+      goTo(b, wanted)
     } catch {
       missing = true
     }
   }
   untrack(load)
+  // The place in the address is gone to once. Left there, coming back to the
+  // book would go to it again.
+  function arrived() {
+    history.replaceState(history.state, '', location.pathname)
+    route.hash = ''
+  }
   // Sent to a place in this book from what was kept in it.
   let sentTo = route.hash
   $effect(() => {
@@ -168,12 +183,37 @@
   let line = $derived(speaking >= 0 ? player.line : -1)
   let said = $derived(line >= 0 ? { from: player.from, to: player.to } : null)
 
-  // Follow the voice: turn to its chapter and keep its paragraph in view.
+  // Follow the voice: turn to its chapter and keep the words it says in view,
+  // until the reader looks somewhere else. Then the page stays with the reader.
+  let away = $state(false)
+  let handled = 0 // when a hand last moved the page
+  let moved = 0 // when the page last followed the voice
+  const byHand = () => (handled = Date.now())
+  // The words now said, or the paragraph before its first word is known. One
+  // paragraph can be longer than the screen.
+  const spokenAt = () => (article?.querySelector('[data-line] :is(.now, .line)') ?? article?.querySelector(`[data-line="${line}"]`))?.getClientRects()[0]
+  const pageAt = (r: DOMRect) => Math.floor((r.left + 1 - flow!.getBoundingClientRect().left) / stride())
+  const inView = () => {
+    const r = spokenAt()
+    if (!r) return false
+    return paged ? pageAt(r) === page : r.bottom > 90 && r.top < innerHeight - 170
+  }
+  const looked = () => (away = speaking >= 0 && player.playing && !inView())
+  $effect(() => {
+    if (speaking < 0) away = false
+  })
+  const rejoin = () => ((away = false), visit(player.block, false))
+  const readHere = () => ((away = false), goTo(book!, view.first))
+
   $effect(() => {
     const b = speaking
-    const l = line
+    void [line, said?.from]
     if (b < 0) return
-    untrack(() => {
+    untrack(async () => {
+      if (away) {
+        if (inView()) away = false
+        else return
+      }
       const c = book?.chapters.findLast((c) => c.first <= b)
       at = b
       if (book) book.position = b
@@ -183,12 +223,17 @@
       }
       // Halfway through a chapter in short, the next one is made ready.
       if (short && c && c.n < book!.chapters.length - 1 && b > c.first + c.count / 2) inShort(c.n + 1).catch(() => {})
-      const el = article?.querySelector(`[data-line="${l}"]`)
+      await tick()
       survey()
-      if (!el) return
-      if (paged) return void (page = pageOf(el as HTMLElement))
-      const r = el.getBoundingClientRect()
-      if (r.top < 90 || r.bottom > innerHeight - 190) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      const r = spokenAt()
+      if (!r) return
+      if (paged) return void (page = pageAt(r))
+      // The words come to rest a third of the way down, with what follows below them.
+      if ((r.top < 100 || r.bottom > innerHeight - 190) && Date.now() - moved > 700) {
+        moved = Date.now()
+        handled = 0
+        scrollBy({ top: r.top - innerHeight * 0.33, behavior: 'smooth' })
+      }
     })
   })
 
@@ -198,6 +243,11 @@
     selection = null
     if (paged || (tab !== 'read' && !wide)) return
     survey()
+    // A page still gliding after the fingers left is still moved by them.
+    if (Date.now() - handled < 1200) {
+      byHand()
+      looked()
+    }
     clearTimeout(timer)
     timer = setTimeout(() => {
       if (player.playing || !article) return
@@ -268,7 +318,7 @@
       if (here.length) await Promise.all(here.map((m) => del(`/bookmarks/${m.id}`)))
       else {
         await post(`/books/${id}/bookmarks`, { block: view.first })
-        say('Bookmarked. Find it in Kept.', 5000, { label: 'Open Kept', run: () => show('kept') })
+        say('Bookmarked. Find it in Kept.', 5000, { label: 'Open Kept', run: () => (keeping = true) })
       }
       await Promise.all([loadMarks(), reloadKept()])
     } catch (e) {
@@ -316,16 +366,17 @@
     selection = null
     const to = page + by
     if (to < 0) {
-      if (n > 0) await open(n - 1, Infinity).catch(oops)
+      if (n > 0) await open(n - 1, Infinity).then(looked, oops)
       return
     }
     if (to >= pages) {
-      if (n < book.chapters.length - 1) await open(n + 1).catch(oops)
+      if (n < book.chapters.length - 1) await open(n + 1).then(looked, oops)
       return
     }
     page = to
     keepPlace()
     survey()
+    looked()
   }
 
   // The place kept is the first paragraph that starts on this page.
@@ -337,23 +388,33 @@
 
   function remember(block: number) {
     if (!book || block === at) return
+    // While a voice reads, the place in the book is where the voice is.
+    if (player.playing && player.book?.id === id) return
     at = block
     book.position = block
     place(block)
     prepare(book, block, 1500)
+    // Paused, and the page has moved on from the words it stopped at: the
+    // voice will start from the page.
+    if (speaking >= 0 && !inView()) goTo(book, block)
   }
 
-  // Goes to a place in the book, whichever chapter it is in.
-  const visit = (block: number) => {
+  // Goes to a place in the book, whichever chapter it is in. A voice reading the
+  // book goes there too.
+  const visit = (block: number, voice = true) => {
     at = block
+    handled = 0
+    away = false
     if (book) book.position = block
     place(block)
+    if (book && voice) goTo(book, block)
     if (book) prepare(book, block, 800)
     return open((book!.chapters.findLast((c) => c.first <= block) ?? book!.chapters[0]).n, block).catch(oops)
   }
 
   const turning = () => paged && tab === 'read' && !sheet && !sharing
   function pressed(e: KeyboardEvent) {
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key)) byHand()
     if (!turning() || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, button')) return
     const by = ['ArrowRight', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0
     if (!by) return
@@ -399,7 +460,7 @@
     from = (wide && !turning()) || e.touches.length > 1 || field ? null : { x: t.clientX, y: t.clientY }
   }
   function lift(e: TouchEvent) {
-    if (!from || getSelection()?.toString().trim()) return
+    if (!from || sheet || sharing || (keeping && !wide) || getSelection()?.toString().trim()) return
     const dx = e.changedTouches[0].clientX - from.x
     const dy = e.changedTouches[0].clientY - from.y
     // The screen's own edges belong to the phone's back gesture.
@@ -485,21 +546,37 @@
     go(`/book/${id}`)
   }
 
+  // An address that ends in /kept opens the book with the list beside it.
+  $effect(() => {
+    if (tab !== 'kept') return
+    keeping = true
+    untrack(() => show('read'))
+  })
+  let beside = $derived(!wide ? '' : keeping ? 'kept' : split && wants.chat ? 'chat' : '')
+  // Gone to something kept: a phone shows the page again, a window keeps the list.
+  function went(k: Kept) {
+    if (wide && k.kind !== 'echo') return
+    keeping = false
+    if (wide) split = true
+  }
+
   const tabs = $derived([['read', 'Read'], ...(wants.chat ? [['chat', 'Chat']] : []), ['kept', 'Kept']])
-  const show = (t: string) => go(t === 'read' ? `/book/${id}` : `/book/${id}/${t}`, true)
+  const show = (t: string) => t === 'kept' && tab !== 'kept' ? void (keeping = true) : go(t === 'read' ? `/book/${id}` : `/book/${id}/${t}`, true)
   let look = $derived(app.settings.theme ?? 'night')
   let size = $derived(Number(app.settings.size ?? 20))
   let lines = $derived(spacing(app.settings.spacing))
   let brightness = $derived(Number(app.settings.brightness ?? 100))
 </script>
 
-<svelte:window onscroll={scrolled} onkeydown={pressed} onwheel={rolling} onresize={measure} />
-<svelte:document onselectionchange={selected} onpointerdown={() => (marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
+<svelte:window onscroll={scrolled} onkeydown={pressed} onwheel={(e) => (byHand(), rolling(e))} ontouchmove={byHand} onresize={measure} />
+<svelte:document onselectionchange={selected} onpointerdown={() => (byHand(), marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
+
+{#snippet keepsakes()}<KeptList kept={kept.filter((k) => k.book === id)} books={[book!]} {went} narrow changed={() => (reloadKept(), loadMarks())} />{/snippet}
 
 {#if missing}
   <div class="page plain"><h1 class="disp title">That book is not here</h1><button class="btn" style="margin-top:20px" onclick={() => go('/')}>Library</button></div>
 {:else if book}
-  <div class="book look-{look}" class:split={wide && split && wants.chat} class:plain={plain && tab === 'read'} class:paged={paged && tab === 'read'}>
+  <div class="book look-{look}" class:beside={!!beside} class:plain={plain && tab === 'read'} class:paged={paged && tab === 'read'}>
     <div class="column">
       <div class="topfade"></div>
       <span class="quiet" aria-hidden="true">{book.title}</span>
@@ -511,28 +588,24 @@
           <nav class="seg gl">{#each tabs as [t, label] (t)}<button class:on={tab === t} onclick={() => show(t)}>{label}</button>{/each}</nav>
         {/if}
         <div class="right">
-          {#if (wide && tab !== 'kept') || tab === 'read'}
+          {#if wide || tab !== 'chat'}
             <button class="rnd gl" aria-label="Chapters" title="Chapters" onclick={() => (sheet = 'chapters')}><List size={20} /></button>
             <button class="rnd gl" aria-label="How the page looks" onclick={() => (sheet = 'look')}><ALargeSmall size={20} /></button>
             <button class="rnd gl" aria-label={here.length ? 'Remove the bookmark' : 'Bookmark this page'} title="Bookmark" aria-pressed={!!here.length} onclick={bookmark}><Bookmark size={20} fill={here.length ? 'currentColor' : 'none'} /></button>
-            {#if wide}<button class="rnd gl" aria-label="Kept in this book" title="Kept" onclick={() => show('kept')}><Quote size={20} /></button>{/if}
-            {#if wide && wants.chat}<button class="rnd gl" aria-label={split ? 'Hide chat' : 'Show chat'} onclick={() => (split = !split)}><PanelRight size={20} /></button>{/if}
-          {:else if tab === 'chat'}
-            <button class="rnd gl" aria-label="More" onclick={() => (sheet = 'more')}><Ellipsis size={20} /></button>
-          {:else if wide}
-            <button class="btn g s" onclick={() => show('read')}>Back to the page</button>
+            {#if wide}<button class="rnd gl" aria-label="Kept in this book" title="Kept" aria-pressed={keeping} onclick={() => (keeping = !keeping)}><Quote size={20} /></button>{/if}
+            {#if wide && wants.chat}<button class="rnd gl" aria-label={beside === 'chat' ? 'Hide chat' : 'Show chat'} onclick={() => ((split = beside !== 'chat'), (keeping = false))}><PanelRight size={20} /></button>{/if}
           {:else}
-            <span style="width:44px"></span>
+            <button class="rnd gl" aria-label="More" onclick={() => (sheet = 'more')}><Ellipsis size={20} /></button>
           {/if}
         </div>
       </header>
 
-      {#if tab === 'read' || (wide && tab !== 'kept')}
+      {#if wide || tab !== 'chat'}
         <article bind:this={article} class="lit in" onclick={touched} style="font-size:{size}px;line-height:{lines.height}">
           <div class="flow" bind:this={flow} onloadcapture={measure} style={paged ? `transform:translateX(calc(${-page} * (100% + var(--gap))))` : ''}>
           {#if chapter}
             {#if !short && titled}
-              <h1 class="disp" data-n={titled.n} data-line={titled.n}><Passage text={titled.text} underlines={[]} spoken={line === titled.n ? said : null} /></h1>
+              <h1 class="disp" data-n={titled.n} data-line={titled.n}><Passage text={titled.text} underlines={[]} picked={selection?.u} spoken={line === titled.n ? said : null} /></h1>
             {:else}
               <h1 class="disp">{chapter.title || book.title}</h1>
             {/if}
@@ -543,7 +616,7 @@
           {#if short}
             {#if brief}
               {#each brief as p (p.n)}
-                <p class="in" data-n={p.at} data-line={p.n}><Passage text={p.text} underlines={underlines.filter((u) => u.block === p.n)} spoken={line === p.n ? said : null} /></p>
+                <p class="in" data-n={p.at} data-line={p.n}><Passage text={p.text} underlines={underlines.filter((u) => u.block === p.n)} picked={selection?.u} spoken={line === p.n ? said : null} /></p>
               {/each}
               <p class="mut lossy">Shortened by a model. Details are lost, and it can be wrong.</p>
             {:else}
@@ -555,15 +628,15 @@
                 <img src={under(`/api/books/${id}/img/${b.src}`)} alt={b.text} />
               {:else}
                 <svelte:element this={b.kind === 'h' ? 'h2' : b.kind === 'quote' ? 'blockquote' : 'p'} data-n={b.n} data-line={b.n} class={b.kind}>
-                  <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n)} spoken={line === b.n ? said : null} />
+                  <Passage text={b.text} underlines={underlines.filter((u) => u.block === b.n)} picked={selection?.u} spoken={line === b.n ? said : null} />
                 </svelte:element>
               {/if}
             {/each}
           {/if}
           {#if !short || brief}
             <div class="turn">
-              {#if n > 0}<button class="btn g s" onclick={() => open(n - 1).catch(oops)}>Previous chapter</button>{/if}
-              {#if n < book.chapters.length - 1}<button class="btn g s" onclick={() => open(n + 1).catch(oops)}>Next chapter</button>
+              {#if n > 0}<button class="btn g s" onclick={() => visit(book!.chapters[n - 1].first)}>Previous chapter</button>{/if}
+              {#if n < book.chapters.length - 1}<button class="btn g s" onclick={() => visit(book!.chapters[n + 1].first)}>Next chapter</button>
               {:else}<button class="btn s" onclick={() => finish(book!.id)}>I finished it</button>{/if}
             </div>
           {/if}
@@ -574,17 +647,27 @@
         {/if}
         <div class="bottomfade"></div>
         {#if chapter && wants.voice}
-          <div class="docked"><Player {book} {chapter} block={at} words={short ? brief?.reduce((n, p) => n + p.text.split(' ').length, 0) : undefined} turn={visit} /></div>
+          <div class="docked">
+            {#if away}
+              <div class="astray" transition:fade={{ duration: 180 }}>
+                <button class="gl" onclick={readHere}>Read from here</button>
+                <button class="gl" onclick={rejoin}>Go to the voice</button>
+              </div>
+            {/if}
+            <Player {book} {chapter} block={at} words={short ? brief?.reduce((n, p) => n + p.text.split(' ').length, 0) : undefined} turn={visit} /></div>
         {/if}
-      {:else if tab === 'chat'}
-        <div class="pad in"><Chat {book} {kept} {draft} changed={reloadKept} /></div>
       {:else}
-        <div class="pad in"><h1 class="disp title">Kept</h1><KeptList kept={kept.filter((k) => k.book === id)} books={[book]} changed={() => (reloadKept(), loadMarks())} /></div>
+        <div class="pad"><Chat {book} {kept} {draft} changed={reloadKept} /></div>
       {/if}
     </div>
 
-    {#if wide && split && wants.chat}
-      <aside><Chat {book} {kept} {draft} inset changed={reloadKept} /></aside>
+    {#if beside === 'chat'}
+      <aside in:fade={{ duration: 180 }}><Chat {book} {kept} {draft} inset changed={reloadKept} /></aside>
+    {:else if beside === 'kept'}
+      <aside class="keep" in:fade={{ duration: 180 }}>
+        <div class="over"><h2 class="disp">Kept</h2><button class="rnd gl" aria-label="Close" onclick={() => (keeping = false)}><X size={20} /></button></div>
+        {@render keepsakes()}
+      </aside>
     {/if}
   </div>
 
@@ -601,6 +684,8 @@
       <button onpointerdown={(e) => e.preventDefault()} onclick={() => underline('share')}><Share2 size={20} />Share</button>
     </div>
   {/if}
+
+  {#if keeping && !wide}<Sheet close={() => (keeping = false)} title="Kept" kind="side" right>{@render keepsakes()}</Sheet>{/if}
 
   {#if tab === 'read' && brightness < 100}<div class="dim" style="opacity:{1 - brightness / 100}"></div>{/if}
 
@@ -643,7 +728,7 @@
   {:else if sheet === 'chapters'}
     <Sheet close={() => (sheet = '')} kind="side" title="Chapters">
       {#each book.chapters as c (c.n)}
-        <button class="row" onclick={() => ((sheet = ''), show('read'), visit(c.first), player.playing && play(book!, c.first))}>
+        <button class="row" onclick={() => ((sheet = ''), show('read'), visit(c.first))}>
           <span class="grow">{c.title || `Chapter ${c.n + 1}`}</span>
           {#if c.n === n}<span class="tag">Here</span>{/if}
         </button>
@@ -680,7 +765,7 @@
     --ink: #f1efeb;
     min-height: 100dvh;
   }
-  .split {
+  .beside {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 420px;
   }
@@ -694,6 +779,23 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+  }
+  .keep {
+    justify-content: flex-start;
+    padding: 0 24px 24px;
+  }
+  .over {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--top) 0 10px;
+    background: linear-gradient(#000 82%, transparent);
+  }
+  .over h2 {
+    font-size: 27px;
   }
   .column {
     position: relative;
@@ -720,9 +822,9 @@
     z-index: 3;
     pointer-events: none;
   }
-  .split .topfade,
-  .split .bottomfade,
-  .split .docked {
+  .beside .topfade,
+  .beside .bottomfade,
+  .beside .docked {
     right: 420px;
   }
   header {
@@ -738,7 +840,7 @@
     color: #f1efeb;
     --fg: #f1efeb;
   }
-  .split header {
+  .beside header {
     right: 436px;
   }
   header .name {
@@ -863,13 +965,33 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--bot);
+    bottom: var(--rest);
     padding: 0 16px;
     max-width: 560px;
     margin: 0 auto;
     z-index: 6;
     color: #f1efeb;
     --fg: #f1efeb;
+  }
+  .astray {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .astray button {
+    pointer-events: auto;
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 20px;
+    font-size: 14.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: rgba(30, 30, 32, 0.94);
   }
   .pop {
     animation: appear 0.16s var(--ease-out) backwards;
@@ -1025,7 +1147,7 @@
     pointer-events: none;
     transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
   }
-  .split .quiet {
+  .beside .quiet {
     right: 420px;
   }
   .plain .quiet {
@@ -1109,12 +1231,12 @@
     display: none;
   }
   @media (min-width: 900px) {
-    .paged:not(.split) article {
+    .paged:not(.beside) article {
       --gap: 112px;
       max-width: 1100px;
       padding-inline: 56px;
     }
-    .paged:not(.split) .flow {
+    .paged:not(.beside) .flow {
       column-count: 2;
     }
   }
@@ -1131,7 +1253,7 @@
     opacity: 0;
     transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
   }
-  .split .left {
+  .beside .left {
     right: 420px;
   }
   .plain .left {

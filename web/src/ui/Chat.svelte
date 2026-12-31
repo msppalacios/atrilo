@@ -241,7 +241,8 @@
     color: var(--mut);
   }
   .end {
-    height: 130px;
+    flex: none;
+    height: calc(130px + var(--kb));
     margin-top: -24px;
   }
   .composer {
@@ -254,6 +255,8 @@
     border-radius: 32px;
     padding: 10px;
     z-index: 6;
+    touch-action: none;
+    transition: bottom 0.25s var(--ease-out);
   }
   .composer.inset {
     position: sticky;

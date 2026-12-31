@@ -32,6 +32,10 @@ type State struct {
 	Link    string `json:"link,omitempty"`
 	Address string `json:"address,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// While opening: what it is at (1 the certificate, 2 the name, 3 an answer
+	// from outside), and when opening began, in seconds since 1970.
+	Stage int   `json:"stage,omitempty"`
+	Since int64 `json:"since,omitempty"`
 }
 
 // Phone is the address for phones. On or off is kept in the data folder.
@@ -208,7 +212,6 @@ func (p *Phone) run(ctx context.Context, done chan struct{}) {
 	// A new address has no certificate yet and is not known to the internet. A
 	// phone sent there now gets an empty page, and remembers for minutes that
 	// there is nothing: so it is tried from outside before anyone is sent.
-	p.report(ctx, State{Step: "opening"})
 	opened := make(chan State, 1)
 	go func() { opened <- p.open(ctx, lc, names[0], address) }()
 	for {
@@ -229,7 +232,11 @@ func (p *Phone) run(ctx context.Context, done chan struct{}) {
 
 // open waits until the address answers from the internet.
 func (p *Phone) open(ctx context.Context, lc *local.Client, name, address string) State {
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
+	began := time.Now().Unix()
+	stage := func(n int) { p.report(ctx, State{Step: "opening", Stage: n, Since: began}) }
+	stage(1)
+	// Tailscale says the name can take ten minutes to be known.
+	ctx, cancel := context.WithTimeout(ctx, 11*time.Minute)
 	defer cancel()
 	for try := 0; ; try++ {
 		_, _, err := lc.CertPair(ctx, name)
@@ -241,10 +248,14 @@ func (p *Phone) open(ctx context.Context, lc *local.Client, name, address string
 			return State{Step: "error", Error: "Tailscale could not make a certificate for the address. In Tailscale, under DNS, check that HTTPS certificates are on, then try again."}
 		}
 	}
-	var last error
+	stage(2)
 	for {
-		if last = tryAddress(ctx, name, address); last == nil {
-			return State{Step: "ready", Address: address}
+		at, last := lookUp(ctx, name)
+		if last == nil {
+			stage(3)
+			if last = tryAddress(ctx, at, address); last == nil {
+				return State{Step: "ready", Address: address}
+			}
 		}
 		if !pause(ctx, 8*time.Second) {
 			log.Printf("Phone address: %v", last)
@@ -262,20 +273,20 @@ func pause(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// tryAddress asks for the library the way a phone on another network would. The
-// name is looked up at a public resolver, over HTTPS: asking the home's own too
-// early would have it answer "no such name" to the phone for a while.
-func tryAddress(ctx context.Context, name, address string) error {
+// lookUp finds where a name leads. It asks a public resolver, over HTTPS: asking
+// the home's own too early would have it answer "no such name" to the phone for
+// a while.
+func lookUp(ctx context.Context, name string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://cloudflare-dns.com/dns-query?type=A&name="+url.QueryEscape(name), nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("Accept", "application/dns-json")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var found struct {
 		Answer []struct {
@@ -286,24 +297,29 @@ func tryAddress(ctx context.Context, name, address string) error {
 	err = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&found)
 	res.Body.Close()
 	if err != nil {
-		return err
+		return "", err
 	}
-	at := ""
 	for _, a := range found.Answer {
 		if a.Type == 1 {
-			at = a.Data
+			return a.Data, nil
 		}
 	}
-	if at == "" {
-		return errors.New("the name is not known to the internet yet")
-	}
+	return "", errors.New("the name is not known to the internet yet")
+}
+
+// tryAddress asks for the library the way a phone on another network would.
+func tryAddress(ctx context.Context, at, address string) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
 	client := http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, network, net.JoinHostPort(at, "443"))
 	}}}
-	if req, err = http.NewRequestWithContext(ctx, "GET", address+"/api/state", nil); err != nil {
+	req, err := http.NewRequestWithContext(ctx, "GET", address+"/api/state", nil)
+	if err != nil {
 		return err
 	}
-	if res, err = client.Do(req); err != nil {
+	res, err := client.Do(req)
+	if err != nil {
 		return err
 	}
 	res.Body.Close()

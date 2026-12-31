@@ -37,6 +37,8 @@ are missing are skipped with a warning, except in CI, where that fails).
 - Get visual changes approved from screenshots or a clip before applying them.
 - When the app changes, change what it touches on the website and in `docs/wiki/` in the same
   release, always: names, steps, screens and pictures.
+- The onboarding shows the app. When something shown there changes, change the onboarding too, in
+  the same release.
 - Website changes are reviewed before publishing.
 - Setup measures the machine it runs on.
 - Be smart for the reader, the machine and whoever pays for it. Make a thing once and keep it,

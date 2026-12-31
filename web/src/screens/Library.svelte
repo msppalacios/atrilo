@@ -106,7 +106,7 @@
   $effect(() => {
     const b = current
     quote = ''
-    if (!wide || !alone || !b || b.format === 'audio') return
+    if (!alone || !b || b.format === 'audio') return
     get<FullBook>(`/books/${b.id}`)
       .then(async (full) => {
         const chapter = full.chapters.findLast((c) => c.first <= b.position) ?? full.chapters[0]
@@ -228,10 +228,10 @@
   {/if}
 {/snippet}
 
-{#if wide && app.books && books.length && current}
+{#if (wide || alone) && app.books && books.length && current}
   <main class="desk" class:alone>
     <header>
-      <!-- One book: the light is the whole screen. More: it is a card, as on a phone. -->
+      <!-- One book: the light is the whole screen, on a phone too. More: it is a card. -->
       {#key current.id}<Gradient pal={paletteOf(current)} seed={current.id} book={current} />{/key}
       <div class="inner top">
         <div class="head">
@@ -828,18 +828,24 @@
   }
   .desk.alone .hero {
     flex: 1;
-    gap: 80px;
+    gap: clamp(36px, 5.4vw, 80px);
     justify-content: center;
-    padding: 0 56px 40px;
+    padding: 0 clamp(0px, 4vw - 24px, 56px) 40px;
   }
   .desk.alone .about {
     flex: 0 1 760px;
   }
   .desk.alone .hero h2 {
-    font-size: 96px;
+    font-size: clamp(44px, 7vw, 96px);
   }
   .desk.alone .hero h2.long {
-    font-size: 56px;
+    font-size: clamp(34px, 4vw, 56px);
+  }
+  /* The cover gives way in a low window, so that everything stays in sight. */
+  .desk.alone .hero .art :global(:is(img, span)) {
+    width: clamp(150px, (100dvh - 330px) / 1.5, 300px) !important;
+    height: auto;
+    aspect-ratio: auto 2 / 3;
   }
   .quote {
     font-size: 27px !important;
@@ -894,5 +900,103 @@
     height: 60px;
     border-radius: 14px;
     box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.24);
+  }
+  /* The only book on a phone, or in a window as narrow as one: the same page, stacked. */
+  @media (max-width: 899px) {
+    .desk.alone .top > .head {
+      margin-bottom: 12px;
+    }
+    .desk.alone .hero p {
+      font-size: 18px;
+      margin-top: 6px;
+    }
+    .desk.alone .hero .quote {
+      font-size: 18px !important;
+      line-height: 1.5;
+      margin-top: 18px !important;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .desk.alone .hero .actions {
+      margin-top: 22px;
+      gap: 12px;
+    }
+    .hero .play {
+      width: 54px;
+      height: 54px;
+    }
+    .hero .read {
+      height: 54px;
+      padding: 0 24px;
+      font-size: 17px;
+    }
+    .hero .at {
+      font-size: 14px;
+      gap: 9px;
+    }
+    .foot {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px 12px;
+      padding-top: 16px;
+      padding-bottom: calc(var(--rest) + 88px);
+    }
+    .foot .another {
+      gap: 12px;
+      font-size: 15px;
+    }
+    .foot .another small {
+      display: none;
+    }
+    .foot .plus {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      flex: none;
+    }
+    .foot .streak {
+      grid-column: 1 / -1;
+      margin: 0;
+      width: 100%;
+      text-align: left;
+      padding: 0;
+    }
+    .foot .ticks {
+      margin-left: auto;
+      height: 24px;
+    }
+    .foot .ticks i.on {
+      height: 24px;
+    }
+  }
+  @media (max-width: 599px) {
+    .desk.alone .hero {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 24px;
+      padding: 0 0 22px;
+    }
+    .desk.alone .about {
+      flex: none;
+      width: 100%;
+    }
+    .desk.alone .hero .art :global(:is(img, span)) {
+      width: clamp(96px, (100dvh - 480px) / 1.65, 230px) !important;
+    }
+    .desk.alone .hero h2 {
+      font-size: clamp(40px, 12vw, 54px);
+    }
+    .desk.alone .hero h2.long {
+      font-size: clamp(30px, 8.6vw, 38px);
+    }
+  }
+  /* A low screen: the quoted line goes before anything that can be pressed. */
+  @media (max-width: 899px) and (max-height: 720px) {
+    .desk.alone .hero .quote {
+      display: none;
+    }
   }
 </style>

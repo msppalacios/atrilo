@@ -7,7 +7,7 @@
   import type { Named } from '../lib/types'
   import ProviderIcon from './ProviderIcon.svelte'
 
-  let { used, found = $bindable([]) }: { used: () => void; found?: string[] } = $props()
+  let { used, quiet = false, found = $bindable([]) }: { used: () => void; quiet?: boolean; found?: string[] } = $props()
   type Program = { provider: string; name: string; models: Named[] }
   let programs = $state<Program[]>([])
   let chosen = $state<Record<string, string>>({})
@@ -28,7 +28,7 @@
     busy = p.provider
     try {
       await put('/services/chat', { provider: p.provider, model: chosen[p.provider] ?? p.models[0].id })
-      say('Saved')
+      if (!quiet) say('Saved')
       used()
     } catch (e) {
       oops(e)

@@ -23,6 +23,8 @@ struct Shell {
     /// The address whose pages belong in this window.
     origin: RefCell<String>,
     updating: Cell<bool>,
+    /// The first screen has just shown what Atrilo does, so the page after it need not.
+    told: Cell<bool>,
 }
 
 fn main() -> glib::ExitCode {
@@ -89,6 +91,7 @@ fn build(app: &Application) -> Rc<Shell> {
         server: RefCell::default(),
         origin: RefCell::default(),
         updating: Cell::default(),
+        told: Cell::default(),
     });
 
     links(&shell);
@@ -194,7 +197,7 @@ fn wait(shell: &Rc<Shell>, url: String) {
         };
         if local.ready() {
             let page = match local.setup_code() {
-                Some(code) => format!("{url}/#code={code}"),
+                Some(code) => format!("{url}/#code={code}{}", if shell.told.take() { "&told" } else { "" }),
                 None => url.clone(),
             };
             drop(server);
@@ -287,6 +290,7 @@ fn chosen(shell: &Rc<Shell>, wanted: &str) {
     if let Err(problem) = config.save() {
         eprintln!("atrilo: the choice was not saved: {problem}");
     }
+    shell.told.set(wanted.ends_with("&told=1"));
     start(shell, config);
 }
 

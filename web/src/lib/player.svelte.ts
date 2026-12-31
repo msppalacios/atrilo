@@ -426,6 +426,14 @@ export function skip(seconds: number) {
   follow()
 }
 
+/** Moves the voice to where the reader went in the book it is reading: at once
+ * while it reads, or from there when play is next pressed. */
+export function goTo(book: FullBook, block: number) {
+  if (player.book?.id !== book.id || player.block < 0) return
+  if (player.playing || player.loading) return void play(book, block)
+  stop()
+}
+
 /** Starts the stream again, after the voice or sound changed. */
 export function restart() {
   if (!player.book || !(session || file === 'saved') || recorded(player.book)) return

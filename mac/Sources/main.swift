@@ -197,6 +197,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     private var view: WKWebView!
     private var server: LocalServer?
     private var waiting: Timer?
+    /// The first screen has just shown what Atrilo does, so the page after it need not.
+    private var told = false
     private var status: NSStatusItem?
     private let panel = MenuPanel()
     private let popover = NSPopover()
@@ -347,7 +349,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             if server.answers {
                 timer.invalidate()
                 self.addStatusItem()
-                let page = server.setupCode.flatMap { URL(string: "/#code=\($0)", relativeTo: server.url) } ?? server.url
+                let page = server.setupCode.flatMap { URL(string: "/#code=\($0)\(self.told ? "&told" : "")", relativeTo: server.url) } ?? server.url
+                self.told = false
                 self.open(server.url, at: page)
             } else if !server.process.isRunning || tries > 200 {
                 timer.invalidate()
@@ -385,6 +388,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             // A second click while the first is starting does nothing.
             if origin == nil, server == nil, let place = Place.from(url) {
                 place.save()
+                told = url.query?.contains("told=1") == true
                 start(place)
             }
             return

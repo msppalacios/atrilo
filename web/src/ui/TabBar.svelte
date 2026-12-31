@@ -86,13 +86,17 @@
     position: fixed;
     left: 16px;
     right: 16px;
-    bottom: var(--bot);
+    bottom: var(--rest);
     display: flex;
     gap: 10px;
     z-index: 10;
     max-width: 460px;
     margin: 0 auto;
-    transition: max-width 0.32s var(--ease-drawer);
+    transition: max-width 0.32s var(--ease-drawer), bottom 0.25s var(--ease-out);
+  }
+  nav.searching {
+    bottom: var(--bot);
+    touch-action: none;
   }
   .bar {
     --pad: 5px;

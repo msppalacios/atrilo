@@ -74,12 +74,17 @@ const streamWords = 25000
 
 // soundFile is a soundscape to be heard on its own.
 func (s *Server) soundFile(w http.ResponseWriter, r *http.Request, u *User) error {
-	f, err := audio.SoundFile(r.PathValue("id"))
+	level, err := strconv.Atoi(r.FormValue("level"))
+	if err != nil {
+		level = 100
+	}
+	f, err := audio.SoundFile(r.PathValue("id"), level)
 	if err != nil {
 		return errNotFound
 	}
 	w.Header().Set("Content-Type", "audio/mpeg")
-	w.Header().Set("Cache-Control", "private, max-age=604800")
+	// Hours long and already on hand here: not for a browser to keep.
+	w.Header().Set("Cache-Control", "no-store")
 	http.ServeContent(w, r, "", time.Time{}, f)
 	return nil
 }

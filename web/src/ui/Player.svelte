@@ -55,7 +55,7 @@
   }
 
   function seek(n: number) {
-    if (mine) play(book, n)
+    if (mine && recording) play(book, n)
     else turn(n)
   }
   const step = (by: 1 | -1) => (mine ? skip(by * 15) : seek(Math.max(0, Math.min(book.blocks - 1, at + by))))

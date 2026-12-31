@@ -10,7 +10,7 @@
   import Sheet from './Sheet.svelte'
 
   // With query, the words looked for are typed elsewhere.
-  let { kept, books, changed, all = false, query = undefined }: { kept: Kept[]; books: Book[]; changed: () => void; all?: boolean; query?: string } = $props()
+  let { kept, books, changed, all = false, query = undefined, narrow = false, went }: { kept: Kept[]; books: Book[]; changed: () => void; all?: boolean; query?: string; /** Beside a page, in a panel. */ narrow?: boolean; went?: (k: Kept) => void } = $props()
 
   const KINDS = {
     underline: { path: 'underlines', one: 'Highlight', many: 'Highlights', Icon: Highlighter },
@@ -53,7 +53,7 @@
   let note = $state('')
   const bookOf = (k: Kept) => books.find((b) => b.id === k.book)
   const options = (k: Kept) => ((open = k), (note = k.note))
-  const visit = (k: Kept) => (k.kind === 'echo' ? go(`/book/${k.book}/chat`) : go(`/book/${k.book}#${k.short ? 's' : ''}${k.block}`))
+  const visit = (k: Kept) => (went?.(k), (open = null), k.kind === 'echo' ? go(`/book/${k.book}/chat`) : go(`/book/${k.book}#${k.short ? 's' : ''}${k.block}`))
 
   async function saveNote() {
     if (open) await patch(`/${KINDS[open.kind].path}/${open.id}`, { note }).catch(oops)
@@ -68,7 +68,7 @@
 </script>
 
 {#if !all && kept.length > 12}
-  <div class="tools">
+  <div class="tools" class:narrow>
     {#if query === undefined}
       <label class="find"><Search size={17} /><input type="search" bind:value={typed} placeholder="Search {kept.length} lines" aria-label="Search what you kept" /></label>
     {/if}
@@ -88,7 +88,7 @@
 {/if}
 
 {#each groups as [name, list] (name)}
-  <section>
+  <section class:narrow>
     <h2>{name}</h2>
     {#each list as k (k.kind + k.id)}
       {@const { Icon, one } = KINDS[k.kind]}
@@ -238,14 +238,14 @@
     }
   }
   @media (min-width: 900px) {
-    .tools {
+    .tools:not(.narrow) {
       flex-wrap: nowrap;
     }
-    .text span {
+    section:not(.narrow) .text span {
       font-size: 20px;
       line-height: 32px;
     }
-    .icon {
+    section:not(.narrow) .icon {
       height: 32px;
     }
   }

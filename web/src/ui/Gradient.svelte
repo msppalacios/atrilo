@@ -58,8 +58,9 @@
     if (!w || !h) return
     // The setup light is a wide picture, cropped on tall screens, never squeezed.
     const wide = setup ? Math.max(w, h * 1.6) : w
-    // Soft light moving: one device pixel per point is enough, and kinder to the machine.
-    const r = 1
+    // As sharp as the screen, or its fine grain shows as blocks. A very large
+    // one is drawn a little under that, to be kind to the machine.
+    const r = Math.max(1, Math.min(devicePixelRatio, 2, Math.sqrt(3e6 / (wide * h))))
     const made = compose(pal, seed, read.at, read.hues, read.colors)
     if (!legible) pale = made.pale && !setup
     void written
@@ -84,7 +85,6 @@
         mv: [1.3 * Math.cos(turn), 1.3 * Math.sin(turn)],
         shp: shp ?? [-0.05, 0.9, 1, 0.26],
         dim: dim ?? 0.66,
-        px: r * 1.6,
       })
     }
     failed = !draw(0)
@@ -93,10 +93,11 @@
       const rects = words(host, box)
       const from = box.getBoundingClientRect()
       const ink = measure()
+      const scale = canvas.width / wide
       // Four moments around the drift.
       for (const at of still ? [0] : [12, 8, 4, 0]) {
         draw(at)
-        for (const r of rects) ink.add(seen(canvas, r.left - from.left, r.top - from.top, r.width, r.height))
+        for (const r of rects) ink.add(seen(canvas, (r.left - from.left) * scale, (r.top - from.top) * scale, r.width * scale, r.height * scale))
       }
       const out = ink.result()
       shade = out.dark ? -out.veil : out.veil

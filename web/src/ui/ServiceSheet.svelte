@@ -18,7 +18,8 @@
     start = '',
     close,
     saved,
-  }: { providers: Provider[]; services: { chat?: Service; voice?: Service }; kind: Kind; start?: string; close: () => void; saved: () => void } = $props()
+    quiet = false,
+  }: { providers: Provider[]; services: { chat?: Service; voice?: Service }; kind: Kind; start?: string; close: () => void; saved: () => void; /** The page behind shows what was saved. */ quiet?: boolean } = $props()
   let form = $state({ provider: '', url: '', key: '', shared: false })
   // A provider that does both jobs takes its key once, with a switch for each.
   let use = $state({ chat: false, voice: false })
@@ -131,7 +132,7 @@
           await del(`/services/${k}`) // switched off
         }
       }
-      say('Saved')
+      if (!quiet) say('Saved')
       saved()
       close()
     } catch (e) {

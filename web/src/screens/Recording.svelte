@@ -99,7 +99,7 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--bot);
+    bottom: var(--rest);
     padding: 0 16px;
     max-width: 560px;
     margin: 0 auto;

@@ -1,7 +1,7 @@
 <script lang="ts">
   // One paragraph: its words lit as they are spoken, and its underlines.
-  type Props = { text: string; underlines: { id: number; text: string }[]; spoken: { from: number; to: number } | null }
-  let { text, underlines, spoken }: Props = $props()
+  type Props = { text: string; underlines: { id: number; text: string }[]; spoken: { from: number; to: number } | null; /** The underline whose menu is open. */ picked?: number }
+  let { text, underlines, spoken, picked = 0 }: Props = $props()
 
   let words = $derived(text.split(/\s+/).filter(Boolean))
   let marked = $derived.by(() => {
@@ -22,10 +22,11 @@
   {#each words as w, i (i)}<span
       class="w"
       class:u={marked.has(i)}
+      class:picked={picked && marked.get(i) === picked}
       data-u={marked.get(i)}
       class:now={spoken && i >= spoken.from && i < spoken.to && spoken.to - spoken.from < 3}
       class:line={spoken && i >= spoken.from && i < spoken.to && spoken.to - spoken.from >= 3}
-      class:later={spoken && i >= spoken.to}>{w}</span><span class:u={marked.has(i) && marked.get(i) === marked.get(i + 1)} data-u={marked.get(i) === marked.get(i + 1) ? marked.get(i) : undefined}>{' '}</span>{/each}
+      class:later={spoken && i >= spoken.to}>{w}</span><span class:u={marked.has(i) && marked.get(i) === marked.get(i + 1)} class:picked={picked && marked.get(i) === picked && marked.get(i + 1) === picked} data-u={marked.get(i) === marked.get(i + 1) ? marked.get(i) : undefined}>{' '}</span>{/each}
 {:else}
   {text}
 {/if}
@@ -53,5 +54,10 @@
     text-decoration-thickness: 3px;
     text-underline-offset: 5px;
     text-decoration-skip-ink: none;
+    transition: background-color 0.16s;
+  }
+  .picked {
+    background: color-mix(in srgb, var(--ul) 34%, transparent);
+    border-radius: 0;
   }
 </style>

@@ -50,13 +50,19 @@ const ahead = 120.0
 
 const segment = 4
 
-// SoundFile is the recording of a soundscape.
-func SoundFile(id string) (io.ReadSeeker, error) {
+// SoundFile is a soundscape to play on its own for a night, at a level of 100.
+func SoundFile(id string, level int) (io.ReadSeeker, error) {
 	if !isSound(id) {
 		return nil, errors.New("unknown soundscape")
 	}
 	b, err := soundFiles.ReadFile("sounds/" + id + ".mp3")
-	return bytes.NewReader(b), err
+	if err != nil {
+		return nil, err
+	}
+	if level != 100 {
+		b = quieter(b, level)
+	}
+	return &loop{one: b, len: night / int64(len(b)) * int64(len(b))}, nil
 }
 
 // Voice speaks one sentence as 24 kHz mono samples, with word times if known.

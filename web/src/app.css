@@ -1,7 +1,21 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#000;--s1:#111112;--s2:#1b1b1d;--fg:#f1efeb;--mut:#99968f;--line:rgba(255,255,255,.1);--ul:#ffcf6b;--echo:#9cc7ff;--acc:#ff8a63;--btn:#f1efeb;--btnfg:#0b0b0b;--gl:rgba(255,255,255,.085);--glo:rgba(28,28,30,.66);--sel:rgba(255,255,255,.15);
-  --top:max(14px,env(safe-area-inset-top));--bot:max(14px,env(safe-area-inset-bottom))}
+  --top:max(14px,env(safe-area-inset-top));
+  /* How far things stand from the bottom: at rest, and where typing goes on, above the keyboard. */
+  --kb:0px;--rest:max(14px,env(safe-area-inset-bottom));--bot:var(--rest)}
+:root.typing{--bot:calc(var(--kb) + 10px)}
 :root.desktop-app{--top:42px}
+/* On an iPhone's home screen. The clock has black behind it: whatever scrolls
+   under it, iOS blurs, and what stands below it with it. An icon added before
+   0.6 also has a page that ends short of the screen by the clock's height (WebKit
+   bug 301108), which the least height puts right. */
+.clock{display:none}
+@media (display-mode:standalone){@supports (-webkit-touch-callout:none){
+  :root{--top:calc(env(safe-area-inset-top) + 10px);--rest:max(14px,env(safe-area-inset-bottom) - 10px)}
+  html{min-height:min(100lvh,calc(100% + env(safe-area-inset-top)))}
+  .clock{display:block;position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#000;z-index:30;pointer-events:none}
+  .clock:after{content:'';position:absolute;top:100%;left:0;right:0;height:26px;background:linear-gradient(#000,rgba(0,0,0,.6) 40%,transparent)}
+}}
 html{background:#000;color-scheme:dark;overflow-x:clip}
 /* In a window of its own a page stops at its ends, as an app does. */
 .desktop-app,.desktop-app body{overscroll-behavior:none}
@@ -71,8 +85,8 @@ canvas,img{animation:appear .3s var(--ease-out) backwards}
 :root [data-pale]>.inner .foot.foot .ticks i:not(.on){background:rgba(28,23,16,.16)}
 .settings .lead,.page>.lead{margin-bottom:18px}
 /* A setup screen: what it is about, then what to choose. In a window, side by side. */
-.split{display:grid;gap:26px;width:100%}
-.split>header{display:grid;gap:10px;align-content:start}
-.split h1{font-size:36px;margin-bottom:4px}
-.split .sub,.split .lead{display:block;color:rgba(255,255,255,.66);font-size:15px}
-@media (min-width:900px){.split{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(48px,6vw,84px);align-items:center;max-width:1120px;margin-left:auto;margin-right:auto}.split h1{font-size:clamp(40px,3.8vw,52px);line-height:1.04;margin-bottom:10px}.split>header>.sub,.split>header>.lead{font-size:17px;line-height:1.5;max-width:440px}}
+.halves{display:grid;gap:26px;width:100%}
+.halves>header{display:grid;gap:10px;align-content:start}
+.halves h1{font-size:36px;margin-bottom:4px}
+.halves .sub,.halves .lead{display:block;color:rgba(255,255,255,.66);font-size:15px}
+@media (min-width:900px){.halves{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(48px,6vw,84px);align-items:center;max-width:1120px;margin-left:auto;margin-right:auto}.halves h1{font-size:clamp(40px,3.8vw,52px);line-height:1.04;margin-bottom:10px}.halves>header>.sub,.halves>header>.lead{font-size:17px;line-height:1.5;max-width:440px}}
