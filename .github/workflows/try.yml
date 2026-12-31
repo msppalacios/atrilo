@@ -3,7 +3,7 @@ on: {push: {branches: [feature/try-iphone]}}
 permissions: {contents: read}
 jobs:
   signin:
-    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-latest]}}
+    strategy: {fail-fast: false, matrix: {os: [xcode-27, ubuntu-24.04]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -11,4 +11,5 @@ jobs:
           git init -q .; git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"; git checkout -q FETCH_HEAD
           command -v go || brew install --quiet go
           cd server; CGO_ENABLED=0 go test -c -o /tmp/r ./internal/reach
+          /tmp/r -test.run Real -test.v -test.timeout 150s 2>&1 | cut -c1-260
           /tmp/r -test.run SignIn -test.v -test.timeout 100s 2>&1 | tail -900 | cut -c1-260
