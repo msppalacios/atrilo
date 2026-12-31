@@ -25,7 +25,7 @@ export type Named = { id: string; name: string; plan?: 'free' | 'paid'; pick?: b
 export type Suits = 'well' | 'slowly' | 'not'
 export type Storage = { kept: number; needed: number; voice: Suits; chat: Suits; host?: { cpus: number; memory: number; free: number } }
 export type Service = { kind: 'chat' | 'voice'; provider: string; url: string; model: string; hasKey: boolean; shared: boolean; mine: boolean }
-export type Provider = { id: string; name: string; chat: boolean; voice: boolean; url: string; keyPage?: string; model?: string; voiceModel?: string; note?: string }
+export type Provider = { id: string; name: string; chat: boolean; voice: boolean; url: string; keyPage?: string; model?: string; voiceModel?: string; plan: '' | 'free' | 'paid' | 'here'; note?: string }
 export type Voices = {
   sounds: Sound[]; builtin: Voice[]; audioProblem: string; builtinProblem: string; installed: Record<string, boolean>
   service?: Service; serviceVoices?: Named[]; serviceProblem?: string; expressive?: boolean
@@ -40,4 +40,4 @@ export type Usage = {
 export type Person = { id: number; name: string; about: string; voice: string }
 export type Line = { q: number; text: string; who: number }
 
-export type Phone = { step: 'off' | 'starting' | 'signin' | 'allow' | 'opening' | 'ready' | 'error'; link?: string; address?: string; error?: string }
+export type Phone = { step: 'off' | 'starting' | 'signin' | 'allow' | 'opening' | 'ready' | 'error'; link?: string; address?: string; error?: string; /** What opening the address is at, 1 to 3, and when it began, in seconds. */ stage?: number; since?: number }

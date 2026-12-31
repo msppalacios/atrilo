@@ -14,7 +14,7 @@
   // On a phone everything comes up from the bottom. In a window a menu opens at
   // the button that asked for it, a form sits in the middle and a side panel
   // slides in from the left.
-  let { close, title, label, kind = 'menu', children }: { close: () => void; title?: string; label?: string; kind?: 'menu' | 'form' | 'side'; children: Snippet } = $props()
+  let { close, title, label, kind = 'menu', right = false, children }: { close: () => void; title?: string; label?: string; kind?: 'menu' | 'form' | 'side'; /** A side panel on the right instead. */ right?: boolean; children: Snippet } = $props()
 
   const wide = matchMedia('(min-width: 900px)').matches
   const from = wide && kind === 'menu' && pressed?.isConnected ? pressed.getBoundingClientRect() : null
@@ -36,9 +36,9 @@
   }
 </script>
 
-<dialog class={wide ? (from ? 'anchored' : kind === 'side' ? 'aside' : 'middle') : ''} use:open oncancel={(e) => { e.preventDefault(); close() }} aria-label={title ?? label ?? 'Options'}>
+<dialog class:right class={wide ? (from ? 'anchored' : kind === 'side' ? 'aside' : 'middle') : ''} use:open oncancel={(e) => { e.preventDefault(); close() }} aria-label={title ?? label ?? 'Options'}>
   <button class="shade" transition:fade|global={{ duration: 200 }} onclick={close} aria-label="Close" tabindex="-1"></button>
-  <div class="gl sheet" style={at} transition:fly|global={wide && kind === 'side' ? { x: -360, duration: 260, easing: cubicOut, opacity: 1 } : { y: from ? -6 : 40, duration: from ? 160 : 280, easing: cubicOut }}>
+  <div class="gl sheet" style={at} transition:fly|global={wide && kind === 'side' ? { x: right ? 440 : -360, duration: 260, easing: cubicOut, opacity: 1 } : { y: from ? -6 : 40, duration: from ? 160 : 280, easing: cubicOut }}>
     {#if title}<h2 class="disp">{title}</h2>{/if}
     {@render children()}
   </div>
@@ -76,6 +76,7 @@
     overflow: auto;
     border-radius: 36px;
     padding: 24px 22px calc(var(--bot) + 8px);
+    transition: padding 0.25s var(--ease-out);
     background: rgba(24, 24, 26, 0.92);
   }
   h2 {
@@ -117,6 +118,12 @@
   .aside {
     justify-content: flex-start;
     align-items: stretch;
+  }
+  .aside.right {
+    justify-content: flex-end;
+  }
+  .aside.right .sheet {
+    width: 440px;
   }
   .aside .sheet {
     width: 360px;

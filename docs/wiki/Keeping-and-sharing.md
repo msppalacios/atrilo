@@ -2,7 +2,7 @@
 
 ## Highlights
 
-Select words in a book and choose **Highlight** or **Note**. To remove a highlight, tap it and choose **Remove**.
+Select words in a book and choose **Highlight** or **Note**. Tap a highlight to open its menu. To remove it, choose **Remove**.
 
 A highlight made while reading [in short](Chat-and-summaries#in-short) is marked **From the short version**.
 
@@ -24,4 +24,6 @@ Choose **Share** on a Highlight or an Echo, then **Send to someone on this serve
 
 ## Kept
 
-**Kept** lists your books. Open one to see its highlights, bookmarks and Echoes in the order of the book. Tap one to go to its page or chat. Search finds a line in any book, and a book with many lines can be narrowed to one chapter or one kind.
+In a book, choose **Kept** at the top to open what you kept from it: beside the page on a computer, over the page on a phone. Tap a line to go to it.
+
+The **Kept** tab lists all your books. Open one to see its highlights, bookmarks and Echoes in the order of the book. Tap one to go to its page or chat. Search finds a line in any book, and a book with many lines can be narrowed to one chapter or one kind.

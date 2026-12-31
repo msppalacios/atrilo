@@ -22,11 +22,16 @@ export const player = $state({
   line: -1,
   from: -1,
   to: -1,
+  /** Where reading is to begin, until the voice is heard there. */
+  aim: null as (Spot & { book: number; block: number }) | null,
   /** Sleep timer end, in ms since the epoch, or 0. */
   sleep: 0,
   /** Block to stop before, for "end of chapter", or 0. */
   until: 0,
 })
+
+/** Words of a paragraph, as the page numbers it. */
+export type Spot = { line: number; from: number; to: number }
 
 const audio = new Audio()
 audio.preload = 'auto'
@@ -144,6 +149,8 @@ function followRecording(book: FullBook) {
 
 export async function play(book: FullBook, block: number) {
   if (recorded(book)) return playRecording(book, block)
+  if (player.aim?.book !== book.id || player.aim.block !== block) player.aim = null
+  const aim = player.aim
   const mine = ++turn
   teardown()
   player.book = book
@@ -172,7 +179,7 @@ export async function play(book: FullBook, block: number) {
     await fetched()
     if (mine !== turn) return
     watchStart()
-    const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: app.settings.sound ?? '', short }, patience.long)
+    const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: app.settings.sound ?? '', short, line: aim?.line, word: aim?.from }, patience.long)
     if (mine !== turn) return
     session = id
     const url = at(`/api/play/${id}/index.m3u8`)
@@ -217,7 +224,8 @@ async function playSaved(key: string, block: number, mine: number) {
   start = chapter.first
   file = 'saved'
   audio.src = URL.createObjectURL(chapter.blob)
-  audio.currentTime = chapter.marks.find((m) => m.b >= block)?.s ?? 0
+  const word = player.aim?.from ?? 0
+  audio.currentTime = chapter.marks.find((m) => m.b > block || (m.b === block && m.t > word))?.s ?? 0
   audio.playbackRate = Number(app.settings.speed ?? 1)
   await audio.play()
   metadata()
@@ -294,6 +302,7 @@ function follow() {
   const m = marks[lo - 1]
   if (m) {
     const b = place(m)
+    player.aim = null
     player.block = b
     player.line = m.b
     player.from = m.f
@@ -338,7 +347,8 @@ audio.addEventListener('pause', () => {
   player.playing = false
   cancelAnimationFrame(frame)
 })
-audio.addEventListener('waiting', () => (player.loading = !!session || !!file))
+// It also comes before there is a stream, while play is already waiting for one.
+audio.addEventListener('waiting', () => (session || file) && (player.loading = true))
 // Never a silent wait: if nothing is heard for this long, say so.
 let stall: ReturnType<typeof setTimeout>
 audio.addEventListener('playing', () => clearTimeout(stall))
@@ -386,13 +396,13 @@ function following(book: FullBook, block: number) {
 // once. After a few places nobody listened from, it is left alone.
 let primer: ReturnType<typeof setTimeout>
 let idle = 0
-export function prepare(book: FullBook | { id: number; format: string; short?: boolean }, block: number, wait = 0) {
+export function prepare(book: FullBook | { id: number; format: string; short?: boolean }, block: number, wait = 0, spot?: Spot) {
   clearTimeout(primer)
   if (book.format === 'audio' || player.playing || player.loading || idle >= 4 || !navigator.onLine) return
   primer = setTimeout(() => {
     if (player.playing || player.loading) return
     idle++
-    post(`/books/${book.id}/ready`, { block, short: !!book.short }).catch(() => {})
+    post(`/books/${book.id}/ready`, { block, short: !!book.short, line: spot?.line, word: spot?.from }).catch(() => {})
   }, wait)
 }
 
@@ -424,6 +434,33 @@ export function skip(seconds: number) {
   const end = audio.seekable.length ? audio.seekable.end(audio.seekable.length - 1) : audio.duration
   audio.currentTime = Math.max(0, Math.min(audio.currentTime + seconds, end - 0.5))
   follow()
+}
+
+/** Moves the voice to where the reader went in the book it is reading: at once
+ * while it reads, or from there when play is next pressed. */
+export function goTo(book: FullBook, block: number, spot?: Spot) {
+  const aim = spot ? { ...spot, book: book.id, block } : null
+  player.aim = null
+  if (player.book?.id === book.id && player.block >= 0) {
+    if (spot && within(spot)) return
+    if (player.playing || player.loading) {
+      player.aim = aim
+      return void play(book, block)
+    }
+    stop()
+  }
+  player.aim = aim
+}
+
+/** Moves to words the stream already holds, if it does. */
+function within(spot: Spot) {
+  if (player.loading || !audio.seekable.length) return false
+  const m = marks.find((m) => m.b === spot.line && m.t > spot.from)
+  if (!m || m.f > spot.from || m.s > audio.seekable.end(audio.seekable.length - 1) - 1) return false
+  // A hair past its start, or the word before is taken for it.
+  audio.currentTime = m.s + 0.01
+  follow()
+  return true
 }
 
 /** Starts the stream again, after the voice or sound changed. */

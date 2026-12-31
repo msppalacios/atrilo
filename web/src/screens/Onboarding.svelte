@@ -6,8 +6,9 @@
   import Cover from '../ui/Cover.svelte'
   // First visit of an account: what Atrilo does, what to do with books, then the
   // voice, a model for chat, a book, and the phone.
-  import { ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Headphones, MessageCircle, MessagesSquare } from '@lucide/svelte'
-  import { get } from '../lib/api'
+  import { ArrowRight, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Headphones, MessageCircle, MessagesSquare } from '@lucide/svelte'
+  import { slide } from 'svelte/transition'
+  import { get, put } from '../lib/api'
   import { app, loadBooks, set, wants } from '../lib/app.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Provider, Service, Storage, Voices } from '../lib/types'
@@ -76,6 +77,9 @@
   function open(to: Step) {
     if (!reached.includes(to)) reached.push(to)
     step = to
+    // Everything Atrilo needs is set by now, so a phone that signs in while this
+    // step is open goes to the library. This screen stays until it is done here.
+    if (to === 'phone') put('/settings', { onboarded: 'yes' }).catch(oops)
   }
   const next = (from: Step) => {
     const to = order[order.indexOf(from) + 1]
@@ -95,6 +99,13 @@
     }, oops)
   }
 
+  let notch = $state(Math.max(0, GOALS.indexOf(Number(app.settings.goal ?? 15))))
+  let goal = $derived(GOALS[notch])
+  // How soon a book of ordinary length is finished, at the speed of a voice.
+  function pace(minutes: number) {
+    const days = Math.round((300 * 275) / WPM / minutes)
+    return days < 14 ? `${days} days` : days < 60 ? `${Math.round(days / 7)} weeks` : `${Math.round(days / 30)} months`
+  }
   async function aim(minutes: number) {
     await set({ goal: String(minutes) }).then(() => next('goal'), oops)
   }
@@ -119,6 +130,11 @@
 
   const uses = (p: Provider) => (['chat', 'voice'] as const).filter((k) => services[k]?.provider === p.id)
   let offered = $derived(providers.filter((p) => !found.includes(p.id) && ((wants.chat && p.chat) || (wants.voice && p.voice))))
+  // The free ones first, and the rest once asked for. One in use is always shown.
+  let all = $state(false)
+  let shown = $derived(all ? offered : offered.filter((p, i) => i < 3 || uses(p).length))
+  const PLANS = { free: 'Free', paid: 'Paid', here: 'On this computer', '': '' }
+  const jobs = (p: Provider) => (uses(p).length ? `In use for ${uses(p).join(' and ')}` : p.chat && p.voice ? 'Chat and voices' : p.chat ? 'Chat' : 'Voices')
   // Opened for the job that is still missing.
   const add = (p: Provider) => (adding = { id: p.id, kind: uses(p)[0] ?? (p.chat && wants.chat && (!services.chat || !p.voice) ? 'chat' : p.voice && wants.voice ? 'voice' : 'chat') })
   const named = (s?: Service) => s && `${providers.find((p) => p.id === s.provider)?.name ?? s.provider}${s.model ? ', ' + s.model.split('/').at(-1) : ''}`
@@ -126,10 +142,12 @@
   // The book just added, to start from once setup is done.
   let first = $state<FullBook | null>(null)
   async function added(b: Book) {
+    // Of many, the first is the one to start with. The rest come in meanwhile.
+    if (first && step !== 'book') return
     await loadBooks().catch(oops)
     first = await get<FullBook>(`/books/${b.id}`).catch(() => null)
     if (first && wants.voice) prepare(first, first.position)
-    next('book')
+    if (step === 'book') next('book')
   }
   async function ready() {
     if (first && (wants.voice || wants.chat || first.format === 'audio')) step = 'ready'
@@ -164,7 +182,7 @@
       </nav>
     {/if}
     {#if step === 'ways'}
-      <section class="in split">
+      <section class="in halves">
         <header>
           <h1 class="disp">How do you want your books?</h1>
           <p class="sub">You can change this later in Settings.</p>
@@ -180,25 +198,26 @@
         </div>
       </section>
     {:else if step === 'goal'}
-      <section class="in split">
+      <section class="in halves">
         <header>
-          <h1 class="disp">How long each day?</h1>
-          <p class="sub">A day counts once you have read or listened for this long. You can change this later in Settings.</p>
+          <h1 class="disp">Set a daily goal</h1>
+          <p class="sub">Reach it and the day counts in your reading days. Keep going for as long as you like. You can change it later in Settings.</p>
         </header>
         <div class="stack">
-          <div class="goals">
-            {#each GOALS as minutes (minutes)}
-              <button aria-pressed={app.settings.goal === String(minutes)} onclick={() => aim(minutes)}><strong class="disp">{minutes}</strong><span>minutes</span></button>
-            {/each}
+          <div class="goal">
+            <p class="disp"><strong>{goal}</strong> <span>minutes a day</span></p>
+            <input type="range" min="0" max={GOALS.length - 1} step="1" bind:value={notch} aria-label="Daily goal" aria-valuetext="{goal} minutes a day" style="--at:{(notch / (GOALS.length - 1)) * 100}%" />
+            <p class="sub">A 300-page book in about {pace(goal)}</p>
           </div>
+          <button class="btn" onclick={() => aim(goal)}>Set my goal</button>
           <button class="btn g" onclick={() => next('goal')}>Not now</button>
         </div>
       </section>
     {:else if step === 'voice'}
-      <section class="in split">
+      <section class="in halves">
         <header>
           <h1 class="disp">Get the voice</h1>
-          {#if installed}<p class="sub">The voice is downloaded and ready to read.</p>{:else if voices?.builtinProblem}<p class="sub">{voices.builtinProblem}</p>{:else}<p class="sub">A voice that runs on {keeper ? 'this computer' : 'your server'}, free and private. It is a download of {host?.needed ? `about ${host.needed} MB` : 'about 130 MB'}, once. You can remove it in Settings.</p>{/if}
+          {#if installed}<p class="sub">The voice is downloaded and ready to read.</p>{:else if voices?.builtinProblem}<p class="sub">{voices.builtinProblem}</p>{:else}<p class="sub">A voice that runs on {keeper ? 'this computer' : 'your server'}, free and private. It is a download of {host?.needed ? `about ${host.needed} MB` : 'about 130 MB'}, once. You can remove it in Settings.</p>{#if host}<Fit on={host} what="voice" />{/if}{/if}
         </header>
         <div class="stack">
         {#if installed}
@@ -207,7 +226,6 @@
           <button class="btn" onclick={useService}>Use a voice service</button>
           <button class="btn g" onclick={() => next('voice')}>Not now</button>
         {:else}
-          {#if host}<Fit on={host} what="voice" />{/if}
           {#if downloading}
             <Progress {amount} label="Downloading" />
             <button class="btn g" onclick={() => next('voice')}>Continue while it downloads</button>
@@ -224,25 +242,27 @@
         </div>
       </section>
     {:else if step === 'model'}
-      <section class="in split">
+      <section class="in halves">
         <header>
         <h1 class="disp">{#if !wants.chat}Add a service for the voice{:else if wants.voice}Choose your models{:else}Add a model for chat{/if}</h1>
-        <p class="sub">Pick a service, get its key from the page it opens, then paste and check. Free ones may train on what you send.</p>
+        <p class="sub">Pick a service and paste its key. Free ones may train on what you send.</p>
         <div class="now">
           {#if wants.chat}<p><span>Chat</span><strong class:none={!services.chat}>{named(services.chat) ?? 'Not set up'}</strong></p>{/if}
           {#if wants.voice}<p><span>Voice</span><strong class:none={!services.voice && !installed}>{named(services.voice) ?? (installed ? 'Built-in, free' : downloading ? 'Built-in, downloading' : 'Not set up')}</strong></p>{/if}
         </div>
         </header>
         <div class="stack">
-        {#if wants.chat && !services.chat}<LocalModels bind:found used={() => refresh().catch(oops)} />{/if}
+        {#if wants.chat && !services.chat}<LocalModels quiet bind:found used={() => refresh().catch(oops)} />{/if}
         <div class="providers">
-          {#each offered as p (p.id)}
-            <button class="row" onclick={() => add(p)}>
+          {#each shown as p (p.id)}
+            <button class="row" transition:slide={{ duration: 220 }} onclick={() => add(p)}>
               <ProviderIcon id={p.id} />
-              <span class="grow"><strong>{p.name}</strong><span class="sub">{uses(p).length ? `In use for ${uses(p).join(' and ')}` : p.note}</span></span>
+              <span class="grow"><strong>{p.name}</strong><span class="sub">{jobs(p)}</span></span>
+              {#if PLANS[p.plan]}<span class="tag">{p.plan === 'here' && !keeper ? 'On your server' : PLANS[p.plan]}</span>{/if}
               {#if uses(p).length}<Check size={18} />{:else}<ArrowRight size={18} />{/if}
             </button>
           {/each}
+          {#if offered.length > shown.length || all}<button class="row more" aria-expanded={all} onclick={() => (all = !all)}><span class="grow">{all ? 'Fewer services' : 'More services'}</span><span class="turned" class:all><ChevronDown size={18} /></span></button>{/if}
         </div>
         {#if (!wants.chat || services.chat) && (!elsewhere || services.voice || installed)}
           <button class="btn" onclick={() => next('model')}>Continue</button>
@@ -252,7 +272,7 @@
         </div>
       </section>
     {:else if step === 'book'}
-      <section class="in split">
+      <section class="in halves">
         <header>
           <h1 class="disp">Add your first book</h1>
           <p class="sub">{first ? `${first.title} is in your library.` : 'EPUB, PDF or an audiobook.'}</p>
@@ -264,7 +284,7 @@
         </div>
       </section>
     {:else if step === 'ready' && first}
-      <section class="in split">
+      <section class="in halves">
         <header>
           <h1 class="disp">Where do you want to start?</h1>
           <p class="sub">{first.title} is ready. {first.chapters.length} {first.chapters.length === 1 ? 'chapter' : 'chapters'}, about {length(first)}.</p>
@@ -281,7 +301,7 @@
   </div>
 </div>
 {#if adding}
-  <ServiceSheet {providers} {services} kind={adding.kind} start={adding.id} close={() => (adding = null)} saved={() => refresh().catch(oops)} />
+  <ServiceSheet quiet {providers} {services} kind={adding.kind} start={adding.id} close={() => (adding = null)} saved={() => refresh().catch(oops)} />
 {/if}
 
 <style>
@@ -365,35 +385,45 @@
     font-weight: 400;
     color: rgba(255, 255, 255, 0.66);
   }
-  .goals {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
+  .goal {
+    text-align: center;
   }
-  .goals button {
-    display: grid;
-    justify-items: center;
-    gap: 5px;
-    padding: 20px 0 17px;
-    border-radius: 20px;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-    transition:
-      background 0.2s,
-      box-shadow 0.2s;
+  .goal .disp {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
   }
-  .goals button:hover {
-    background: rgba(255, 255, 255, 0.07);
+  .goal strong {
+    font-size: clamp(96px, 20vh, 148px);
+    line-height: 0.95;
+    letter-spacing: -0.06em;
+    font-variant-numeric: tabular-nums;
   }
-  .goals [aria-pressed='true'] {
-    background: rgba(255, 255, 255, 0.1);
-    box-shadow: inset 0 0 0 1.5px #fff;
+  .goal .disp span {
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
-  .goals strong {
-    font-size: 28px;
+  .goal input {
+    width: 100%;
+    margin: 18px 0 6px;
+    appearance: none;
+    height: 44px;
+    background: linear-gradient(90deg, #fe8a60, #ffbe9e var(--at), rgba(255, 255, 255, 0.18) var(--at)) center / 100% 6px no-repeat;
   }
-  .goals span {
-    font-size: 13.5px;
-    color: rgba(255, 255, 255, 0.66);
+  .goal input::-webkit-slider-thumb {
+    appearance: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background: #fff;
+  }
+  .goal input::-moz-range-thumb {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 14px;
+    background: #fff;
   }
   section {
     margin-top: auto;
@@ -420,6 +450,19 @@
   }
   .providers strong {
     font-weight: 500;
+  }
+  .providers .row {
+    min-height: 56px;
+    padding: 6px 0;
+  }
+  .more {
+    color: rgba(255, 255, 255, 0.66);
+  }
+  .turned {
+    transition: transform 0.22s var(--ease-out);
+  }
+  .turned.all {
+    transform: rotate(180deg);
   }
   .cover {
     display: flex;
