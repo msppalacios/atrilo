@@ -14,7 +14,6 @@
   import Opened from './screens/Opened.svelte'
   import Chats from './screens/Chats.svelte'
   import Kept from './screens/Kept.svelte'
-  import Voices from './screens/Voices.svelte'
   import Sounds from './screens/Sounds.svelte'
   import Settings from './screens/Settings.svelte'
   import Reading from './screens/Reading.svelte'
@@ -57,8 +56,6 @@
   <Chats />
 {:else if route.path === '/kept'}
   <Kept />
-{:else if route.path === '/voices'}
-  <Voices />
 {:else if route.path === '/sounds'}
   <Sounds />
 {:else if route.path.startsWith('/settings')}

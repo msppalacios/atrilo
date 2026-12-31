@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log"
 	"os"
@@ -95,6 +96,27 @@ func (p *Player) speak(ctx context.Context, owner int64, v Voice, text string) (
 		go p.Trim()
 	}
 	return pcm, words, nil
+}
+
+// Sentence speaks one sentence, or gives it as it was kept.
+func (p *Player) Sentence(ctx context.Context, owner int64, v Voice, text string) ([]int16, error) {
+	if err := p.Ready(); err != nil {
+		return nil, err
+	}
+	pcm, _, err := p.speak(ctx, owner, v, text)
+	return pcm, err
+}
+
+// WriteWAV writes speech as a file every browser plays.
+func WriteWAV(w io.Writer, pcm []int16) error {
+	size := uint32(len(pcm) * 2)
+	head := []any{[]byte("RIFF"), 36 + size, []byte("WAVEfmt "), uint32(16), uint16(1), uint16(1), uint32(rate), uint32(rate * 2), uint16(2), uint16(16), []byte("data"), size}
+	for _, part := range append(head, pcm) {
+		if err := binary.Write(w, binary.LittleEndian, part); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (p *Player) speechDir(owner int64) string {

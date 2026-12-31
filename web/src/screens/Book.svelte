@@ -8,6 +8,7 @@
   import { app, set, wants } from '../lib/app.svelte'
   import { play, player, prepare, restart } from '../lib/player.svelte'
   import { back, go, route } from '../lib/router.svelte'
+  import { read, take, untake } from '../lib/spent'
   import { oops, say } from '../lib/toast.svelte'
   import type { Block, Bookmark as Mark, FullBook, Kept, Line, Person, Short } from '../lib/types'
   import Chat from '../ui/Chat.svelte'
@@ -69,7 +70,7 @@
       prepare(b, wanted)
       await open((b.chapters.findLast((c) => c.first <= wanted) ?? b.chapters[0]).n, wanted)
       // Opening a book puts it first in the library.
-      put(`/books/${id}/position`, { block: wanted }).catch(() => {})
+      place(wanted)
     } catch {
       missing = true
     }
@@ -214,18 +215,41 @@
     if (first !== view.first || last !== view.last) view = { first, last }
   }
 
-  // Time on a page counts as reading while the reader is there.
+  // Time counts as reading while the page is in front and someone is there, and
+  // for no longer than its words take: a page left open is not read for ever.
+  const SLOW = 150 // words a minute, for the slowest reader
+  const left = new Map<string, number>() // seconds each paragraph may still count
   let stirred = Date.now()
+  const place = (block: number) => {
+    const spent = take()
+    return put(`/books/${id}/position`, { block, spent }).catch(() => untake(spent))
+  }
+  function second() {
+    if (document.hidden || !document.hasFocus() || player.playing || !book || !article || tab !== 'read' || sheet || sharing || Date.now() - stirred > 180_000) return
+    for (const e of article.querySelectorAll<HTMLElement>('[data-line]')) {
+      const n = Number(e.dataset.n)
+      if (n < view.first || n > view.last) continue
+      const key = `${short ? 's' : ''}${e.dataset.line}`
+      const still = left.get(key) ?? ((e.textContent ?? '').split(/\s+/).length / SLOW) * 60
+      if (still <= 0) continue
+      left.set(key, still - 1)
+      return read()
+    }
+  }
   $effect(() => {
     const stir = () => (stirred = Date.now())
     const kinds = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll'] as const
     for (const k of kinds) addEventListener(k, stir, { passive: true })
-    const beat = setInterval(() => {
-      if (document.hidden || player.playing || !book || Date.now() - stirred > 180_000) return
-      put(`/books/${id}/position`, { block: at }).catch(() => {})
-    }, 60_000)
+    const tick = setInterval(second, 1000)
+    const send = () => !player.playing && place(at)
+    const beat = setInterval(send, 60_000)
+    const leave = () => document.hidden && send()
+    document.addEventListener('visibilitychange', leave)
     return () => {
+      send()
+      clearInterval(tick)
       clearInterval(beat)
+      document.removeEventListener('visibilitychange', leave)
       for (const k of kinds) removeEventListener(k, stir)
     }
   })
@@ -307,7 +331,7 @@
     if (!book || block === at) return
     at = block
     book.position = block
-    put(`/books/${id}/position`, { block }).catch(() => {})
+    place(block)
     prepare(book, block, 1500)
   }
 
@@ -315,7 +339,7 @@
   const visit = (block: number) => {
     at = block
     if (book) book.position = block
-    put(`/books/${id}/position`, { block }).catch(() => {})
+    place(block)
     if (book) prepare(book, block, 800)
     return open((book!.chapters.findLast((c) => c.first <= block) ?? book!.chapters[0]).n, block).catch(oops)
   }

@@ -1,3 +1,6 @@
+/** Minutes a day someone can aim for. */
+export const GOALS = [5, 10, 15, 20, 30, 45, 60, 90, 120]
+
 /** The date `back` days ago, as the server writes days. */
 export function dayKey(back: number) {
   const d = new Date(Date.now() - back * 86400000)

@@ -552,6 +552,8 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 		Block int
 		// Set by a player: whether the book is being heard.
 		Playing *bool
+		// Seconds read or heard since the last save, as the page measured them.
+		Spent int64
 	}
 	if err := read(w, r, &in); err != nil {
 		return err
@@ -562,14 +564,9 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 	if _, err := s.Store.DB.Exec("UPDATE books SET position = ?, opened = unixepoch(), shelf = iif(shelf = 'want', 'reading', shelf) WHERE id = ?", in.Block, b.ID); err != nil {
 		return err
 	}
-	// Time between two places saved close together was spent reading or listening.
-	now := time.Now()
-	var spent int64
-	if last, ok := s.seen.Swap(u.ID, now); ok {
-		if d := now.Sub(last.(time.Time)); d < 150*time.Second {
-			spent = int64(d.Round(time.Second).Seconds())
-		}
-	}
+	// The page knows what was read or heard. Two pages open at once, or a wrong
+	// one, still cannot count more than the time that has passed.
+	spent := s.within(u.ID, in.Spent)
 	// Opening a book is not reading it: a day begins with the first minutes spent.
 	if spent > 0 {
 		goal, err := s.goal(u.ID)
@@ -588,6 +585,23 @@ func (s *Server) position(w http.ResponseWriter, r *http.Request, u *User) error
 		return reply(w, map[string]bool{"pause": true})
 	}
 	return ok(w)
+}
+
+// longest is the most seconds one save may count, for the first one of a while.
+const longest = 150
+
+// within holds seconds to those that have passed since the person's last ones.
+func (s *Server) within(uid, seconds int64) int64 {
+	if seconds <= 0 {
+		return 0
+	}
+	now := time.Now()
+	most := int64(longest)
+	if last, ok := s.seen.Swap(uid, now); ok {
+		// Rounded up: a page rounds its own seconds.
+		most = min(most, int64(now.Sub(last.(time.Time)).Seconds())+1)
+	}
+	return min(seconds, most)
 }
 
 // ftsQuery quotes each word, so nothing a person types is query syntax.
