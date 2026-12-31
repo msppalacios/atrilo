@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Bookmark, ChevronRight, Play, Plus } from '@lucide/svelte'
   import { del, get, patch, put, post } from '../lib/api'
-  import { app, loadBooks, wants as talks } from '../lib/app.svelte'
+  import { app, loadBooks, wants as uses } from '../lib/app.svelte'
   import { left, paletteOf, progress } from '../lib/format'
   import { play, prepare } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
@@ -121,7 +121,7 @@
 
   // The book on top is the one whose play button is right there.
   $effect(() => {
-    if (talks.voice && current?.opened) prepare(current, current.position, 800)
+    if (uses.voice && current?.opened) prepare(current, current.position, 800)
   })
 
   async function listen(b: Book) {
