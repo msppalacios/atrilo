@@ -6,6 +6,7 @@
   import { app, boot } from '../lib/app.svelte'
   import { route } from '../lib/router.svelte'
   import { hosting, shell } from '../lib/shell'
+  import { place } from '../lib/place'
   import Gradient from '../ui/Gradient.svelte'
   import Story from '../ui/Story.svelte'
 
@@ -93,7 +94,7 @@
       {#if app.setup}
         <button type="button" class="rnd gl" aria-label="Back" onclick={() => (started = false)}><ChevronLeft size={22} /></button>
         <h1 class="disp">Make it yours</h1>
-        <p class="lead">You’re the owner. This account exists on your server and nowhere else.</p>
+        <p class="lead">You’re the owner. This account exists on your {place()} and nowhere else.</p>
       {:else if invite}
         <h1 class="disp">You’re invited</h1>
         <p class="lead">Your library, chats and notes are yours alone.</p>
@@ -102,7 +103,7 @@
         {#if name}<p class="lead">For {name}, the owner of this library.</p>{/if}
       {:else}
         <h1 class="disp">Sign in</h1>
-        {#if hosting && ways}<p class="lead">Your library is on this computer.</p>{/if}
+        {#if hosting && ways}<p class="lead">Your library is on this {place()}.</p>{/if}
       {/if}
       {#if !secure}
         <p class="hint">This connection is not encrypted. On the internet, put HTTPS in front of your server.</p>

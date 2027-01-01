@@ -85,6 +85,14 @@ var Providers = []Provider{
 	{ID: "other", Name: "Another service", Chat: true, Voice: true, Plan: "", Note: "Any OpenAI-style address."},
 }
 
+// InContainer points the presets for programs on the machine at the machine: in
+// a container, 127.0.0.1 is the container itself. compose.yaml gives the name.
+func InContainer() {
+	for i, p := range Providers {
+		Providers[i].URL = strings.Replace(p.URL, "//127.0.0.1:", "//host.docker.internal:", 1)
+	}
+}
+
 // client refuses local addresses unless the service is allowed them, checked at
 // connect time so a name cannot be switched to a local address afterwards.
 func (s Service) client() *http.Client {

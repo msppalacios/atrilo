@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from '../lib/app.svelte'
-  import { hosting } from '../lib/shell'
+  import { computer } from '../lib/place'
   import Head from '../ui/Head.svelte'
   import KeepRunning from '../ui/KeepRunning.svelte'
   import PhoneAccess from '../ui/PhoneAccess.svelte'
@@ -10,7 +10,7 @@
   <Head fallback="/settings" />
   <PhoneAccess />
   <section>
-    {#if hosting && app.user?.owner}<KeepRunning />{/if}
+    {#if computer() && app.user?.owner}<KeepRunning />{/if}
   </section>
 </main>
 

@@ -3,7 +3,7 @@
   import { get, put } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { oops, say } from '../lib/toast.svelte'
-  import { hosting } from '../lib/shell'
+  import { computer, place } from '../lib/place'
   import type { Named } from '../lib/types'
   import Pick from './Pick.svelte'
   import ProviderIcon from './ProviderIcon.svelte'
@@ -43,7 +43,7 @@
   <div class="row in">
     <ProviderIcon id={p.provider} />
     <span class="grow">
-      {p.name} is on {hosting ? 'this computer' : 'your server'}
+      {p.name} is on {computer() ? `this ${place()}` : 'your server'}
       <span class="which"><Pick value={chosen[p.provider] ?? p.models[0].id} label="Model" options={p.models.map((m) => ({ value: m.id, label: m.name }))} change={(v) => (chosen[p.provider] = v)} /></span>
     </span>
     <button class="btn s" onclick={() => use(p)} disabled={!!busy}>{busy ? 'Trying…' : 'Use it'}</button>

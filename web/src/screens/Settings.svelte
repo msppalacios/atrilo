@@ -5,8 +5,9 @@
   import type { Phone } from '../lib/types'
   import { app, set, wants } from '../lib/app.svelte'
   import { GOALS } from '../lib/days'
-  import { hosting } from '../lib/shell'
+  import { computer, place } from '../lib/place'
   import { go } from '../lib/router.svelte'
+  import { hosting } from '../lib/shell'
   import { oops } from '../lib/toast.svelte'
   import type { Updates } from '../lib/types'
   import { notices } from '../lib/updates'
@@ -19,11 +20,11 @@
 
   let people = $state(0)
   let phone = $state('')
-  if (app.user?.owner && hosting) get<Phone>('/phone').then((p) => (phone = p.step === 'ready' ? 'On' : p.step === 'off' ? 'Set up' : 'Finish setup')).catch(() => {})
+  if (app.user?.owner && computer()) get<Phone>('/phone').then((p) => (phone = p.step === 'ready' ? 'On' : p.step === 'off' ? 'Set up' : 'Finish setup')).catch(() => {})
   if (app.user?.owner) get<unknown[]>('/people').then((p) => (people = p.length)).catch(oops)
 
   let ready = $state(false)
-  get<Updates>('/updates').then((u) => (ready = notices(u).length > 0)).catch(() => {})
+  get<Updates>('/updates').then((u) => (ready = notices(u).some((n) => n.yours))).catch(() => {})
 
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
   let voice = $derived(chosenVoice(app.settings).name)
@@ -57,19 +58,17 @@
     </div>
   {/if}
 
-  <h2 class="mut">{app.user!.owner ? 'This server' : 'Your account'}</h2>
+  <h2 class="mut">{app.user!.owner ? `This ${place()}` : 'Your account'}</h2>
   {#if app.user!.owner}
     <button class="row" onclick={() => go('/settings/people')}><span class="grow">People</span><span class="val">{people || ''}<ChevronRight size={17} /></span></button>
   {/if}
   {#if app.user!.owner}
     <button class="row" onclick={() => go('/settings/backup')}><span class="grow">Backup and moving</span><ChevronRight size={17} /></button>
   {/if}
-  {#if hosting}
-    {#if app.user!.owner}
-      <button class="row" onclick={() => go('/settings/phone')}><span class="grow">Phone</span><span class="val">{phone}<ChevronRight size={17} /></span></button>
-      <KeepRunning />
-    {/if}
-  {:else}
+  {#if computer() && app.user!.owner}
+    <button class="row" onclick={() => go('/settings/phone')}><span class="grow">Phone</span><span class="val">{phone}<ChevronRight size={17} /></span></button>
+    <KeepRunning />
+  {:else if !hosting}
     <div class="row"><span class="grow">Address</span><span class="val">{location.host}</span></div>
   {/if}
 

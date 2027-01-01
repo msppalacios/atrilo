@@ -2,6 +2,7 @@
   // A kept line as a card, always with the book's title and author. The words come
   // off the page they were on and land on the card; its light keeps moving. The
   // picture that is shared is drawn only when it is asked for.
+  import { place } from '../lib/place'
   import { X } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { fade } from 'svelte/transition'
@@ -251,7 +252,7 @@
       </div>
     {:else}
       <button class="btn" onclick={share}>Share image</button>
-      {#if others.length}<button class="btn g" onclick={() => (choosing = true)}>Send to someone on this server</button>{/if}
+      {#if others.length}<button class="btn g" onclick={() => (choosing = true)}>Send to someone on this {place()}</button>{/if}
     {/if}
   </div>
 </dialog>

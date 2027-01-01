@@ -4,7 +4,7 @@
   import { del, get } from '../lib/api'
   import { app, set } from '../lib/app.svelte'
   import { size } from '../lib/format'
-  import { hosting } from '../lib/shell'
+  import { place } from '../lib/place'
   import { go, route } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Provider, Service, Usage as Used } from '../lib/types'
@@ -45,7 +45,7 @@
     sure = false
   }
 
-  const here = hosting ? 'this computer' : 'this server'
+  const here = `this ${place()}`
   const local = (id: string) => id === 'ollama' || id === 'lmstudio'
   const named = (id: string) => providers.find((p) => p.id === id)?.name ?? id
   // A model's name as people say it: no path, no build tags.

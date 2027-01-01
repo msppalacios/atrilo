@@ -253,6 +253,12 @@ fn links(shell: &Rc<Shell>) {
                         empty_library(&held);
                         return true;
                     }
+                    "quit" => {
+                        if let Some(app) = held.window.application() {
+                            app.quit();
+                        }
+                        return true;
+                    }
                     _ => {}
                 }
             }
