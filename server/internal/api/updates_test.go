@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"testing"
 )
 
@@ -39,5 +40,26 @@ func TestUpdates(t *testing.T) {
 	}
 	if asked != 1 {
 		t.Errorf("asked %d times", asked)
+	}
+}
+
+// The screens take their words from what holds the library, so it is told to
+// anyone, signed in or not: a phone gets the same answer as the computer.
+func TestStateSaysWhatHoldsTheLibrary(t *testing.T) {
+	s, visit := start(t)
+	guest := visit()
+	want := map[string]string{"": "", "docker": "", "package": "", "app": "linux"}
+	if runtime.GOOS == "darwin" {
+		want["app"] = "mac"
+	}
+	for install, host := range want {
+		s.Install = install
+		var out struct{ Host string }
+		if err := json.Unmarshal(guest.do("GET", "/api/state", nil, 200), &out); err != nil {
+			t.Fatal(err)
+		}
+		if out.Host != host {
+			t.Errorf("install %q: host %q, want %q", install, out.Host, host)
+		}
 	}
 }

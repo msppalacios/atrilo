@@ -12,6 +12,8 @@
   import { go } from '../lib/router.svelte'
   import { tabsIn, tabsOut } from '../lib/motion'
   import { wants } from '../lib/app.svelte'
+  import { noisy } from '../lib/player.svelte'
+  import WavesIcon from './WavesIcon.svelte'
 
   import { flushSync, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -66,7 +68,7 @@
       {#if shown >= 0}<i style="width:calc(100% / {tabs.length});transform:translateX({shown * 100}%)"></i>{/if}
       {#each tabs as { path, name, Icon } (path)}
         <a href={path} class:on={on === path} aria-label={name} aria-current={on === path ? 'page' : undefined} onclick={(e) => { e.preventDefault(); go(path) }}>
-          <Icon size={25} strokeWidth={2} />
+          {#if path === '/sounds'}<WavesIcon size={25} moving={noisy()} />{:else}<Icon size={25} strokeWidth={2} />{/if}
         </a>
       {/each}
     </div>

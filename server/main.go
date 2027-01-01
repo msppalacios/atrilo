@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"atrilo/internal/ai"
 	"atrilo/internal/api"
 	"atrilo/internal/audio"
 	"atrilo/internal/machine"
@@ -160,6 +161,9 @@ func run() error {
 		return nil
 	}
 
+	if os.Getenv("ATRILO_INSTALL") == "docker" {
+		ai.InContainer()
+	}
 	base, err := api.CleanBasePath(*basePath)
 	if err != nil {
 		return err

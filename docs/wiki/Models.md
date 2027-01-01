@@ -22,6 +22,21 @@ Other compatible services work too: enter their address.
 
 Free tiers and limits can change. Ollama needs a computer with at least 16 GB of memory; Atrilo tells you how yours would do.
 
+## Ollama or LM Studio beside Atrilo in Docker
+
+Atrilo in Docker looks for them on the machine that runs the container. On Linux, Ollama answers only its own machine until told otherwise:
+
+1. Run `sudo systemctl edit ollama.service` and add:
+
+   ```ini
+   [Service]
+   Environment="OLLAMA_HOST=172.17.0.1:11434"
+   ```
+
+2. Run `sudo systemctl restart ollama`.
+
+`172.17.0.1` is Docker's usual address for the machine, reachable from containers and not from the network. With Docker Desktop, skip these steps. In LM Studio, turn on serving on the local network.
+
 ## What you have used
 
 **Settings > Models** shows what was sent this month, day by day, for chat and for voice. Point at a day, or tap it, to see that day. The owner also sees each person's share. For an ElevenLabs key, or an OpenRouter key with a limit, it also shows how much is left.

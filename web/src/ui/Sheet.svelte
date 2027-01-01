@@ -27,16 +27,19 @@
     typed?: boolean
     /** The button's own words stay as the menu's heading, not only its icon. */
     whole?: boolean
+    /** It holds controls that need room to be dragged. */
+    broad?: boolean
     children: Snippet
   }
-  let { close, title, kind = 'menu', right = false, from, typed = false, whole = false, children }: Props = $props()
+  let { close, title, kind = 'menu', right = false, from, typed = false, whole = false, broad = false, children }: Props = $props()
 
   const wide = matchMedia('(min-width: 900px)').matches
   const button = kind === 'menu' && (wide || !typed) ? (from ?? (pressed?.isConnected ? (pressed as HTMLElement) : null)) : null
   const name = title ?? button?.getAttribute('aria-label') ?? button?.textContent?.trim() ?? 'Options'
   // With nothing to say over its rows, a menu stands beside its button, not over it.
   const bare = !title && !whole
-  const GAP = 8
+  // Room for the point that joins a menu to its button.
+  const GAP = 11
   const EDGE = 12
   const place = (() => {
     if (!button) return null
@@ -45,7 +48,7 @@
     let r = button.getBoundingClientRect()
     // Its words keep their distance from the edges of what they become.
     if (whole) r = new DOMRect(r.left - 14, r.top, r.width + 28, r.height)
-    const width = Math.min(Math.max(whole ? 200 : 248, whole ? r.width : Math.min(r.width, 340)), innerWidth - 2 * EDGE)
+    const width = Math.min(Math.max(broad ? 320 : whole ? 200 : 248, whole ? r.width : Math.min(r.width, 340)), innerWidth - 2 * EDGE)
     // What is as wide as the page opens at its icon, or its end.
     if (r.width > width) r = at ? new DOMRect(at.left - 12, r.top, at.width + 24, r.height) : new DOMRect(r.right - 44, r.top, 44, r.height)
     const tall = Math.min(56, Math.max(44, r.height))
@@ -54,7 +57,9 @@
     const end = box.left + box.width / 2 > innerWidth / 2
     const left = Math.max(Math.min(EDGE, box.left), Math.min(end ? box.left + box.width - width : box.left, innerWidth - width - Math.min(EDGE, innerWidth - box.left - box.width)))
     const near = bare ? box.height + GAP : 0
-    return { icon, at, box, width, left, down, end, near }
+    // The point stands under the middle of what was pressed, clear of the corners.
+    const tip = Math.max(24, Math.min(width - 24, (at ? at.left + at.width / 2 : box.left + box.width / 2) - left))
+    return { icon, at, box, width, left, down, end, near, tip }
   })()
 
   // The icon, or the whole button, stays put and still while the panel opens under it.
@@ -108,6 +113,7 @@
       <div class="panel" class:up={!place.down} class:bare transition:show|global onkeydown={arrows}>
         {#if !bare}<h2 class:end={!place.end} style="height:{place.box.height}px;--icon:{place.at ? place.box.width : 0}px">{#if !whole}<span>{name}</span>{/if}</h2>{/if}
         <div class="body">{@render children()}</div>
+        {#if bare}<i class="tip" style="left:{place.tip}px" aria-hidden="true"></i>{/if}
       </div>
       {#if place.at && !bare}<span class="icon" use:put aria-hidden="true" style="left:{place.at.left - place.left}px;{place.down ? `top:${place.at.top - place.box.top}px` : `bottom:${place.box.top + place.box.height - place.at.bottom}px`}"></span>{/if}
     </div>
@@ -182,6 +188,27 @@
   }
   .panel.up {
     flex-direction: column-reverse;
+  }
+  .panel.bare {
+    position: relative;
+  }
+  /* One piece with the panel: the same color, and its edge carried round the point. */
+  .tip {
+    position: absolute;
+    top: -7px;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    background: inherit;
+    border-radius: 3px 0 0;
+    box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.12);
+    /* Not `transform`: the opening animation sets that. */
+    rotate: 45deg;
+  }
+  .up .tip {
+    top: auto;
+    bottom: -7px;
+    rotate: 225deg;
   }
   .panel h2 {
     flex: none;

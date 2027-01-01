@@ -1,7 +1,7 @@
 <script lang="ts">
   // What plays the book, straight on the page: its place, the keys, and under them
   // who reads and what is heard behind. It opens upward to hold what it offers: the voice, the speed, or the sleep timer.
-  import { Moon, Pause, Play, RotateCcw, RotateCw, Speech } from '@lucide/svelte'
+  import { ALargeSmall, Moon, Pause, Play, RotateCcw, RotateCw, Speech } from '@lucide/svelte'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { slide } from 'svelte/transition'
@@ -9,7 +9,7 @@
   import { alone } from '../lib/ambient.svelte'
   import { app, set } from '../lib/app.svelte'
   import { clock, WPM } from '../lib/format'
-  import { play, player, setSpeed, skip, sleepFor, sleepLeft, toggle, type Spot } from '../lib/player.svelte'
+  import { play, player, setSpeed, noisy, skip, sleepFor, sleepLeft, sounding, toggle, toggleSound, type Spot } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import { oops } from '../lib/toast.svelte'
   import type { Chapter, FullBook, Voices } from '../lib/types'
@@ -21,7 +21,7 @@
 
   // texts are the paragraphs of the chapter as shown: at is their place in the
   // book, line how the page numbers them.
-  let { book, chapter, block, texts = [], turn }: { book: FullBook; chapter: Chapter; block: number; texts?: { at: number; line: number; text: string }[]; turn: (block: number, spot?: Spot) => void } = $props()
+  let { book, chapter, block, texts = [], taken = 0, look, turn }: { book: FullBook; chapter: Chapter; block: number; texts?: { at: number; line: number; text: string }[]; /** Width of the window that something else takes. */ taken?: number; /** Opens how the page looks, where its button stands in this row. */ look?: () => void; turn: (block: number, spot?: Spot) => void } = $props()
 
   let mine = $derived(player.book?.id === book.id && (player.playing || player.loading || player.block >= 0))
   let aim = $derived(player.aim?.book === book.id ? player.aim : null)
@@ -75,6 +75,7 @@
   // The soundscape by its name, on its own or under the voice.
   let heard = $derived((alone.id || app.settings.sound || '').replace(/^./, (c) => c.toUpperCase()))
   let speed = $derived(app.settings.speed ?? '1')
+  let across = $state(innerWidth)
 
   const SPEEDS = ['0.8', '1', '1.2', '1.5', '1.8', '2']
   function faster(v: string) {
@@ -134,10 +135,10 @@
   const press = () => (mine ? toggle() : play(book, at))
 </script>
 
-<svelte:window onkeydown={(e) => open && e.key === 'Escape' && (open = '')} />
+<svelte:window bind:innerWidth={across} onkeydown={(e) => open && e.key === 'Escape' && (open = '')} />
 
 {#if open}<button class="away" aria-label="Close" tabindex="-1" onclick={() => (open = '')}></button>{/if}
-<div class="dock">
+<div class="dock" class:roomy={across - taken >= 740}>
   {#if open === 'voice'}
     <div class="drawer" role="group" aria-label="Voice" transition:slide={{ duration: 260, easing: cubicOut }}>
       <Listening {book} {own} {data} changed={load} />
@@ -202,9 +203,17 @@
     {#if !recording}
       <div class="with">
         <button class="voice tap" aria-label="Voice, {voice}" title="Voice" aria-expanded={open === 'voice'} onclick={() => show('voice')}><Speech size={18} /><span>{voice}</span></button>
-        <button class="sounds tap" aria-label={heard ? `Soundscape: ${heard}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds#book')}>
-          <WavesIcon size={20} moving={!!alone.id || player.playing} /><span>{heard || 'Soundscape'}</span>
-        </button>
+        <div class="sounds" class:one={!heard}>
+          <button class="tap" aria-label={heard ? `Soundscape: ${heard}` : 'Soundscapes'} title="Soundscapes" onclick={() => go('/sounds#book')}>
+            <WavesIcon size={20} moving={noisy()} /><span>{heard || 'Soundscape'}</span>
+          </button>
+          {#if heard}
+            <button class="hold tap" aria-label={sounding() ? 'Pause the soundscape' : 'Play the soundscape'} onclick={toggleSound}>
+              {#if sounding()}<Pause size={14} fill="currentColor" strokeWidth={1} />{:else}<Play size={14} fill="currentColor" />{/if}
+            </button>
+          {/if}
+        </div>
+        {#if look}<button class="aa tap" aria-label="How the page looks" onclick={look}><ALargeSmall size={20} /></button>{/if}
       </div>
     {/if}
   </div>
@@ -373,7 +382,8 @@
     gap: 8px;
     margin-top: 6px;
   }
-  .with button {
+  .with button,
+  .sounds {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -385,6 +395,33 @@
     min-width: 0;
     background: var(--gl);
     transition: background 0.2s, transform 0.2s var(--ease-out);
+  }
+  .sounds {
+    padding: 0 5px 0 0;
+    gap: 2px;
+  }
+  .sounds.one {
+    padding: 0;
+  }
+  .with .sounds button {
+    background: none;
+    padding: 0 8px 0 13px;
+  }
+  .with .sounds.one button {
+    padding-right: 16px;
+  }
+  .with .sounds .hold {
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 15px;
+    background: var(--sel);
+  }
+  .with .aa {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
   }
   .with button:active {
     transform: scale(0.97);
@@ -400,6 +437,34 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* With room to spare, voice and soundscape stand beside the keys. The bar and the
+     keys stay as they are. */
+  @media (min-height: 561px) {
+    .roomy .lower {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px minmax(0, 1fr);
+      grid-template-areas: 'voice keys sounds';
+      align-items: center;
+      column-gap: 16px;
+      margin: 4px calc(50% - 350px) 0;
+    }
+    .roomy .keys {
+      grid-area: keys;
+      width: 100%;
+      margin: 0;
+    }
+    .roomy .with {
+      display: contents;
+    }
+    .roomy .voice {
+      grid-area: voice;
+      justify-self: end;
+    }
+    .roomy .sounds {
+      grid-area: sounds;
+      justify-self: start;
+    }
   }
   /* A low window: everything under the bar shares one row. */
   @media (max-height: 560px) and (min-width: 640px) {

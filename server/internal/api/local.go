@@ -21,10 +21,14 @@ type program struct {
 	Models   []ai.Option `json:"models"`
 }
 
-// Where the usual programs listen.
-var localModels = []struct{ provider, name, url string }{
-	{"ollama", "Ollama", "http://127.0.0.1:11434/v1/models"},
-	{"lmstudio", "LM Studio", "http://127.0.0.1:1234/v1/models"},
+// localModels is where the usual programs listen: the presets that run here.
+func localModels() (out []ai.Provider) {
+	for _, p := range ai.Providers {
+		if p.Plan == "here" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // local lists the model programs on this computer, so their models are used
@@ -32,12 +36,13 @@ var localModels = []struct{ provider, name, url string }{
 func (s *Server) local(w http.ResponseWriter, r *http.Request, _ *User) error {
 	ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
 	defer cancel()
-	out := make([]*program, len(localModels))
+	programs := localModels()
+	out := make([]*program, len(programs))
 	var wait sync.WaitGroup
-	for i, p := range localModels {
+	for i, p := range programs {
 		wait.Go(func() {
-			if models := modelsAt(ctx, p.url); len(models) > 0 {
-				out[i] = &program{p.provider, p.name, models}
+			if models := modelsAt(ctx, p.URL+"/models"); len(models) > 0 {
+				out[i] = &program{p.ID, p.Name, models}
 			}
 		})
 	}

@@ -8,7 +8,7 @@ Everything is in one folder: books, accounts, notes and the key that protects yo
 
 The owner chooses **Settings > Backup and moving > Back up now**. The page shows when you last did and what is new since. The file holds every account, book and key, so keep it private.
 
-To restore, start a new Atrilo, and on its first screen enter the setup code, then choose **Or restore a backup**. Behind nginx, `client_max_body_size` must be larger than the backup.
+To restore on a Mac or Linux computer, install Atrilo, choose **On this computer**, then **Or restore a backup**. On a server, set up a new one and, on the account screen, enter the setup code and choose **Or restore a backup**. Behind nginx, `client_max_body_size` must be larger than the backup.
 
 ## Move to a server
 
