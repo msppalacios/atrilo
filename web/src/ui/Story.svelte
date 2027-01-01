@@ -200,6 +200,17 @@
   :global(:is(.desktop-app, [data-first])) .m .top {
     top: var(--top);
   }
+  /* Nothing of the story stands where an iPhone's home screen blurs. */
+  @media (display-mode: standalone) {
+    @supports (-webkit-touch-callout: none) {
+      .m .room {
+        top: var(--top);
+      }
+      .m .top {
+        top: var(--top);
+      }
+    }
+  }
   .top button {
     min-width: 44px;
     height: 44px;
@@ -363,6 +374,12 @@
     gap: 8px;
     font-weight: 600;
     font-size: 15px;
+  }
+  :global(.story .s-head b) {
+    position: absolute;
+    left: 50%;
+    translate: -50%;
+    font-weight: 600;
   }
   :global(.story .s-tools) {
     top: 14px;

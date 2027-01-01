@@ -6,13 +6,13 @@
   import { get } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { go, route } from '../lib/router.svelte'
-  import { hosting } from '../lib/shell'
+  import { computer, place } from '../lib/place'
   import type { Updates } from '../lib/types'
   import { notices } from '../lib/updates'
 
   // A dot beside Updates when there is one to install.
   let waiting = $state(false)
-  get<Updates>('/updates').then((u) => (waiting = notices(u).length > 0)).catch(() => {})
+  get<Updates>('/updates').then((u) => (waiting = notices(u).some((n) => n.yours))).catch(() => {})
 
   let query = $state('')
   const here = $derived(route.path === '/settings' ? '/settings/profile' : route.path)
@@ -29,9 +29,9 @@
           ['/settings/voice', 'Voices', AudioLines, true, 'voice narrator download hide preview'],
           ['/settings/models', 'Models', Boxes, true, 'chat key service cloudflare ollama elevenlabs openai usage spending cost limit storage'],
         ]],
-        [hosting ? 'This computer' : 'This server', [
+        [`This ${place()}`, [
           ['/settings/people', 'People', Users, owner, 'invite family'],
-          ['/settings/phone', 'Phone', Smartphone, hosting && owner, 'away from home background running closed'],
+          ['/settings/phone', 'Phone', Smartphone, computer() && owner, 'away from home background running closed'],
           ['/settings/backup', 'Backup and moving', HardDrive, owner, 'server restore download'],
           ['/settings/updates', 'Updates', RefreshCw, true, 'version new'],
         ]],

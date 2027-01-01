@@ -3,7 +3,7 @@
   import { get, post } from '../lib/api'
   import { at } from '../lib/base'
   import { size } from '../lib/format'
-  import { hosting } from '../lib/shell'
+  import { computer, place } from '../lib/place'
   import { oops } from '../lib/toast.svelte'
   import Head from '../ui/Head.svelte'
 
@@ -76,11 +76,11 @@
     <a class="btn s" href={at('/api/backup')} download onclick={save}><Download size={16} />{saving ? 'Saving' : 'Back up now'}{#if about && !saving}<small>{size(about.bytes)}</small>{/if}</a>
   </section>
 
-  <div class="row tip"><span class="grow">To restore it<br /><small class="mut">Install Atrilo again and choose Restore a backup on the first screen. The file opens every account, so keep it private.</small></span></div>
+  <div class="row tip"><span class="grow">To restore it<br /><small class="mut">{computer() ? 'Install Atrilo, choose On this computer, then restore a backup.' : 'Set up a new server. When it asks you to make your account, enter the setup code and restore a backup.'} The file opens every account, so keep it private.</small></span></div>
 
   <h2>Move to a server</h2>
   {#if moved}
-    <p role="status" class="mut">Your library is on the new server. Sign in there with the same name and password. This {hosting ? 'computer' : 'server'} keeps its copy until you remove it.</p>
+    <p role="status" class="mut">Your library is on the new server. Sign in there with the same name and password. This {place()} keeps its copy until you remove it.</p>
   {:else if busy && sent?.records}
     <div role="status">
       {#each [{ name: 'Highlights, chats and places', value: 'Sent', part: 1 }, { name: 'Books', value: `${sent.books} of ${sent.total}`, part: sent.total ? sent.books / sent.total : 1 }] as row (row.name)}
@@ -92,7 +92,7 @@
       <p class="mut">Keep reading. This page shows when your library has arrived.</p>
     </div>
   {:else}
-    <p class="mut">Start Atrilo on the new server. It shows a setup code: enter it here with the server’s address, and your library is sent over.</p>
+    <p class="mut">Start Atrilo on the new server. Enter its address here with the setup code from its log, and your library is sent over.</p>
     <form onsubmit={move}>
       <label class="field"><span>Server address</span><input bind:value={address} required placeholder="books.example.com" autocapitalize="none" spellcheck="false" /></label>
       <label class="field"><span>Setup code</span><input bind:value={code} required autocapitalize="characters" autocomplete="off" spellcheck="false" /></label>

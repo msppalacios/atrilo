@@ -24,7 +24,7 @@
   // Under a book that is playing, the choice goes into the voice. Otherwise it plays by itself.
   // One still on its way to playing is not heard yet.
   let underVoice = $derived(player.playing && player.book?.format !== 'audio')
-  let heard = $derived(chosen !== '' && (alone.id === chosen || underVoice))
+  let heard = $derived(chosen !== '' && (alone.id === chosen || (underVoice && !alone.off)))
 
   let loud = $derived(Number(app.settings.soundLevel ?? 70))
   let held = $state(false)
@@ -42,7 +42,7 @@
   )
 
   // Stopped by itself, the choice stays; under a voice, it leaves the voice alone.
-  const hush = () => (underVoice ? pick('') : quiet(0.6))
+  const hush = () => (underVoice ? pick('') : ((alone.off = true), quiet(0.6)))
 
   // One name dissolves into the next, in the same place.
   const name = (_node: Element, _p: unknown, { direction }: { direction?: string } = {}) => ({
@@ -54,6 +54,7 @@
 
   function pick(id: string) {
     // Before anything is awaited: phones only allow sound that began with a tap.
+    alone.off = false
     if (underVoice || !id) quiet(id ? 0 : 0.6)
     else ambient(id).catch(oops)
     set({ sound: id }).then(restart).catch(oops)

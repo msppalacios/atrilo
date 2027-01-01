@@ -7,16 +7,13 @@
 :root.desktop-app{--top:42px}
 /* A Mac's window buttons stand in a bar of 52 points, which takes every click in it. */
 :root.on-mac{--top:56px}
-/* On an iPhone's home screen. The clock has black behind it: whatever scrolls
-   under it, iOS blurs, and what stands below it with it. An icon added before
-   0.6 also has a page that ends short of the screen by the clock's height (WebKit
-   bug 301108), which the least height puts right. */
-.clock{display:none}
+/* On an iPhone's home screen the page fills the screen, under the clock. iOS
+   blurs the top of it, to some way below the clock, so words and buttons start
+   under that. A page there can end short of the screen by the clock's height
+   (WebKit bug 301108), which the least height puts right. */
 @media (display-mode:standalone){@supports (-webkit-touch-callout:none){
-  :root{--top:calc(env(safe-area-inset-top) + 10px);--rest:max(14px,env(safe-area-inset-bottom) - 10px)}
+  :root{--top:calc(env(safe-area-inset-top) + 32px);--rest:max(14px,env(safe-area-inset-bottom) - 10px)}
   html{min-height:min(100lvh,calc(100% + env(safe-area-inset-top)))}
-  .clock{display:block;position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#000;z-index:30;pointer-events:none}
-  .clock:after{content:'';position:absolute;top:100%;left:0;right:0;height:26px;background:linear-gradient(#000,rgba(0,0,0,.6) 40%,transparent)}
 }}
 html{background:#000;color-scheme:dark;overflow-x:clip}
 /* In a window of its own a page stops at its ends, as an app does. */

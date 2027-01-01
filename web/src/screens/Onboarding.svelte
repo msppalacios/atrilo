@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { duration, WPM } from '../lib/format'
+  import { duration, paletteOf, WPM } from '../lib/format'
   import { play, prepare } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import type { Book, FullBook } from '../lib/types'
@@ -7,7 +7,8 @@
   // First visit of an account: what Atrilo does, what to do with books, then the
   // voice, a model for chat, a book, and the phone.
   import { ArrowRight, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Headphones, MessageCircle, MessagesSquare } from '@lucide/svelte'
-  import { slide } from 'svelte/transition'
+  import { cubicInOut } from 'svelte/easing'
+  import { fade, slide } from 'svelte/transition'
   import { get, put } from '../lib/api'
   import { app, loadBooks, set, wants } from '../lib/app.svelte'
   import { oops } from '../lib/toast.svelte'
@@ -20,7 +21,7 @@
   import { GOALS } from '../lib/days'
   import { downloadVoice, type Amount } from '../lib/download'
   import Progress from '../ui/Progress.svelte'
-  import { hosting } from '../lib/shell'
+  import { computer, place } from '../lib/place'
   import PhoneAccess from '../ui/PhoneAccess.svelte'
   import AddBook from '../ui/AddBook.svelte'
   import Gradient from '../ui/Gradient.svelte'
@@ -33,7 +34,7 @@
     ['neither', 'Just read', 'No voices or chat. Nothing to set up.', BookOpen],
   ] as const
   // The computer keeping the library is where a phone is added.
-  const keeper = hosting && !!app.user?.owner
+  const keeper = computer() && !!app.user?.owner
 
   type Step = 'story' | 'ways' | 'goal' | 'voice' | 'model' | 'book' | 'phone'
   // The owner saw the story before making the account.
@@ -133,7 +134,7 @@
   // The free ones first, and the rest once asked for. One in use is always shown.
   let all = $state(false)
   let shown = $derived(all ? offered : offered.filter((p, i) => i < 3 || uses(p).length))
-  const PLANS = { free: 'Free', paid: 'Paid', here: 'On this computer', '': '' }
+  const PLANS = { free: 'Free', paid: 'Paid', here: computer() ? `On this ${place()}` : 'On your server', '': '' }
   const jobs = (p: Provider) => (uses(p).length ? `In use for ${uses(p).join(' and ')}` : p.chat && p.voice ? 'Chat and voices' : p.chat ? 'Chat' : 'Voices')
   // Opened for the job that is still missing.
   const add = (p: Provider) => (adding = { id: p.id, kind: uses(p)[0] ?? (p.chat && wants.chat && (!services.chat || !p.voice) ? 'chat' : p.voice && wants.voice ? 'voice' : 'chat') })
@@ -173,6 +174,8 @@
 {/if}
 <div class="on" hidden={step === 'story'}>
   <div class="glow"><Gradient pal={MOBY} setup /></div>
+  <!-- Once there is a book to start on, the light turns into that book's own. -->
+  {#if step === 'ready' && first}<div class="glow" transition:fade={{ duration: 1200, easing: cubicInOut }}><Gradient pal={paletteOf(first)} seed={first.id} book={first} dim={0.6} /></div>{/if}
   <div class="body">
     {#if step !== 'story'}
       <nav aria-label="Setup">
@@ -217,7 +220,7 @@
       <section class="in halves">
         <header>
           <h1 class="disp">Get the voice</h1>
-          {#if installed}<p class="sub">The voice is downloaded and ready to read.</p>{:else if voices?.builtinProblem}<p class="sub">{voices.builtinProblem}</p>{:else}<p class="sub">A voice that runs on {keeper ? 'this computer' : 'your server'}, free and private. It is a download of {host?.needed ? `about ${host.needed} MB` : 'about 130 MB'}, once. You can remove it in Settings.</p>{#if host}<Fit on={host} what="voice" />{/if}{/if}
+          {#if installed}<p class="sub">The voice is downloaded and ready to read.</p>{:else if voices?.builtinProblem}<p class="sub">{voices.builtinProblem}</p>{:else}<p class="sub">A voice that runs on {computer() ? `this ${place()}` : 'your server'}, free and private. It is a download of {host?.needed ? `about ${host.needed} MB` : 'about 130 MB'}, once. You can remove it in Settings.</p>{#if host}<Fit on={host} what="voice" />{/if}{/if}
         </header>
         <div class="stack">
         {#if installed}
@@ -258,7 +261,7 @@
             <button class="row" transition:slide={{ duration: 220 }} onclick={() => add(p)}>
               <ProviderIcon id={p.id} />
               <span class="grow"><strong>{p.name}</strong><span class="sub">{jobs(p)}</span></span>
-              {#if PLANS[p.plan]}<span class="tag">{p.plan === 'here' && !keeper ? 'On your server' : PLANS[p.plan]}</span>{/if}
+              {#if PLANS[p.plan]}<span class="tag">{PLANS[p.plan]}</span>{/if}
               {#if uses(p).length}<Check size={18} />{:else}<ArrowRight size={18} />{/if}
             </button>
           {/each}

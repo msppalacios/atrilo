@@ -8,6 +8,8 @@ export const app = $state({
   ready: false,
   setup: false,
   version: '',
+  /** What holds the library: a desktop app on a Mac or a Linux computer, or '' for a server. */
+  host: '' as State['host'],
   user: null as User | null,
   settings: {} as Settings,
   books: null as Book[] | null,
@@ -21,6 +23,7 @@ export async function boot() {
   const s = await get<State>('/state')
   app.setup = s.setup
   app.version = s.version
+  app.host = s.host
   app.user = s.user ?? null
   if (app.user) app.settings = await get<Settings>('/settings')
   app.ready = true
@@ -31,7 +34,7 @@ export async function boot() {
 async function warnNear() {
   const { plans } = await get<Usage>('/usage')
   const near = plans.find((p) => p.used >= p.limit * 0.8)
-  if (near) say(`${near.used >= near.limit ? 'A service has used up its limit' : 'A service has used 80% of its limit'}. See Settings, Spending.`, 6000)
+  if (near) say(`${near.used >= near.limit ? 'A service has used up its limit' : 'A service has used 80% of its limit'}. See Settings, Models.`, 6000)
 }
 
 export function signedOut() {

@@ -1,10 +1,10 @@
 <script lang="ts">
   // Whether the computer that holds the library can run a model, said before it is downloaded.
-  import { hosting } from '../lib/shell'
+  import { computer, place } from '../lib/place'
   import type { Storage } from '../lib/types'
 
   let { on, what }: { on: Storage; what: 'voice' | 'chat' } = $props()
-  const here = hosting ? 'This computer' : 'Your server'
+  const here = computer() ? `This ${place()}` : 'Your server'
   const gb = (n: number) => `${n < 10 * 2 ** 30 ? Math.round((n / 2 ** 30) * 10) / 10 : Math.round(n / 2 ** 30)} GB`
   let full = $derived(what === 'voice' && !!on.host?.free && on.host.free < on.needed * 2 ** 20 + 2 ** 28)
   let verdict = $derived(

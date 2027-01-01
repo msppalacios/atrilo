@@ -5,8 +5,9 @@ import { at } from './base'
 
 const deck = new Audio()
 let id = ''
-/** The soundscape heard on its own, or ''. */
-export const alone = $state({ id: '' })
+/** The soundscape heard on its own, or ''. And whether it was paused: then the
+ * choice stands, and neither the voice nor the player bring it back unasked. */
+export const alone = $state({ id: '', off: false })
 let turn = 0
 let ramping: ReturnType<typeof setInterval> | undefined
 // An iPhone does not let a page set the volume. There the library sends the
@@ -48,6 +49,7 @@ function ramp(to: number, seconds: number) {
 
 /** Starts a soundscape. Call it from a tap: phones allow sound no other way. */
 export async function ambient(sound: string) {
+  alone.off = false
   if (sound === id) return
   const mine = ++turn
   id = alone.id = sound

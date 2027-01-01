@@ -1,6 +1,6 @@
 // One audio element for the whole app, fed by a stream the server makes.
 import Hls from 'hls.js/light'
-import { quiet } from './ambient.svelte'
+import { alone, ambient, quiet } from './ambient.svelte'
 import { ApiError, get, patience, post, put } from './api'
 import { holding, load, signature } from './offline.svelte'
 import { app, coverURL } from './app.svelte'
@@ -44,6 +44,8 @@ let turn = 0
 let saved = -1
 /** Whether what plays is the book in short. */
 let short = false
+/** The soundscape mixed into the stream now loaded. */
+let mixed = ''
 /** The file of one's own recording now loaded, or ''. */
 let file = ''
 let timer: ReturnType<typeof setInterval> | undefined
@@ -174,12 +176,12 @@ export async function play(book: FullBook, block: number) {
     const own = here ? await get<Record<string, string>>(`/books/${book.id}/reading`).catch(() => ({})) : {}
     if (mine !== turn) return
     // A saved chapter is used when it sounds as chosen, or nothing else can.
-    if (here && (!navigator.onLine || here.sig === signature({ ...app.settings, ...own }))) return await playSaved(here.key, block, mine)
+    if (here && (!navigator.onLine || here.sig === signature({ ...app.settings, sound: under(), ...own }))) return await playSaved(here.key, block, mine)
     // Pressed while the voice is still on its way: play once it is here.
     await fetched()
     if (mine !== turn) return
     watchStart()
-    const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: app.settings.sound ?? '', short, line: aim?.line, word: aim?.from }, patience.long)
+    const { id } = await post<{ id: string }>('/play', { book: book.id, block, sound: (mixed = under()), short, line: aim?.line, word: aim?.from }, patience.long)
     if (mine !== turn) return
     session = id
     const url = at(`/api/play/${id}/index.m3u8`)
@@ -333,9 +335,27 @@ const animate = () => {
   frame = requestAnimationFrame(animate)
 }
 
-// A soundscape heard on its own goes on until the voice, with its own copy of it, is heard.
+/** The soundscape to mix under the voice, or ''. */
+const under = () => (alone.off ? '' : (app.settings.sound ?? ''))
+
+/** Whether anything is heard: the waves of the soundscape buttons roll while it is. */
+export const noisy = () => !!alone.id || player.playing
+
+/** Whether a soundscape is heard, on its own or under the voice. */
+export const sounding = () => !!alone.id || (player.playing && !recorded(player.book) && !!under())
+
+// The voice is paused, not the soundscape: it goes on by itself. Called within
+// the press, or a phone does not let it start.
+function handOver() {
+  const sound = under()
+  if (player.playing && !recorded(player.book) && sound) ambient(sound).catch(() => {})
+  audio.pause()
+}
+
+// A soundscape heard on its own goes on until the voice, with its own copy of it, is
+// heard. A recording has no such copy: it plays beside the soundscape.
 audio.addEventListener('playing', () => {
-  quiet(1)
+  if (!recorded(player.book)) quiet(1)
   player.playing = true
   player.loading = false
   cancelAnimationFrame(frame)
@@ -409,8 +429,12 @@ export function prepare(book: FullBook | { id: number; format: string; short?: b
 /** Minutes left on the sleep timer, or 0. */
 export const sleepLeft = () => (player.sleep ? Math.max(1, Math.round((player.sleep - Date.now()) / 60000)) : 0)
 
+let bed: ReturnType<typeof setTimeout>
+
 /** Sets the sleep timer: minutes from now, the end of this chapter, or off (0). */
 export function sleepFor(choice: number | 'chapter', c?: Chapter) {
+  clearTimeout(bed)
+  if (typeof choice === 'number' && choice) bed = setTimeout(() => quiet(3), choice * 60000 + 1000)
   player.sleep = typeof choice === 'number' && choice ? Date.now() + choice * 60000 : 0
   if (choice !== 'chapter') c = undefined
   player.until = c ? c.first + c.count : 0
@@ -425,8 +449,34 @@ export function toggle() {
   if (audio.paused) {
     // A stream left for long is gone from the server; start again from the same place.
     if (!session && !file && player.book) play(player.book, player.block)
+    // The soundscape changed while it was paused: the stream is made again.
+    else if (session && mixed !== under() && player.book) again()
     else audio.play().catch(() => player.book && play(player.book, player.block))
-  } else audio.pause()
+  } else handOver()
+}
+
+/** Makes the stream again, from the word the voice had reached. */
+function again() {
+  const book = player.book!
+  const block = Math.max(player.block, 0)
+  if (player.from >= 0) player.aim = { line: player.line, from: player.from, to: player.to, book: book.id, block }
+  play(book, block)
+}
+
+/** Pauses or resumes the soundscape, and leaves the voice as it is. */
+export function toggleSound() {
+  const sound = app.settings.sound ?? alone.id
+  if (sounding()) {
+    alone.off = true
+    if (alone.id) quiet(0.6)
+    else restart()
+    return
+  }
+  if (!sound) return
+  alone.off = false
+  // Under a voice that reads, it goes back into the voice.
+  if (player.playing && !recorded(player.book)) restart()
+  else ambient(sound).catch(oops)
 }
 
 export function skip(seconds: number) {
@@ -466,7 +516,7 @@ function within(spot: Spot) {
 /** Starts the stream again, after the voice or sound changed. */
 export function restart() {
   if (!player.book || !(session || file === 'saved') || recorded(player.book)) return
-  if (player.playing || player.loading) return void play(player.book, Math.max(player.block, 0))
+  if (player.playing || player.loading) return again()
   // Paused: stay quiet. The next play makes it again as now chosen.
   turn++
   teardown()
@@ -490,7 +540,7 @@ function metadata() {
   })
   const actions: [MediaSessionAction, () => void][] = [
     ['play', toggle],
-    ['pause', () => audio.pause()],
+    ['pause', handOver],
     ['seekbackward', () => skip(-15)],
     ['seekforward', () => skip(15)],
   ]

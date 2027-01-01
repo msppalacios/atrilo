@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -201,7 +202,10 @@ func isFile(p string) bool {
 // Ready reports whether audio can be made at all.
 func (p *Player) Ready() error {
 	if p.ffmpeg == "" {
-		return errors.New("listening needs FFmpeg (Linux: install the ffmpeg package; Mac: brew install ffmpeg)")
+		if runtime.GOOS == "darwin" {
+			return errors.New("listening needs FFmpeg: run brew install ffmpeg")
+		}
+		return errors.New("listening needs FFmpeg: install the ffmpeg package")
 	}
 	return nil
 }
