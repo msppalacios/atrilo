@@ -1,6 +1,6 @@
 # Listening
 
-Open a book and press play. Words light up as they are read, the page moves along with the voice, and your place is saved. Everything about listening is at the bottom of the book: the sleep timer, 15 seconds back and forward, and the speed beside the play button, and under it the voice and the soundscape.
+Open a book and press play. Words light up as they are read, the page moves along with the voice, and your place is saved. Everything about listening is at the bottom of the book: the sleep timer, 15 seconds back and forward, and the speed beside the play button. The voice and the soundscape are under it, or on either side where the window is wide.
 
 ## Moving around
 
@@ -13,7 +13,7 @@ Scroll away to look at something and the voice stays where it was. Choose **Go t
 
 ## Voices
 
-Seven English voices are built in. Tap the voice's name under the play button, or open **Settings > Voices**. The play button lets you hear a voice first. Choose **Download**, then tap a voice to use it. The one in use has a check.
+Seven English voices are built in. Tap the voice's name by the play button, or open **Settings > Voices**. The play button lets you hear a voice first. Choose **Download**, then tap a voice to use it. The one in use has a check.
 
 To use an online voice instead, add a voice service under **Settings > Models**. See [Models](Models).
 
@@ -54,7 +54,9 @@ To separate them, hold the book in the library (or right-click it) and choose **
 
 ## Soundscapes
 
-Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. Open them from the waves in the menu, or from the waves under the play button in a book. Pick one and set its volume. The waves move while anything plays.
+Five sounds play on their own or quietly under the voice: Shore, Rain, Drift, Hush and Lamplight. Open them from the waves in the menu, or from the waves in a book’s player. Pick one and set its volume. The waves move while anything plays.
+
+Pause the voice and the soundscape plays on. To pause the soundscape, use the button beside its name in the book.
 
 ## Sleep timer
 

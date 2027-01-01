@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { duration, WPM } from '../lib/format'
+  import { duration, paletteOf, WPM } from '../lib/format'
   import { play, prepare } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import type { Book, FullBook } from '../lib/types'
@@ -7,7 +7,8 @@
   // First visit of an account: what Atrilo does, what to do with books, then the
   // voice, a model for chat, a book, and the phone.
   import { ArrowRight, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Headphones, MessageCircle, MessagesSquare } from '@lucide/svelte'
-  import { slide } from 'svelte/transition'
+  import { cubicInOut } from 'svelte/easing'
+  import { fade, slide } from 'svelte/transition'
   import { get, put } from '../lib/api'
   import { app, loadBooks, set, wants } from '../lib/app.svelte'
   import { oops } from '../lib/toast.svelte'
@@ -173,6 +174,8 @@
 {/if}
 <div class="on" hidden={step === 'story'}>
   <div class="glow"><Gradient pal={MOBY} setup /></div>
+  <!-- Once there is a book to start on, the light turns into that book's own. -->
+  {#if step === 'ready' && first}<div class="glow" transition:fade={{ duration: 1200, easing: cubicInOut }}><Gradient pal={paletteOf(first)} seed={first.id} book={first} dim={0.6} /></div>{/if}
   <div class="body">
     {#if step !== 'story'}
       <nav aria-label="Setup">

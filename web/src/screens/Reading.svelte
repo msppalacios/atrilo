@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { RotateCcw } from '@lucide/svelte'
   import { app, set } from '../lib/app.svelte'
   import { GOALS } from '../lib/days'
   import { looks, spacing, spacings } from '../lib/looks'
@@ -8,10 +7,10 @@
   import LivePage from '../ui/LivePage.svelte'
   import Setting from '../ui/Setting.svelte'
   import Pick from '../ui/Pick.svelte'
+  import TextSize from '../ui/TextSize.svelte'
   import Toggle from '../ui/Toggle.svelte'
 
   const talking = [['both', 'Read and answer'], ['voice', 'Read only'], ['chat', 'Answer only'], ['neither', 'Neither']]
-  let size = $derived(Number(app.settings.size ?? 20))
   let look = $derived(app.settings.theme ?? 'night')
   let from = $state<HTMLElement>()
   const save = (values: Record<string, string>) => set(values).catch(oops)
@@ -26,12 +25,7 @@
 
   <h2>Page</h2>
   <Setting title="Text size" about="Applies to every book.">
-    <span style="font-size:13px">A</span>
-    <input type="range" min="15" max="32" step="1" value={size} aria-label="Text size"
-      oninput={(e) => (app.settings.size = e.currentTarget.value)} onchange={(e) => save({ size: e.currentTarget.value })} />
-    <span style="font-size:20px">A</span>
-    <output class="mut">{size} px</output>
-    <button class="mut reset tap" aria-label="Reset text size" title="Reset" disabled={size === 20} onclick={() => save({ size: '20' })}><RotateCcw size={16} /></button>
+    <div class="wide-size"><TextSize save={(size) => save({ size })} /></div>
   </Setting>
   <Setting title="Line spacing" about="The room between lines.">
     <span class="now"><Pick value={spacing(app.settings.spacing).id} label="Line spacing" options={spacings.map((o) => ({ value: o.id, label: o.name }))} change={(spacing) => save({ spacing })} /></span>
@@ -106,19 +100,8 @@
     padding: 26px 0 10px;
     border-bottom: 1px solid var(--line);
   }
-  input {
-    width: 180px;
-    accent-color: var(--fg);
-  }
-  @media (pointer: coarse) {
-    input {
-      height: 44px;
-      margin: -14px 0;
-    }
-  }
-  output {
-    font-size: var(--t-small);
-    width: 40px;
+  .wide-size {
+    width: min(340px, calc(100vw - 40px));
   }
   .swatch {
     width: 34px;
