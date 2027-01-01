@@ -1,7 +1,7 @@
 <script lang="ts">
   // What plays the book, straight on the page: its place, the keys, and under them
   // who reads and what is heard behind. It opens upward to hold what it offers: the voice, the speed, or the sleep timer.
-  import { Moon, Pause, Play, RotateCcw, RotateCw, Speech } from '@lucide/svelte'
+  import { ALargeSmall, Moon, Pause, Play, RotateCcw, RotateCw, Speech } from '@lucide/svelte'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { slide } from 'svelte/transition'
@@ -21,7 +21,7 @@
 
   // texts are the paragraphs of the chapter as shown: at is their place in the
   // book, line how the page numbers them.
-  let { book, chapter, block, texts = [], taken = 0, turn }: { book: FullBook; chapter: Chapter; block: number; texts?: { at: number; line: number; text: string }[]; /** Width of the window that something else takes. */ taken?: number; turn: (block: number, spot?: Spot) => void } = $props()
+  let { book, chapter, block, texts = [], taken = 0, look, turn }: { book: FullBook; chapter: Chapter; block: number; texts?: { at: number; line: number; text: string }[]; /** Width of the window that something else takes. */ taken?: number; /** Opens how the page looks, where its button stands in this row. */ look?: () => void; turn: (block: number, spot?: Spot) => void } = $props()
 
   let mine = $derived(player.book?.id === book.id && (player.playing || player.loading || player.block >= 0))
   let aim = $derived(player.aim?.book === book.id ? player.aim : null)
@@ -213,6 +213,7 @@
             </button>
           {/if}
         </div>
+        {#if look}<button class="aa tap" aria-label="How the page looks" onclick={look}><ALargeSmall size={20} /></button>{/if}
       </div>
     {/if}
   </div>
@@ -416,6 +417,11 @@
     padding: 0;
     border-radius: 15px;
     background: var(--sel);
+  }
+  .with .aa {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
   }
   .with button:active {
     transform: scale(0.97);

@@ -51,6 +51,8 @@
   // What was kept opens beside the page, or over it on a phone, never in its place.
   let keeping = $state(false)
   let wide = $state(matchMedia('(min-width: 1100px)').matches)
+  // On a phone, the button for how the page looks stands in the player's row, where there is one.
+  let across = $state(innerWidth)
   let article = $state<HTMLElement>()
   let dock = $state(0) // how high what plays the book stands
 
@@ -189,6 +191,7 @@
   }
 
   let chapter = $derived(book?.chapters.find((c) => c.n === n))
+  let below = $derived(across < 600 && wants.voice && !!chapter)
   // A heading that only repeats the chapter's title is shown once, as the title.
   let titled = $derived(blocks[0]?.kind === 'h' && blocks[0].text === chapter?.title ? blocks[0] : null)
   let underlines = $derived(kept.filter((k) => k.book === id && k.kind === 'underline' && !!k.short === short))
@@ -727,7 +730,7 @@
   let lines = $derived(spacing(app.settings.spacing))
 </script>
 
-<svelte:window onscroll={scrolled} onkeydown={pressed} onwheel={(e) => (byHand(), rolling(e))} ontouchmove={byHand} onresize={measure} />
+<svelte:window bind:innerWidth={across} onscroll={scrolled} onkeydown={pressed} onwheel={(e) => (byHand(), rolling(e))} ontouchmove={byHand} onresize={measure} />
 <svelte:document onselectionchange={selected} onpointerup={() => (holding = false)} onpointercancel={() => (holding = false)} onpointerdown={(e) => ((holding = e.pointerType === 'mouse'), (finger = !holding), byHand(), selection?.tapped && !(e.target as Element).closest('.pop, article') && (selection = null), marked = !!getSelection()?.toString().trim())} ontouchstart={touch} ontouchend={lift} />
 
 {#snippet keepsakes()}<KeptList kept={kept.filter((k) => k.book === id)} books={[book!]} {went} narrow changed={() => (reloadKept(), loadMarks())} />{/snippet}
@@ -759,7 +762,7 @@
             <button class="rnd gl" data-kept aria-label="Kept in this book" title="Kept" aria-pressed={keeping} onclick={() => (keeping = !keeping)}><Quote size={20} /></button>
             {#if wants.chat}<button class="rnd gl" aria-label={beside === 'chat' ? 'Hide chat' : 'Show chat'} onclick={() => ((split = beside !== 'chat'), (keeping = false))}><PanelRight size={20} /></button>{/if}
           {:else if tab !== 'chat'}
-            {@render chapterTool()}{@render lookTool()}{@render markTool()}
+            {@render chapterTool()}{#if !below}{@render lookTool()}{/if}{@render markTool()}
           {:else}
             <button class="rnd gl" aria-label="More" onclick={() => (sheet = 'more')}><Ellipsis size={20} /></button>
           {/if}
@@ -820,7 +823,7 @@
                 <button class="gl" onclick={rejoin}>Go to the voice</button>
               </div>
             {/if}
-            <Player {book} {chapter} block={at} {texts} taken={beside ? 420 : 0} turn={(block, spot) => visit(block, true, spot)} /></div>
+            <Player {book} {chapter} block={at} {texts} taken={beside ? 420 : 0} look={below ? () => (sheet = 'look') : undefined} turn={(block, spot) => visit(block, true, spot)} /></div>
         {/if}
       {:else}
         <div class="pad"><Chat {book} {kept} {draft} changed={reloadKept} /></div>
