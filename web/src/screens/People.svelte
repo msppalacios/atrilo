@@ -9,6 +9,7 @@
   import { app } from '../lib/app.svelte'
   import { lightOf } from '../lib/face'
   import { calm, OUT } from '../lib/motion'
+  import { computer } from '../lib/place'
   import Gradient from '../ui/Gradient.svelte'
   import Head from '../ui/Head.svelte'
   import Sheet from '../ui/Sheet.svelte'
@@ -91,7 +92,7 @@
       {#if pal}<Gradient {pal} seed={2} onpale={(p) => (bright = p)} />{/if}
       <div><Avatar name={app.user!.name} person={app.user!} size={64} /><p class="disp">{app.user!.name} saved you a seat in the library</p><small>One person, for three days</small></div>
     </div>
-    {#if /\/\/(localhost|127\.0\.0\.1)[:/]/.test(link)}<p class="mut only">This link opens on this computer only. To invite someone elsewhere, turn on phone access first.</p>{/if}
+    {#if /\/\/(localhost|127\.0\.0\.1)[:/]/.test(link)}<p class="mut only">This link opens on this computer only. {computer() ? 'To invite someone elsewhere, turn on phone access first.' : 'To invite someone elsewhere, open Atrilo at the server’s own address first.'}</p>{/if}
     {#if bare}<label class="field"><span>Select the link and copy it</span><input value={link} readonly onfocus={(e) => e.currentTarget.select()} /></label>{/if}
     <div class="ways">
       <button class="btn" onclick={take}>{#if copied}<Check size={19} />Copied{:else}<Link size={19} />Copy link{/if}</button>

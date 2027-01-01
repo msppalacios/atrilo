@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -31,7 +32,10 @@ func espeak() (string, error) {
 			return found, nil
 		}
 	}
-	return "", errors.New("the built-in voice needs espeak-ng (Linux: install the espeak-ng package; Mac: brew install espeak-ng)")
+	if runtime.GOOS == "darwin" {
+		return "", errors.New("the built-in voice needs espeak-ng: run brew install espeak-ng")
+	}
+	return "", errors.New("the built-in voice needs espeak-ng: install the espeak-ng package")
 }
 
 // shipped is the espeak-ng that came next to the program, with its data.

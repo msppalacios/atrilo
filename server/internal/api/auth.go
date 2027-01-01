@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -121,12 +122,25 @@ func (c *credentials) check() error {
 	return nil
 }
 
+// host is what holds the library: "mac" or "linux" for the desktop apps, which
+// keep it on a person's own computer, and "" for a server. The screens take
+// their words from this, never from the device that shows them.
+func (s *Server) host() string {
+	switch {
+	case s.Install != "app":
+		return ""
+	case runtime.GOOS == "darwin":
+		return "mac"
+	}
+	return "linux"
+}
+
 func (s *Server) state(w http.ResponseWriter, r *http.Request) error {
 	var users int
 	if err := s.Store.DB.QueryRow("SELECT count(*) FROM users").Scan(&users); err != nil {
 		return err
 	}
-	out := map[string]any{"setup": users == 0, "version": s.Version}
+	out := map[string]any{"setup": users == 0, "version": s.Version, "host": s.host()}
 	if u, err := s.user(r); err == nil {
 		out["user"] = u
 	}

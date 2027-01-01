@@ -1,6 +1,6 @@
 export type User = { id: number; name: string; owner: boolean; mayShare: boolean; photo?: number }
 export type Updates = { failed?: string; latest: string; page?: string; server?: string; install?: string }
-export type State = { setup: boolean; version: string; user?: User }
+export type State = { setup: boolean; version: string; host: '' | 'mac' | 'linux'; user?: User }
 export type Book = {
   id: number; title: string; author: string; format: string; cover: boolean; changed?: boolean; palette?: string[]
   shelf: 'reading' | 'want' | 'finished'; fiction: boolean; blocks: number; words: number; position: number; opened: number

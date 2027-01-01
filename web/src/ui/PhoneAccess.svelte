@@ -6,13 +6,13 @@
   import { clock } from '../lib/format'
   import { get, post } from '../lib/api'
   import { at } from '../lib/base'
-  import { shell } from '../lib/shell'
+  import { place } from '../lib/place'
   import { oops, say } from '../lib/toast.svelte'
   import type { Phone } from '../lib/types'
 
   let { done }: { done?: () => void } = $props()
   let phone = $state<Phone | null>(null)
-  const computer = shell?.mac ? 'Mac' : 'computer'
+  const computer = place()
 
   const STAGES = [
     ['Making it secure', 'Secure'],
@@ -39,6 +39,13 @@
 
   const read = () => get<Phone>('/phone').then((p) => (phone = p))
   const turn = (on: boolean) => post<Phone>('/phone', { on }).then((p) => (phone = p)).catch(oops)
+  // Turned off from the address it gives, there is no way back from here.
+  let sure = $state(false)
+  const off = () => {
+    if (!sure && location.host === shown) return void (sure = true)
+    sure = false
+    turn(false)
+  }
 
   $effect(() => {
     read().catch(oops)
@@ -111,7 +118,7 @@
       <!-- Where a step has its own button, this one stands beside it. -->
       {#if !phone || ['starting', 'opening', 'ready'].includes(phone.step)}{@render skip()}{/if}
     {:else if phone && phone.step !== 'off'}
-      <button class="btn g s" onclick={() => turn(false)}>Turn off</button>
+      <button class="btn g s" onclick={off}>{sure ? 'Turn off and disconnect this page' : 'Turn off'}</button>
     {/if}
   </div>
   <div class="side">

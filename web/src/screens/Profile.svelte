@@ -6,8 +6,9 @@
   import { quiet } from '../lib/ambient.svelte'
   import { stop } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
+  import { shell } from '../lib/shell'
   import { oops, say } from '../lib/toast.svelte'
-  import { Camera, Image, KeyRound, LogOut, Trash2 } from '@lucide/svelte'
+  import { Camera, Image, KeyRound, Library, LogOut, Trash2 } from '@lucide/svelte'
   import { slide } from 'svelte/transition'
   import { lightOf } from '../lib/face'
   import Sheet from '../ui/Sheet.svelte'
@@ -121,7 +122,9 @@
       {#if !d.current}<button class="mut tap" onclick={() => del(`/devices/${d.id}`).then(load, oops)}>Sign out</button>{/if}
     </div>
   {/each}
-  <button class="row out" onclick={out}><LogOut size={20} /><span class="grow">Sign out</span></button>
+  <!-- The Mac has this in its menus. -->
+  {#if shell?.ways && !shell.mac}<a class="row out" href="atrilo://choose"><Library size={20} /><span class="grow">Change where your books are</span></a>{/if}
+  <button class="row" class:out={!shell?.ways || shell.mac} onclick={out}><LogOut size={20} /><span class="grow">Sign out</span></button>
 </main>
 
 {#if choosing}

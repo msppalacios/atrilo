@@ -9,6 +9,8 @@ services:
       - "8484:8484" # the first number is the port on your server
     volumes:
       - atrilo:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # to use Ollama or LM Studio on this machine
     restart: unless-stopped
 
 volumes:

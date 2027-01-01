@@ -13,4 +13,6 @@ sudo dnf install ./atrilo-<version>-linux-amd64.rpm     # Fedora
 
 Open Atrilo from your applications. Set up this computer, or sign in to your server.
 
+To change that later, open **Settings > Profile > Change where your books are**. With **Keep running when closed** on, **Quit Atrilo** is under **Settings > Phone**.
+
 For a machine with no screen, install the [server](Install-server-packages) instead.
