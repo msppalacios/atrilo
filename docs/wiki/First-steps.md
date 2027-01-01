@@ -34,7 +34,7 @@ At the end of a book, choose **I finished it**, or let the voice or your audiobo
 
 ## The page
 
-Open a book and choose the **aA** button at the top to set the text size, line spacing, brightness and colors.
+Open a book and choose the **aA** button at the top to set the text size, line spacing and colors.
 
 - **Turn pages by:** scrolling or swiping. A wide window shows two pages side by side, and the arrow keys turn them.
 - Tap the page to hide the bars. Tap again to bring them back.

@@ -57,6 +57,8 @@
   })
 </script>
 
+{#snippet skip()}{#if done}<button class="btn g" onclick={done}>{phone?.step === 'ready' ? 'Done' : 'Skip'}</button>{/if}{/snippet}
+
 <div class="phone" class:big={phone?.step === 'ready'} class:within={!done}>
   <div class="words stack">
     {#if !done && phone}<p class="live" class:on={phone.step === 'ready'}>{phone.step === 'ready' ? 'On: your phone can reach your library' : phone.step === 'off' ? 'Off' : 'Setting up'}</p>{/if}
@@ -66,14 +68,14 @@
     {:else if phone.step === 'off'}
       <p class="sub">Read and listen on your phone, at home or away.</p>
       <p class="sub">It uses a free Tailscale account, and your browser opens once to sign in. The address is public, and only your accounts can get in.</p>
-      <button class="btn" class:s={!done} onclick={() => turn(true)}>Set up my phone</button>
+      <div class="acts"><button class="btn" class:s={!done} onclick={() => turn(true)}>Set up my phone</button>{@render skip()}</div>
     {:else if phone.step === 'signin'}
       <p class="sub">Step 1 of 3: sign in to Tailscale, or make a free account. Come back here when it says you are connected.</p>
-      <a class="btn" class:s={!done} href={phone.link} target="_blank" rel="noreferrer">Sign in to Tailscale</a>
+      <div class="acts"><a class="btn" class:s={!done} href={phone.link} target="_blank" rel="noreferrer">Sign in to Tailscale</a>{@render skip()}</div>
       <p class="sub waiting" role="status">Waiting for you to sign in</p>
     {:else if phone.step === 'allow'}
       <p class="sub">Step 2 of 3: allow Tailscale to give this {computer} a web address. Turn on what the page asks for.</p>
-      <a class="btn" class:s={!done} href={phone.link} target="_blank" rel="noreferrer">Open Tailscale</a>
+      <div class="acts"><a class="btn" class:s={!done} href={phone.link} target="_blank" rel="noreferrer">Open Tailscale</a>{@render skip()}</div>
       <p class="sub waiting" role="status">Waiting for permission</p>
     {:else if phone.step === 'starting'}
       <p class="sub waiting" role="status">Getting your address</p>
@@ -103,10 +105,11 @@
       {#if phone.error}<p class="sub warn">{phone.error}</p>{/if}
     {:else}
       <p class="sub">The address could not be set up: {phone.error}</p>
-      <button class="btn" class:s={!done} onclick={() => turn(true)}>Try again</button>
+      <div class="acts"><button class="btn" class:s={!done} onclick={() => turn(true)}>Try again</button>{@render skip()}</div>
     {/if}
     {#if done}
-      <button class="btn g" onclick={done}>{phone?.step === 'ready' ? 'Done' : 'Skip'}</button>
+      <!-- Where a step has its own button, this one stands beside it. -->
+      {#if !phone || ['starting', 'opening', 'ready'].includes(phone.step)}{@render skip()}{/if}
     {:else if phone && phone.step !== 'off'}
       <button class="btn g s" onclick={() => turn(false)}>Turn off</button>
     {/if}
@@ -300,9 +303,26 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
     color: rgba(255, 255, 255, 0.4);
   }
-  /* On a phone's width the code comes first once there is one. */
-  .big:not(.within) .side {
-    order: -1;
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .acts > :global(.btn) {
+    flex: 1 1 0;
+  }
+  .within .acts {
+    justify-content: center;
+  }
+  .within .acts > :global(.btn) {
+    flex: none;
+  }
+  /* On a phone's width the code comes first once there is one. In a window it keeps
+     the place its frame had. */
+  @media (max-width: 899px) {
+    .big:not(.within) .side {
+      order: -1;
+    }
   }
   .phone {
     display: grid;
@@ -313,9 +333,6 @@
       grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
       gap: clamp(48px, 6vw, 84px);
       align-items: center;
-    }
-    .big .side {
-      order: 0;
     }
     .phone .code {
       display: grid;
@@ -336,6 +353,9 @@
     .phone .btn {
       justify-self: start;
       min-width: 220px;
+    }
+    .phone:not(.within) .acts > :global(.btn) {
+      flex: 0 0 auto;
     }
   }
   h1 {

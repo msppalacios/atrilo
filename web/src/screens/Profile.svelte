@@ -3,6 +3,7 @@
   import { del, get, patch, post, put } from '../lib/api'
   import { app, loadBooks, signedOut } from '../lib/app.svelte'
   import { when } from '../lib/format'
+  import { quiet } from '../lib/ambient.svelte'
   import { stop } from '../lib/player.svelte'
   import { go } from '../lib/router.svelte'
   import { oops, say } from '../lib/toast.svelte'
@@ -59,6 +60,7 @@
 
   async function out() {
     await post('/logout').catch(oops)
+    quiet()
     stop()
     signedOut()
     go('/', true)

@@ -364,6 +364,12 @@
     font-weight: 600;
     font-size: 15px;
   }
+  :global(.story .s-head b) {
+    position: absolute;
+    left: 50%;
+    translate: -50%;
+    font-weight: 600;
+  }
   :global(.story .s-tools) {
     top: 14px;
     display: flex;

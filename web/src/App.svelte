@@ -6,6 +6,7 @@
   import { onSignedOut } from './lib/api'
   import { app, boot, signedOut } from './lib/app.svelte'
   import { route } from './lib/router.svelte'
+  import { quiet } from './lib/ambient.svelte'
   import { stop } from './lib/player.svelte'
   import { enter, leave } from './lib/motion'
   import Adding from './ui/Adding.svelte'
@@ -31,6 +32,7 @@
   let offline = $state(false)
 
   onSignedOut(() => {
+    quiet()
     stop()
     signedOut()
   })

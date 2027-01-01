@@ -2,7 +2,7 @@
   import { looks, spacing, spacings } from '../lib/looks'
   import { finish } from '../lib/finish'
   import { at as under } from '../lib/base'
-  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, RotateCcw, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Sun, SunDim, Trash2, X } from '@lucide/svelte'
+  import { ALargeSmall, AudioLines, Bookmark, ChevronLeft, Ellipsis, Eraser, List, MessageCircle, PanelRight, Quote, Share2, StickyNote, Trash2, X } from '@lucide/svelte'
   import { tick, untrack } from 'svelte'
   import { fade } from 'svelte/transition'
   import { inks, lastMark } from '../lib/marks'
@@ -22,6 +22,7 @@
   import Pick from '../ui/Pick.svelte'
   import ShareCard from '../ui/ShareCard.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import TextSize from '../ui/TextSize.svelte'
 
   let { id, tab }: { id: number; tab: string } = $props()
 
@@ -709,7 +710,7 @@
     if (!changed || !article?.isConnected) return
     alone = () => !swap
     if (swap) return
-    const after = glide([article, ...document.querySelectorAll<HTMLElement>('.book .docked, .book header .right')])
+    const after = glide([article, ...document.querySelectorAll<HTMLElement>('.book .docked, .book header .right, .book header.framed .bookly')])
     tick().then(after)
   })
   // Gone to something kept: a phone shows the page again, a window keeps the list.
@@ -724,7 +725,6 @@
   let look = $derived(app.settings.theme ?? 'night')
   let size = $derived(Number(app.settings.size ?? 20))
   let lines = $derived(spacing(app.settings.spacing))
-  let brightness = $derived(Number(app.settings.brightness ?? 100))
 </script>
 
 <svelte:window onscroll={scrolled} onkeydown={pressed} onwheel={(e) => (byHand(), rolling(e))} ontouchmove={byHand} onresize={measure} />
@@ -739,20 +739,27 @@
     <div class="column">
       <div class="topfade"></div>
       <span class="quiet" aria-hidden="true">{book.title}</span>
-      <header>
-        <button class="rnd gl" aria-label="Back to the library" onclick={() => back('/')}><ChevronLeft size={22} /></button>
+      {#snippet chapterTool()}<button class="rnd gl" aria-label="Chapters" title="Chapters" onclick={() => (sheet = 'chapters')}><List size={20} /></button>{/snippet}
+      {#snippet markTool()}<button class="rnd gl" aria-label={here.length ? 'Remove the bookmark' : 'Bookmark this page'} title="Bookmark" aria-pressed={!!here.length} onclick={bookmark}><Bookmark size={20} fill={here.length ? 'currentColor' : 'none'} /></button>{/snippet}
+      {#snippet lookTool()}<button class="rnd gl" aria-label="How the page looks" onclick={() => (sheet = 'look')}><ALargeSmall size={20} /></button>{/snippet}
+      <header class:framed={wide}>
+        <!-- In a window, what belongs to the book stands on the left and what opens on the right. -->
+        <div class="bookly">
+          <button class="rnd gl" aria-label="Back to the library" onclick={() => back('/')}><ChevronLeft size={22} /></button>
+          {#if wide}{@render chapterTool()}{@render markTool()}{/if}
+        </div>
         {#if wide}
           <span class="name">{book.title}</span>
         {:else}
           <nav class="seg gl">{#each tabs as [t, label] (t)}<button class:on={tab === t} data-kept={t === 'kept' || undefined} onclick={() => show(t)}>{label}</button>{/each}</nav>
         {/if}
         <div class="right">
-          {#if wide || tab !== 'chat'}
-            <button class="rnd gl" aria-label="Chapters" title="Chapters" onclick={() => (sheet = 'chapters')}><List size={20} /></button>
-            <button class="rnd gl" aria-label="How the page looks" onclick={() => (sheet = 'look')}><ALargeSmall size={20} /></button>
-            <button class="rnd gl" aria-label={here.length ? 'Remove the bookmark' : 'Bookmark this page'} title="Bookmark" aria-pressed={!!here.length} onclick={bookmark}><Bookmark size={20} fill={here.length ? 'currentColor' : 'none'} /></button>
-            {#if wide}<button class="rnd gl" data-kept aria-label="Kept in this book" title="Kept" aria-pressed={keeping} onclick={() => (keeping = !keeping)}><Quote size={20} /></button>{/if}
-            {#if wide && wants.chat}<button class="rnd gl" aria-label={beside === 'chat' ? 'Hide chat' : 'Show chat'} onclick={() => ((split = beside !== 'chat'), (keeping = false))}><PanelRight size={20} /></button>{/if}
+          {#if wide}
+            {@render lookTool()}
+            <button class="rnd gl" data-kept aria-label="Kept in this book" title="Kept" aria-pressed={keeping} onclick={() => (keeping = !keeping)}><Quote size={20} /></button>
+            {#if wants.chat}<button class="rnd gl" aria-label={beside === 'chat' ? 'Hide chat' : 'Show chat'} onclick={() => ((split = beside !== 'chat'), (keeping = false))}><PanelRight size={20} /></button>{/if}
+          {:else if tab !== 'chat'}
+            {@render chapterTool()}{@render lookTool()}{@render markTool()}
           {:else}
             <button class="rnd gl" aria-label="More" onclick={() => (sheet = 'more')}><Ellipsis size={20} /></button>
           {/if}
@@ -813,7 +820,7 @@
                 <button class="gl" onclick={rejoin}>Go to the voice</button>
               </div>
             {/if}
-            <Player {book} {chapter} block={at} {texts} turn={(block, spot) => visit(block, true, spot)} /></div>
+            <Player {book} {chapter} block={at} {texts} taken={beside ? 420 : 0} turn={(block, spot) => visit(block, true, spot)} /></div>
         {/if}
       {:else}
         <div class="pad"><Chat {book} {kept} {draft} changed={reloadKept} /></div>
@@ -865,19 +872,10 @@
 
   {#if keeping && !wide}<Sheet close={() => (keeping = false)} title="Kept" kind="side" right>{@render keepsakes()}</Sheet>{/if}
 
-  {#if tab === 'read' && brightness < 100}<div class="dim" style="opacity:{1 - brightness / 100}"></div>{/if}
-
   {#if sheet === 'look'}
-    <Sheet close={() => (sheet = '')}>
+    <Sheet close={() => (sheet = '')} broad>
       <div class="looks">
-      <div class="sizes">
-        <span style="font-size:14px">A</span>
-        <input type="range" min="15" max="32" step="1" value={size} aria-label="Text size" style="--at:{((size - 15) / 17) * 100}%"
-          oninput={(e) => (app.settings.size = e.currentTarget.value)} onchange={(e) => set({ size: e.currentTarget.value }).catch(oops)} />
-        <span style="font-size:23px">A</span>
-        <output>{size} px</output>
-        <button aria-label="Reset text size" title="Reset" onclick={() => set({ size: '20' }).catch(oops)} disabled={size === 20}><RotateCcw size={18} /></button>
-      </div>
+      <div class="sizes"><TextSize save={(size) => set({ size }).catch(oops)} /></div>
       <div class="pick" role="group" aria-label="Line spacing">
         {#each spacings as o, i (o.id)}
           <button class:on={lines.id === o.id} aria-label={o.name} aria-pressed={lines.id === o.id} title={o.name} onclick={() => set({ spacing: o.id }).catch(oops)}>
@@ -885,12 +883,6 @@
           </button>
         {/each}
       </div>
-      <label class="bright">
-        <SunDim size={20} />
-        <input type="range" min="35" max="100" step="5" value={brightness} aria-label="Brightness"
-          oninput={(e) => (app.settings.brightness = e.currentTarget.value)} onchange={(e) => set({ brightness: e.currentTarget.value }).catch(oops)} />
-        <Sun size={20} />
-      </label>
       <div class="swatches">
         {#each looks as { id: key, name: label } (key)}
           <button class="look-{key}" class:on={look === key} onclick={() => set({ theme: key }).catch(oops)}><span class="lit">Aa</span>{label}</button>
@@ -1031,6 +1023,19 @@
   }
   .beside header {
     right: 436px;
+  }
+  .bookly {
+    display: flex;
+    gap: 8px;
+  }
+  /* The title stays in the middle however many stand on either side. */
+  header.framed {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+    gap: 16px;
+  }
+  header.framed .right {
+    justify-content: flex-end;
   }
   header .name {
     flex: 1;
@@ -1346,45 +1351,7 @@
     }
   }
   .sizes {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    background: rgba(255, 255, 255, 0.07);
-    border-radius: 26px;
     margin-bottom: 16px;
-    padding: 6px 10px 6px 18px;
-  }
-  .sizes input {
-    flex: 1;
-    min-width: 0;
-    appearance: none;
-    height: 40px;
-    background: linear-gradient(90deg, var(--fg) var(--at), rgba(255, 255, 255, 0.18) var(--at)) center / 100% 4px no-repeat;
-  }
-  .sizes input::-webkit-slider-thumb {
-    appearance: none;
-    width: 20px;
-    height: 20px;
-    border-radius: 10px;
-    background: #fff;
-  }
-  .sizes input::-moz-range-thumb {
-    width: 20px;
-    height: 20px;
-    border: 0;
-    border-radius: 10px;
-    background: #fff;
-  }
-  .sizes output {
-    min-width: 42px;
-    font-size: var(--t-small);
-    font-variant-numeric: tabular-nums;
-  }
-  .sizes button {
-    width: 40px;
-    height: 40px;
-    display: grid;
-    place-items: center;
   }
   .swatches {
     display: grid;
@@ -1485,14 +1452,6 @@
     opacity: 0;
     visibility: hidden;
   }
-  /* A page turned down: a veil that lets every touch through, under the panels. */
-  .dim {
-    position: fixed;
-    inset: 0;
-    background: #000;
-    pointer-events: none;
-    z-index: 4;
-  }
   .pick {
     display: flex;
     justify-content: space-around;
@@ -1512,17 +1471,6 @@
   .pick button.on {
     opacity: 1;
     background: rgba(255, 255, 255, 0.1);
-  }
-  .bright {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 0 6px;
-    margin-bottom: 18px;
-  }
-  .bright input {
-    flex: 1;
-    accent-color: var(--fg);
   }
   /* Pages. */
   .paged .column {

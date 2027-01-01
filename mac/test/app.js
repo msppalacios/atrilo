@@ -228,6 +228,9 @@
     await go('/book/1')
     await moving()
     await pause()
+    await heard('the soundscape goes on with the voice paused', alone, 15)
+    press(await find('.dock [aria-label="Pause the soundscape"]'))
+    await until('the soundscape pauses on its own', () => audios.every((a) => a.paused))
 
     // A play that fails leaves the soundscape as it was, and every one can be started again.
     await go('/sounds')

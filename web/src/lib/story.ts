@@ -185,7 +185,7 @@ export function story(root: HTMLElement, m: boolean) {
   // Each tap names what it presses, and lands in the middle of it.
   const TAPS: [number, string][] = [
     [6, '.s-dock .main'],
-    [m ? 11.1 : 11.2, m ? '.s-head .gl:not(.rnd) span:nth-child(2)' : '.s-tools > :nth-child(5)'],
+    [m ? 11.1 : 11.2, m ? '.s-head .gl:not(.rnd) span:nth-child(2)' : '.s-tools > :nth-child(3)'],
     [15, '.s-send'],
     [20.6, '.s-quote'],
     [23.4, '.s-pop i'],
@@ -220,9 +220,10 @@ export function story(root: HTMLElement, m: boolean) {
     const left = m ? 24 : (pw - 612) / 2
     $('.s-col').style.left = left + 'px'
     $('.s-dock').style.left = (m ? 24 : (pw - 440) / 2) + 'px'
-    html($('.s-head'), m ? `<span class="rnd gl">${back}</span>${seg('Read')}` : `<span class="rnd gl">${back}</span><span>Moby-Dick</span>`)
-    html($('.s-tools'), m ? tool(list) : [list, aa, mark, quote, panel].map(tool).join(''))
-    $('.s-tools').style.left = (m ? 330 : pw - 268) + 'px'
+    html($('.s-head'), m ? `<span class="rnd gl">${back}</span>${seg('Read')}` : `<span class="rnd gl">${back}</span>${tool(list)}${tool(mark)}<b>Moby-Dick</b>`)
+    $('.s-head').style.width = m ? '' : pw - 32 + 'px'
+    html($('.s-tools'), m ? tool(list) : [aa, quote, panel].map(tool).join(''))
+    $('.s-tools').style.left = (m ? 330 : pw - 164) + 'px'
 
     const playing = t > 6 && t < 11.2
     html($('.s-dock .main'), playing ? `<svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>` : `<svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M7 4l13 8-13 8z"/></svg>`)

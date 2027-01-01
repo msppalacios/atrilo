@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowRight, ChevronLeft, Share2, Shuffle } from '@lucide/svelte'
+  import { ArrowRight, ChevronLeft, Share2, Shuffle, Quote } from '@lucide/svelte'
   import { del, get, post } from '../lib/api'
   import { app, loadBooks } from '../lib/app.svelte'
   import { back, go } from '../lib/router.svelte'
@@ -137,7 +137,13 @@
           </section>
         {/if}
         <Shelf items={shelf.map((b) => ({ id: b.id, title: b.title, about: tell(b), line: b.line }))} books={app.books ?? []} open={(id) => go(`/kept/${id}`)} {point} />
-        {#if kept && !shelf.length}<p class="empty">Lines you highlight, pages you bookmark and answers you keep show up here.</p>{/if}
+        {#if kept && !shelf.length && !sent.length}
+          <div class="none">
+            <span><Quote size={30} /></span>
+            <h2 class="disp">Nothing kept yet</h2>
+            <p class="mut">Highlights, bookmarks and saved answers land here.</p>
+          </div>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -146,6 +152,39 @@
 <TabBar on="/kept" bind:query />
 
 <style>
+  /* In the middle of the screen, whatever stands above and below. */
+  .none {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 0 40px;
+    text-align: center;
+    pointer-events: none;
+  }
+  .none span {
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    margin-bottom: 8px;
+    border-radius: 38px;
+    background: var(--gl);
+  }
+  .none h2 {
+    padding: 0;
+    border: 0;
+    font-size: var(--t-title);
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .none p {
+    max-width: 300px;
+    font-size: var(--t-text);
+  }
   main {
     padding-bottom: calc(var(--bot) + 110px);
   }
